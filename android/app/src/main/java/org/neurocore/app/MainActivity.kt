@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -54,10 +55,38 @@ class MainActivity : ComponentActivity() {
             var cue by remember { mutableStateOf(intArrayOf()) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси слово, затем обнови слуховой образ.") }
             var memorySummary by remember { mutableStateOf("") }
+            var liveRecognition by remember { mutableStateOf("Ожидаю включения микрофона.") }
+            var liveCueCount by remember { mutableIntStateOf(0) }
             var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
 
             MaterialTheme {
+                LaunchedEffect(micEnabled, brainRunning) {
+                    if (!micEnabled || !brainRunning) {
+                        liveRecognition = "Микрофон выключен. Включи его, чтобы начать обучение восприятию."
+                        liveCueCount = 0
+                    } else {
+                        liveRecognition = "Слушаю. Произнеси слово, которому уже обучил NeuroCore."
+                        while (micEnabled && brainRunning) {
+                            val currentCue = NeuroCoreBridge.recentCue()
+                            liveCueCount = currentCue.size
+                            if (currentCue.isNotEmpty()) {
+                                val parts = NeuroCoreBridge.recallMemory(currentCue).split("|", limit = 3)
+                                val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                val score = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
+                                val label = parts.getOrNull(2).orEmpty()
+                                liveRecognition = if (found > 0L) {
+                                    "Похоже на «$label» · сходство ${(score * 100).toInt()}%"
+                                } else {
+                                    "Новый или пока неизвестный звуковой образ · сходство ${(score * 100).toInt()}%"
+                                }
+                            } else {
+                                liveRecognition = "Слушаю. Пока не обнаружено достаточно выраженных звуковых признаков."
+                            }
+                            delay(450)
+                        }
+                    }
+                }
                 Surface(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -86,6 +115,14 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
                         }
+                        HorizontalDivider()
+                        Text("NeuroChat · живое восприятие", style = MaterialTheme.typography.titleLarge)
+                        Text("Это не готовый разговорный ИИ. Пока мозг сопоставляет текущий звуковой образ с тем, чему ты его обучил. Неизвестные звуки не превращаются в выдуманные слова.")
+                        Text(if (micEnabled && brainRunning) "Слуховой поток активен" else "Слуховой поток остановлен",
+                            style = MaterialTheme.typography.labelMedium)
+                        Text(liveRecognition, style = MaterialTheme.typography.bodyLarge)
+                        Text("Активных признаков в текущем окне: $liveCueCount",
+                            style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Обучение слуховой памяти", style = MaterialTheme.typography.titleLarge)
                         Text("1. Включи микрофон и произнеси слово несколько раз. 2. Обнови слуховой образ. 3. Введи правильное слово и нажми «Обучить».")
