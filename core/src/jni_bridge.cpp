@@ -170,7 +170,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                     for (auto& bin : gUtteranceCue) bin.clear();
                 }
             }
-            gUtteranceSamples += chunk;
+            if (gSpeechActive) gUtteranceSamples += chunk;
         } else {
             // Keep the encoder's adaptive noise estimate warm without retaining silence.
             (void)gAuditory.processFrame(transientFrame.data() + offset, chunk);
