@@ -19,6 +19,8 @@ void appendPod(std::vector<std::uint8_t>& out, const T& value) {
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(&value);
     out.insert(out.end(), bytes, bytes + sizeof(T));
 }
+bool rewriteWithVersionAndPayload(const std::string& path, std::uint32_t version,
+                                  const std::vector<std::uint8_t>& payload);
 std::uint64_t checksum(const std::vector<std::uint8_t>& data) {
     std::uint64_t hash = 1469598103934665603ULL;
     for (const auto byte : data) { hash ^= byte; hash *= 1099511628211ULL; }
