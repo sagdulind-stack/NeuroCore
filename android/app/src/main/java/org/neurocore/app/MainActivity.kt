@@ -216,11 +216,11 @@ class MainActivity : ComponentActivity() {
                         ) { Text(if (teachingResponseMode) "Запомнить фразу и ответ" else "Обучить нейронную память") }
                         OutlinedButton(
                             onClick = {
-                                val parts = NeuroCoreBridge.recallMemory(cue).split("|", limit = 3)
+                                val parts = (if (teachingResponseMode) NeuroCoreBridge.recallTemporalAssociation(cue) else NeuroCoreBridge.recallMemory(cue)).split("|", limit = 3)
                                 val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
                                 val confidence = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
                                 val label = parts.getOrNull(2).orEmpty()
-                                teachingMessage = if (found > 0L) "Возможное совпадение: «$label» (память №$found), сходство признаков $confidence%. Это экспериментальная оценка, а не понимание слова."
+                                teachingMessage = if (found > 0L) "Возможное совпадение: «$label» (память №$found), сходство ${if (teachingResponseMode) "временной последовательности" else "признаков"} $confidence%. Это экспериментальная оценка, а не понимание слова."
                                     else "Уверенного совпадения нет. Лучшее сходство: $confidence%. NeuroCore пока не знает этот образ — можно обучить его."
                             },
                             enabled = cue.isNotEmpty(),
