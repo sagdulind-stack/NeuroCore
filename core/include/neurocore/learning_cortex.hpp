@@ -1,0 +1,75 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace neurocore {
+
+// All labels are supplied by the user. No built-in alphabet, phoneme inventory,
+// vocabulary, pretrained recognizer or language model is included.
+struct AcousticPattern {
+    std::array<float, 24> spectrum{};
+    float pitchHz{};
+    float pitchConfidence{};
+    float onset{};
+};
+struct LearnedSound {
+    std::uint64_t id{};
+    std::string userLabel;       // e.g. user-entered "А" or "ма"
+    std::string writtenForm;     // user-entered grapheme/word
+    AcousticPattern prototype{};
+    std::uint32_t repetitions{1};
+};
+struct SoundMatch { std::uint64_t id{}; float confidence{}; std::string userLabel; std::string writtenForm; };
+struct PhraseTrace {
+    std::uint64_t id{};
+    std::vector<std::uint64_t> soundIds;
+    std::string userMeaning;     // optional user-provided meaning/correction
+    std::uint32_t repetitions{1};
+};
+struct PhraseMatch { std::uint64_t id{}; float confidence{}; std::string userMeaning; };
+struct VisualPrototype {
+    std::uint64_t id{};
+    std::string userLabel;
+    std::vector<float> descriptor;
+    std::uint32_t repetitions{1};
+};
+struct VisualMatch { std::uint64_t id{}; float confidence{}; std::string userLabel; };
+struct VoiceProfile {
+    float pitchScale{1.0F};
+    float formantScale{1.0F};
+    float breathiness{0.0F};
+    std::uint32_t samples{0};
+};
+
+class LearningCortex {
+public:
+    std::uint64_t teachSound(const std::string& userLabel, const std::string& writtenForm,
+                             const AcousticPattern& pattern);
+    SoundMatch recognizeSound(const AcousticPattern& pattern) const;
+    std::uint64_t teachPhrase(const std::vector<std::uint64_t>& soundIds,
+                              const std::string& userMeaning);
+    PhraseMatch recognizePhrase(const std::vector<std::uint64_t>& soundIds) const;
+    std::uint64_t teachVisual(const std::string& userLabel, const std::vector<float>& descriptor);
+    VisualMatch recognizeVisual(const std::vector<float>& descriptor) const;
+    void teachVoiceSample(float measuredPitchHz, float targetPitchHz,
+                          float measuredSpectralTilt, float targetSpectralTilt);
+    VoiceProfile voiceProfile() const noexcept { return voice_; }
+    const std::vector<LearnedSound>& sounds() const noexcept { return sounds_; }
+    const std::vector<PhraseTrace>& phrases() const noexcept { return phrases_; }
+    const std::vector<VisualPrototype>& visuals() const noexcept { return visuals_; }
+    bool save(const std::filesystem::path& file) const;
+    bool load(const std::filesystem::path& file);
+private:
+    static float acousticSimilarity(const AcousticPattern&, const AcousticPattern&) noexcept;
+    static float vectorSimilarity(const std::vector<float>&, const std::vector<float>&) noexcept;
+    std::vector<LearnedSound> sounds_;
+    std::vector<PhraseTrace> phrases_;
+    std::vector<VisualPrototype> visuals_;
+    VoiceProfile voice_{};
+    std::uint64_t nextId_{1};
+};
+
+} // namespace neurocore
