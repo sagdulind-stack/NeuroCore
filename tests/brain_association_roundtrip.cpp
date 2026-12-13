@@ -108,7 +108,7 @@ int main() {
     assert(brain.associations().front().response == "Здравствуйте! Чем помочь?");
 
     // A sufficiently different cue creates a separate association.
-    const std::vector<neurocore::NeuronId> otherCue{101, 112, 124, 137, 149};
+    const std::vector<neurocore::NeuronId> otherCue{101, 112, 192, 207, 224, 255};
     const auto secondId = brain.teachAssociation("Это другой ответ.", otherCue);
     assert(secondId != 0 && secondId != firstId);
     assert(brain.associations().size() == 2);
@@ -126,6 +126,7 @@ int main() {
     const auto restoredSecond = restored.matchAssociation(otherCue);
     assert(restoredSecond.id == secondId);
     assert(restoredSecond.response == "Это другой ответ.");
+    assert(restoredSecond.confidence >= 0.999F);
 
     std::remove(path.c_str());
 
