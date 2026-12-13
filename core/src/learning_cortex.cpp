@@ -72,19 +72,19 @@ bool LearningCortex::save(const std::filesystem::path&path)const{
  auto tmp=path;tmp += ".tmp";std::ofstream o(tmp,std::ios::binary|std::ios::trunc);if(!o)return false;
  const char magic[8]={'N','C','L','E','A','R','N','1'};o.write(magic,8);put(o,kVersion);put(o,nextId_);
  auto count=[&](size_t n){if(n>1000000)return false;put(o,static_cast<std::uint32_t>(n));return true;};
- if(!count(sounds_.size()))return false;for(const auto&s:sounds_){put(o,s.id);put(o,s.repetitions);if(!putString(o,s.userLabel)||!putString(o,s.writtenForm))return false;o.write(reinterpret_cast<const char*>(&s.prototype),sizeof(s.prototype));}
+ if(!count(sounds_.size()))return false;for(const auto&s:sounds_){put(o,s.id);put(o,s.repetitions);if(!putString(o,s.userLabel)||!putString(o,s.writtenForm))return false;for(float x:s.prototype.spectrum)put(o,x);put(o,s.prototype.pitchHz);put(o,s.prototype.pitchConfidence);put(o,s.prototype.onset);}
  if(!count(phrases_.size()))return false;for(const auto&p:phrases_){put(o,p.id);put(o,p.repetitions);if(!putString(o,p.userMeaning))return false;put(o,static_cast<std::uint32_t>(p.soundIds.size()));for(auto id:p.soundIds)put(o,id);}
  if(!count(visuals_.size()))return false;for(const auto&v:visuals_){put(o,v.id);put(o,v.repetitions);if(!putString(o,v.userLabel))return false;put(o,static_cast<std::uint32_t>(v.descriptor.size()));for(float x:v.descriptor)put(o,x);}
- put(o,voice_);o.flush();if(!o)return false;o.close();std::error_code ec;std::filesystem::rename(tmp,path,ec);if(ec){std::filesystem::remove(path,ec);ec.clear();std::filesystem::rename(tmp,path,ec);}return !ec;
+ put(o,voice_.pitchScale);put(o,voice_.formantScale);put(o,voice_.breathiness);put(o,voice_.samples);o.flush();if(!o)return false;o.close();std::error_code ec;std::filesystem::rename(tmp,path,ec);if(ec){std::filesystem::remove(path,ec);ec.clear();std::filesystem::rename(tmp,path,ec);}return !ec;
 }
 bool LearningCortex::load(const std::filesystem::path&path){
  std::ifstream i(path,std::ios::binary);if(!i)return false;char magic[8]{};i.read(magic,8);const char expected[8]={'N','C','L','E','A','R','N','1'};std::uint32_t ver{};std::uint64_t next{};if(!i||std::memcmp(magic,expected,8)||!get(i,ver)||ver!=kVersion||!get(i,next))return false;
  std::vector<LearnedSound> sounds;std::vector<PhraseTrace> phrases;std::vector<VisualPrototype> visuals;
  auto count=[&](std::uint32_t&n){return get(i,n)&&n<=1000000;};std::uint32_t n{};
- if(!count(n))return false;for(uint32_t x=0;x<n;x++){LearnedSound s;if(!get(i,s.id)||!get(i,s.repetitions)||!getString(i,s.userLabel)||!getString(i,s.writtenForm)||!i.read(reinterpret_cast<char*>(&s.prototype),sizeof(s.prototype)))return false;sounds.push_back(std::move(s));}
+ if(!count(n))return false;for(uint32_t x=0;x<n;x++){LearnedSound s;if(!get(i,s.id)||!get(i,s.repetitions)||!getString(i,s.userLabel)||!getString(i,s.writtenForm))return false;for(auto&f:s.prototype.spectrum)if(!get(i,f)||!std::isfinite(f)||f<0)return false;if(!get(i,s.prototype.pitchHz)||!get(i,s.prototype.pitchConfidence)||!get(i,s.prototype.onset))return false;sounds.push_back(std::move(s));}
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){PhraseTrace p;uint32_t m{};if(!get(i,p.id)||!get(i,p.repetitions)||!getString(i,p.userMeaning)||!get(i,m)||m>128)return false;for(uint32_t j=0;j<m;j++){uint64_t id{};if(!get(i,id))return false;p.soundIds.push_back(id);}phrases.push_back(std::move(p));}
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){VisualPrototype v;uint32_t m{};if(!get(i,v.id)||!get(i,v.repetitions)||!getString(i,v.userLabel)||!get(i,m)||m>65536)return false;v.descriptor.resize(m);for(auto&f:v.descriptor)if(!get(i,f)||!std::isfinite(f))return false;visuals.push_back(std::move(v));}
- VoiceProfile voice{};if(!get(i,voice)||!i)return false;
+ VoiceProfile voice{};if(!get(i,voice.pitchScale)||!get(i,voice.formantScale)||!get(i,voice.breathiness)||!get(i,voice.samples)||!i)return false;
  sounds_=std::move(sounds);phrases_=std::move(phrases);visuals_=std::move(visuals);voice_=voice;nextId_=std::max<std::uint64_t>(1,next);return true;
 }
 } // namespace neurocore
