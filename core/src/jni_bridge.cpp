@@ -2,6 +2,7 @@
 #include "neurocore/auditory_encoder.hpp"
 #include "neurocore/brain.hpp"
 #include "neurocore/voice_synth.hpp"
+#include "neurocore/visual_encoder.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -19,6 +20,7 @@ std::mutex gMutex;
 std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(512);
 neurocore::AuditoryEncoder gAuditory(16000);
 neurocore::VoiceSynth gVoice(16000);
+neurocore::VisualEncoder gVisual;
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
 constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
 constexpr float kSpeechRmsThreshold = 0.006F;
@@ -215,6 +217,34 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
         offset += chunk;
     }
 }
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
+    JNIEnv* env, jobject, jbyteArray pixels, jint width, jint height) {
+    if (!pixels || width < 3 || height < 3 ||
+        static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) > 16ULL * 1024ULL * 1024ULL) return;
+    const jsize length = env->GetArrayLength(pixels);
+    const std::uint64_t expected = static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height);
+    if (expected > static_cast<std::uint64_t>(length)) return;
+    jbyte* raw = env->GetByteArrayElements(pixels, nullptr);
+    if (!raw) return;
+    std::vector<std::uint8_t> transientPixels(static_cast<std::size_t>(expected));
+    for (std::size_t i = 0; i < transientPixels.size(); ++i)
+        transientPixels[i] = static_cast<std::uint8_t>(raw[i]);
+    env->ReleaseByteArrayElements(pixels, raw, JNI_ABORT);
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto events = gVisual.processGrayFrame(transientPixels.data(),
+        static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    for (const auto& event : events) {
+        const auto neuron = static_cast<neurocore::NeuronId>(256 + event.channel);
+        if (neuron < gBrain->neurons().size())
+            gBrain->enqueueInputSpike(neuron, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
+    }
+}
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeResetVisual(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gVisual.reset();
+}
 extern "C" JNIEXPORT jintArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecentCue(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
@@ -356,7 +386,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeLoadState(JNIEnv* env, jobject, jst
     if (loaded) {
         // Older valid checkpoints may contain fewer sensory neurons. Append the
         // new feature range without changing any existing neuron IDs or memories.
-        while (gBrain->neurons().size() < 256) gBrain->addNeuron();
+        while (gBrain->neurons().size() < 512) gBrain->addNeuron();
         clearCue();
     }
     return loaded ? JNI_TRUE : JNI_FALSE;
