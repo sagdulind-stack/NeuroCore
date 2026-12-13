@@ -44,7 +44,7 @@
 - [x] Add Android playback control for the first generated vowel sound
 - [x] Add coarse pitch and onset cues to the live auditory feature path
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
-- [ ] Build a sequence model that joins learned sound units into syllables and words
+- [ ] Build a temporal sequence model that learns sub-word units, syllables and coarticulation; current sequence view only concatenates independently segmented known word labels
 - [ ] Add user-taught prompt/response association memory before attempting free-form dialogue
 - [ ] Improve pitch tracking across multiple frames and estimate stable pitch contours
 - [x] Track utterance boundaries using PCM sample counts independently of AudioRecord read sizes
