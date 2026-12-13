@@ -39,8 +39,8 @@
 - [x] Add basic amplitude-gated utterance segmentation and 450 ms silence-based cue finalization; cue timing is relative to utterance start
 - [x] Correct/reinforce an existing word label or temporal response by teaching a similar acoustic pattern with corrected text
 - [ ] Add explicit browse/edit/delete controls for individual learned records
-- [x] Add persistent coarse pitch-contour and onset-class IDs to new 256-feature cues while retaining legacy 0..191 cue IDs
-- [ ] Add robust multi-resolution phonetic/syllabic segmentation; the current 256-feature representation is still a coarse acoustic signature
+- [x] Add persistent coarse pitch-contour and onset-class IDs to the 256-ID auditory signature while retaining legacy 0..191 cue IDs
+- [ ] Add robust multi-resolution phonetic/syllabic segmentation; the current auditory representation is still a coarse 256-ID acoustic signature
 
 ## Voice and temporal learning
 - [x] Add an initial native procedural voice source-filter generator for an open-vowel-like sound
@@ -75,7 +75,8 @@
 - [x] Add initial audio/visual co-occurrence association using a separate visual context frame (low-level only)
 - [ ] Learn stable visual concepts and generalize audio/visual associations beyond matching raw feature patterns
 - [ ] Brain visualizer, memory browser and learning diagnostics
-- [ ] CPU, RAM, thermal, latency and battery measurements
+- [x] Add live app-process CPU, RAM PSS, native heap, battery and thermal-status diagnostics
+- [ ] Benchmark neural simulation throughput, per-stage latency and energy use over controlled workloads
 - [ ] Cross-platform state-format tests and later desktop front ends
 
 No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target-device test has been executed.
