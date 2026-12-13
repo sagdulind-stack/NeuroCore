@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                         Text(liveRecognition, style = MaterialTheme.typography.bodyLarge)
                         if (liveSequence.isNotBlank()) Text("Последовательность выученных слов: $liveSequence", style = MaterialTheme.typography.bodyLarge)
                         Text("Говори слова по одному с паузой не менее 450 мс — мозг пока соединяет только отдельно зафиксированные знакомые слова.")
-                        Text("Активных признаков в текущем окне: $liveCueCount",
+                        Text("Активных спектральных, тональных и атакующих признаков: $liveCueCount (до 256)",
                             style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Обучение слуховой памяти", style = MaterialTheme.typography.titleLarge)
