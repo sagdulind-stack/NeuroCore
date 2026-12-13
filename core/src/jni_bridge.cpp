@@ -141,7 +141,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
             const std::size_t binIndex = static_cast<std::size_t>(
                 std::min<std::uint64_t>(7, gUtteranceSamples / kSamplesPerBin));
             const auto events = gAuditory.processFrame(transientFrame.data() + offset, chunk);
-            for (const auto& event : events) {
+            if (speechFrame) for (const auto& event : events) {
                 const auto channel = static_cast<neurocore::NeuronId>(event.channel);
                 const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
                 const float modulation = 1.0F + 0.20F * event.pitchConfidence +
