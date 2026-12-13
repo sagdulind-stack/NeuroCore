@@ -127,7 +127,7 @@ int main() {
     const auto path = (std::filesystem::temp_directory_path() / "neurocore-association-v5-test.ncr").string();
     std::remove(path.c_str());
 
-    neurocore::Brain brain(256);
+    neurocore::Brain brain(512);
     const std::vector<neurocore::NeuronId> cue{3, 17, 41, 58, 93};
 
     const auto firstId = brain.teachAssociation("Привет! Чем могу помочь?", cue);
@@ -153,7 +153,7 @@ int main() {
     assert(brain.associations().size() == 2);
 
     std::vector<neurocore::NeuronId> fullCue;
-    for (neurocore::NeuronId id = 0; id < 256; ++id) fullCue.push_back(id);
+    for (neurocore::NeuronId id = 0; id < 512; ++id) fullCue.push_back(id);
     const auto fullId = brain.teachAssociation("Полный сенсорный вектор.", fullCue);
     assert(fullId != 0 && brain.associations().size() == 3);
 
