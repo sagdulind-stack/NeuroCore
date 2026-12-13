@@ -47,7 +47,9 @@
 - [ ] Build a temporal sequence model that learns sub-word units, syllables and coarticulation; current sequence view only concatenates independently segmented known word labels
 - [x] Add an initial Android teaching mode for spoken-cue → user-written-response associations using the existing backward-compatible engram label field (retrieval only; not free-form dialogue)
 - [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v4 while retaining v1/v2/v3 loading
-- [ ] Extend associations into a context-aware graph and add automated legacy-fixture/round-trip migration tests
+- [x] Add source-level host test for association correction, v4 round-trip and synthetic v3-to-v4 migration
+- [ ] Execute host tests after explicit build/test authorization; add v1/v2 fixtures and Android backup/restore device tests
+- [ ] Extend associations into a context-aware graph
 - [ ] Improve pitch tracking across multiple frames and estimate stable pitch contours
 - [x] Track utterance boundaries using PCM sample counts independently of AudioRecord read sizes
 - [ ] Calibrate speech gate and silence threshold on the target HONOR device; quiet speech/noise handling is not validated
