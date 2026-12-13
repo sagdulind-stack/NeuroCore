@@ -1,6 +1,7 @@
 #pragma once
 #include "neurocore/types.hpp"
 #include <cstddef>
+#include <string>
 #include <vector>
 namespace neurocore {
 struct NeuronState {
@@ -23,6 +24,8 @@ public:
     void step(double deltaSeconds);
     void setPlasticityEnabled(bool enabled) noexcept;
     void resetActivity() noexcept;
+    bool saveState(const std::string& path) const;
+    bool loadState(const std::string& path);
     const std::vector<NeuronState>& neurons() const noexcept { return neurons_; }
     const std::vector<Synapse>& synapses() const noexcept { return synapses_; }
     std::uint64_t totalSpikes() const noexcept { return totalSpikes_; }
