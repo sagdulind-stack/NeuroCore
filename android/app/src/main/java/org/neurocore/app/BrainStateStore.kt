@@ -93,9 +93,9 @@ object BrainStateStore {
         return try {
             synchronized(NeuroCoreBridge.stateLock) {
                 val main = primary(context)
-                val source = if (activeStateLoaded) {
-                    if (!save(context)) return@synchronized null
-                    main.takeIf { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }
+                val source: File? = if (activeStateLoaded) {
+                    if (!save(context)) null
+                    else main.takeIf { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }
                 } else {
                     (listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) })
                         .firstOrNull { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }
