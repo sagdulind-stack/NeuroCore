@@ -9,12 +9,14 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
 import org.neurocore.app.NeuroCoreBridge
+import org.neurocore.app.BrainStateStore
 import kotlin.math.max
 
 /** Visible foreground service. Android/vendor policies can still stop background work. */
 class BrainService : Service() {
     @Volatile private var running = false
     @Volatile private var micRequested = false
+    @Volatile private var brainReady = false
     private var simulationThread: Thread? = null
     @Volatile private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
@@ -27,22 +29,26 @@ class BrainService : Service() {
             START_WITH_MIC -> {
                 micRequested = true
                 enterForeground()
-                startLoop()
-                startAudioCapture()
+                if (startLoop()) startAudioCapture()
+                else {
+                    micRequested = false
+                    enterForeground("Память не загружена · данные сохранены, требуется восстановление")
+                }
             }
             START_BRAIN, null -> {
                 micRequested = false
                 enterForeground()
-                startLoop()
+                if (!startLoop())
+                    enterForeground("Память не загружена · данные сохранены, требуется восстановление")
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun enterForeground() {
+    private fun enterForeground(message: String? = null) {
         val notification = if (Build.VERSION.SDK_INT >= 26)
             Notification.Builder(this, CHANNEL).setContentTitle("NeuroCore активен")
-                .setContentText(if (micRequested) "Мозг работает · микрофон включён" else "Мозг работает · сенсоры выключены")
+                .setContentText(message ?: if (micRequested) "Мозг работает · микрофон включён" else "Мозг работает · сенсоры выключены")
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build()
         else @Suppress("DEPRECATION") Notification.Builder(this)
             .setContentTitle("NeuroCore активен").setSmallIcon(android.R.drawable.ic_dialog_info).build()
@@ -56,11 +62,16 @@ class BrainService : Service() {
         } else startForeground(NOTIFICATION_ID, notification)
     }
 
-    private fun startLoop() {
-        if (running) return
-        val statePath = filesDir.absolutePath + "/neurocore-state.bin"
-        // A missing or invalid state file simply means a fresh experimental network.
-        NeuroCoreBridge.loadState(statePath)
+    private fun startLoop(): Boolean {
+        if (running) return true
+        when (BrainStateStore.load(this)) {
+            BrainStateStore.LoadResult.RECOVERY_REQUIRED -> {
+                brainReady = false
+                return false
+            }
+            else -> Unit
+        }
+        brainReady = true
         running = true
         simulationThread = Thread {
             var last = System.nanoTime()
@@ -71,12 +82,13 @@ class BrainService : Service() {
                 last = now
                 NeuroCoreBridge.step(dt)
                 if (now - lastSave >= 15_000_000_000L) {
-                    NeuroCoreBridge.saveState(statePath)
+                    BrainStateStore.save(this)
                     lastSave = now
                 }
                 try { Thread.sleep(2) } catch (_: InterruptedException) { break }
             }
         }.apply { name = "NeuroCore-Simulation"; start() }
+        return true
     }
 
     /**
@@ -163,9 +175,15 @@ class BrainService : Service() {
     override fun onDestroy() {
         stopAudioCapture()
         running = false
-        simulationThread?.interrupt()
+        val oldSimulation = simulationThread
+        oldSimulation?.interrupt()
+        if (oldSimulation != null && oldSimulation !== Thread.currentThread()) {
+            try { oldSimulation.join(1500) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
         simulationThread = null
-        NeuroCoreBridge.saveState(filesDir.absolutePath + "/neurocore-state.bin")
+        if (brainReady) BrainStateStore.save(this)
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
