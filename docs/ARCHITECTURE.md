@@ -8,35 +8,41 @@ Speech learning will require a user-guided association layer: repeated acoustic 
 
 The visual encoder is currently a low-level contrast and frame-change scaffold, not object recognition. Camera integration and visual learning are later milestones.
 
-The C++ core must remain independent of Android APIs so it can later be reused by Windows, Linux and macOS front ends.
+The C++ core must remain independent of Android APIs so it can later be reused by Windows, Linux and macOS.
 
+## Neural memory model
 
-## Neural memory model (new prototype)
-
-A memory is not represented as a single database row or assumed to require one brand-new neuron. NeuroCore now has an explicit neural-engram prototype:
+A memory is not represented as a single database row or assumed to require one brand-new neuron. NeuroCore has an experimental neural-engram prototype:
 
 1. An incoming cue is represented by a sparse set of sensory neuron IDs.
 2. On first teaching, the core allocates a small assembly of four neurons.
 3. Cue neurons connect to the assembly; assembly neurons receive recurrent links.
-4. The human-provided label is metadata attached to the engram so the application can display what was taught. It is not a pretrained vocabulary.
+4. The human-provided label is metadata attached to the engram. It is not a pretrained vocabulary.
 5. Repeated sufficiently similar cues find the existing engram and strengthen its cue-to-assembly synapses and repetition strength instead of creating a duplicate assembly.
 6. A sufficiently different cue can form a new assembly.
 7. The engram, cue signature, neuron IDs, repetition count, strength and synapses are saved with the neural state.
 
-The current matching method uses Jaccard overlap over cue-neuron sets. It is a first research baseline, not a biologically complete memory retrieval mechanism. The API is implemented in the C++ core; Android's teaching interface and live-audio-to-engram wiring are the next task. The current auditory encoder's 24 channel events are low-level frequency features, not phonemes or recognized words.
+The current matching method uses Jaccard overlap over cue-neuron sets. It is a research baseline, not a biologically complete memory retrieval mechanism.
 
+## Auditory perception pipeline
 
-## Auditory cue teaching path (new prototype)
+The JNI boundary maintains a rolling 2.56-second cue window divided into eight temporal bins (320 ms each). Each of the 24 auditory channels maps to a distinct feature-neuron ID per bin, yielding up to 192 temporal feature inputs. Bin advancement is based on the number of PCM samples actually processed, not the number of AudioRecord read calls; partial reads therefore do not shift the temporal boundaries.
 
-The JNI boundary maintains a rolling 2.56-second cue window divided into eight temporal bins (320 ms each). Each of the 24 auditory channels maps to a distinct feature-neuron ID per bin, yielding up to 192 temporal feature inputs. As the window advances, an expired bin is cleared and reused. These temporal feature neurons are stimulated in the C++ brain and their IDs form the cue signature used by the engram API.
+The 24-channel encoder currently calculates:
+- per-frame RMS level for signal normalization;
+- Goertzel-style energy estimates across 24 frequency channels;
+- per-channel energy history and positive spectral-flux/onset strength;
+- a coarse autocorrelation pitch estimate and its confidence for voiced frames.
 
-The Android teaching screen lets the user capture the current cue, type a label, create/reinforce an engram, query a candidate memory, clear the cue window and inspect a text summary of stored traces. This is a supervised teaching scaffold, not yet speech recognition. The current cue signature is a binary set of active channel/bin features; it does not yet retain precise event timing, pitch contours, phonetic boundaries or confidence calibration.
+Pitch confidence and onset strength modulate the amplitude of input spikes. The persistent engram cue remains the original 192-ID binary signature so existing learned memories keep their current interpretation and file format. Consequently, pitch is currently influencing neural activity but is not yet independently represented in the saved cue signature or used directly by the Jaccard recall matcher.
 
+This is low-level acoustic feature extraction, not phoneme detection, word recognition, or calibrated speech understanding. A 20 ms frame also limits pitch-estimation precision; the estimate is coarse and needs empirical validation with real voices and noise.
 
-## Confidence-aware recall (prototype)
+PCM samples are copied only into transient processing buffers and are not written to audio files by this pipeline.
 
-The core now returns a candidate engram ID, label and Jaccard similarity score. Similarity below 0.65 is treated as unknown rather than a recognized word. The Android teaching panel displays the candidate and score, or explicitly says no confident match was found. This score measures overlap of active temporal channel/bin features only; it is not a calibrated probability and must not be presented as a probability of correct speech recognition.
+## Confidence-aware recall
 
+The core returns a candidate engram ID, label and Jaccard similarity score. Similarity below 0.65 is treated as unknown rather than a recognized word. This score measures overlap of active temporal channel/bin features only; it is not a calibrated probability and must not be presented as one.
 
 ## Procedural voice prototype
 
