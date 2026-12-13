@@ -7,6 +7,12 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Bundle
+import android.util.Size
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.lifecycle.ProcessCameraProvider
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,9 +33,20 @@ class MainActivity : ComponentActivity() {
     private var brainRunning by mutableStateOf(false)
     private var engineStatus by mutableStateOf("")
     private var backupStatus by mutableStateOf("")
+    private var cameraEnabled by mutableStateOf(false)
+    private var cameraStatus by mutableStateOf("Камера выключена; изображения не сохраняются.")
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var cameraExecutor: ExecutorService? = null
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startWithMicrophone() else micEnabled = false
+    }
+
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startCamera() else {
+            cameraEnabled = false
+            cameraStatus = "Доступ к камере не предоставлен."
+        }
     }
 
     private val exportBrainBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -120,6 +137,11 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Восстановить резервную копию") }
                         if (backupStatus.isNotBlank()) Text(backupStatus, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Зрительный вход — камера")
+                            Switch(cameraEnabled, onCheckedChange = { if (it) requestCamera() else stopCamera() })
+                        }
+                        Text(cameraStatus, style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Слуховой вход — микрофон")
                             Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
@@ -269,11 +291,87 @@ class MainActivity : ComponentActivity() {
                         Text(voiceMessage, style = MaterialTheme.typography.bodyMedium)
                         HorizontalDivider()
                         Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
-                        Text("Камера пока не активируется: зрительный вход будет подключён отдельным этапом.")
+                        Text("Камера обрабатывает уменьшенные серые кадры в оперативной памяти. Фото и видеофайлы не создаются; для работы камеры приложение должно оставаться открытым.")
                     }
                 }
             }
         }
+    }
+
+
+    private fun requestCamera() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun startCamera() {
+        if (cameraEnabled && cameraProvider != null) return
+        cameraEnabled = true
+        cameraStatus = "Запрашиваю камеру…"
+        val providerFuture = ProcessCameraProvider.getInstance(this)
+        providerFuture.addListener({
+            try {
+                val provider = providerFuture.get()
+                if (!cameraEnabled || isFinishing || isDestroyed) return@addListener
+                cameraProvider = provider
+                val executor = cameraExecutor ?: Executors.newSingleThreadExecutor().also { cameraExecutor = it }
+                val analysis = ImageAnalysis.Builder()
+                    .setTargetResolution(Size(96, 96))
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+                    .build()
+                analysis.setAnalyzer(executor) { image ->
+                    try {
+                        val plane = image.planes[0]
+                        val buffer = plane.buffer
+                        val base = buffer.position()
+                        val crop = image.cropRect
+                        val outputSize = 96
+                        val pixels = ByteArray(outputSize * outputSize)
+                        for (y in 0 until outputSize) {
+                            val sourceY = crop.top + (y * crop.height()) / outputSize
+                            for (x in 0 until outputSize) {
+                                val sourceX = crop.left + (x * crop.width()) / outputSize
+                                val index = base + sourceY * plane.rowStride + sourceX * plane.pixelStride
+                                if (index >= 0 && index < buffer.limit()) {
+                                    pixels[y * outputSize + x] = buffer.get(index)
+                                }
+                            }
+                        }
+                        NeuroCoreBridge.processVisualFrame(pixels, outputSize, outputSize)
+                    } catch (_: Exception) {
+                        // A malformed frame is discarded; no image is persisted.
+                    } finally {
+                        image.close()
+                    }
+                }
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
+                cameraStatus = "Камера активна: анализирую кадры 96×96; файлы изображений не сохраняются."
+            } catch (error: Exception) {
+                cameraEnabled = false
+                cameraStatus = "Не удалось запустить камеру: ${error.message ?: "ошибка CameraX"}"
+                stopCamera()
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun stopCamera() {
+        cameraEnabled = false
+        try { cameraProvider?.unbindAll() } catch (_: Exception) { }
+        cameraProvider = null
+        cameraExecutor?.shutdownNow()
+        cameraExecutor = null
+        NeuroCoreBridge.resetVisual()
+        cameraStatus = "Камера выключена; временный кадр удалён из визуального энкодера."
+    }
+
+    override fun onDestroy() {
+        stopCamera()
+        super.onDestroy()
     }
 
     private fun requestMic() {
