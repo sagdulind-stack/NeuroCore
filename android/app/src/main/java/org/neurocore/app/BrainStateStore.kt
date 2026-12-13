@@ -47,7 +47,11 @@ object BrainStateStore {
                     // Restore the verified backup to the primary path without deleting the backup.
                     copyAtomically(candidate, main)
                     activeStateLoaded = true
-                    setStatus(context, "Память восстановлена из резервной копии №$index. Исходная копия сохранена.")
+                    val primaryRestored = main.isFile && NeuroCoreBridge.validateState(main.absolutePath)
+                    setStatus(context, if (primaryRestored)
+                        "Память восстановлена из резервной копии №$index. Исходная копия сохранена."
+                    else
+                        "Память загружена из резервной копии №$index в оперативную память; основной файл пока не восстановлен. Исходная копия сохранена.")
                     return@synchronized LoadResult.RECOVERED
                 }
                 activeStateLoaded = true
@@ -164,6 +168,7 @@ object BrainStateStore {
                     val candidate = backup(context, index)
                     if (candidate.exists() && NeuroCoreBridge.loadState(candidate.absolutePath)) {
                         copyAtomically(candidate, main)
+                        activeStateLoaded = true
                         break
                     }
                 }
