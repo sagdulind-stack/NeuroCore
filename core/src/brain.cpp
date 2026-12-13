@@ -317,6 +317,11 @@ std::uint64_t Brain::teachTemporalMemory(
         for (const auto id : frame) if (id >= neurons_.size()) return 0;
     }
     if (totalFeatures == 0 || totalFeatures > 2048) return 0;
+    std::vector<NeuronId> flattenedCue;
+    for (const auto& frame : frames)
+        flattenedCue.insert(flattenedCue.end(), frame.begin(), frame.end());
+    std::sort(flattenedCue.begin(), flattenedCue.end());
+    flattenedCue.erase(std::unique(flattenedCue.begin(), flattenedCue.end()), flattenedCue.end());
     TemporalMemoryTrace* best = nullptr;
     double bestScore = 0.0;
     for (auto& memory : temporalMemories_) {
@@ -324,6 +329,8 @@ std::uint64_t Brain::teachTemporalMemory(
         if (score > bestScore) { bestScore = score; best = &memory; }
     }
     if (best && bestScore >= 0.65) {
+        // Keep the temporal trace linked to a neural engram assembly as well.
+        (void)teachMemory(label, flattenedCue);
         best->label = label;
         best->frames = std::move(frames);
         ++best->repetitions;
@@ -331,6 +338,7 @@ std::uint64_t Brain::teachTemporalMemory(
         best->lastReinforcedMs = simulationTimeMs_;
         return best->id;
     }
+    if (teachMemory(label, flattenedCue) == 0) return 0;
     TemporalMemoryTrace memory;
     memory.id = nextTemporalMemoryId_++;
     memory.label = label;
