@@ -7,6 +7,7 @@
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 namespace neurocore {
 namespace {
 template <typename T> void appendPod(std::vector<std::uint8_t>& out, const T& value) {
