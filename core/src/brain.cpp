@@ -435,6 +435,19 @@ bool Brain::saveState(const std::string& path) const {
         appendPod(payload, cueCount);
         for (const auto id : memory.cueNeurons) appendPod(payload, id);
     }
+    const auto associationCount = static_cast<std::uint64_t>(associations_.size());
+    appendPod(payload, associationCount);
+    for (const auto& association : associations_) {
+        appendPod(payload, association.id);
+        const auto responseSize = static_cast<std::uint32_t>(association.response.size());
+        appendPod(payload, responseSize);
+        payload.insert(payload.end(), association.response.begin(), association.response.end());
+        appendPod(payload, association.repetitions);
+        appendPod(payload, association.lastReinforcedMs);
+        const auto cueCount = static_cast<std::uint32_t>(association.cueNeurons.size());
+        appendPod(payload, cueCount);
+        for (const auto id : association.cueNeurons) appendPod(payload, id);
+    }
     const auto temporalCount = static_cast<std::uint64_t>(temporalAssociations_.size());
     appendPod(payload, temporalCount);
     for (const auto& association : temporalAssociations_) {
@@ -451,19 +464,6 @@ bool Brain::saveState(const std::string& path) const {
             appendPod(payload, featureCount);
             for (const auto id : frame) appendPod(payload, id);
         }
-    }
-    const auto associationCount = static_cast<std::uint64_t>(associations_.size());
-    appendPod(payload, associationCount);
-    for (const auto& association : associations_) {
-        appendPod(payload, association.id);
-        const auto responseSize = static_cast<std::uint32_t>(association.response.size());
-        appendPod(payload, responseSize);
-        payload.insert(payload.end(), association.response.begin(), association.response.end());
-        appendPod(payload, association.repetitions);
-        appendPod(payload, association.lastReinforcedMs);
-        const auto cueCount = static_cast<std::uint32_t>(association.cueNeurons.size());
-        appendPod(payload, cueCount);
-        for (const auto id : association.cueNeurons) appendPod(payload, id);
     }
     if (payload.size() > kMaxPayload) return false;
 
