@@ -72,6 +72,75 @@ void Brain::resetActivity() noexcept {
     std::fill(currents_.begin(), currents_.end(), 0.0F);
     pendingInputs_.clear();
 }
+
+std::uint64_t Brain::findMemory(const std::vector<NeuronId>& input) const {
+    if (input.empty()) return 0;
+    std::vector<NeuronId> cue = input;
+    std::sort(cue.begin(), cue.end());
+    cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
+    for (const auto id : cue) if (id >= neurons_.size()) return 0;
+
+    std::uint64_t bestId = 0;
+    double bestScore = 0.0;
+    for (const auto& memory : memories_) {
+        std::size_t common = 0;
+        for (const auto id : cue)
+            if (std::binary_search(memory.cueNeurons.begin(), memory.cueNeurons.end(), id)) ++common;
+        const std::size_t total = cue.size() + memory.cueNeurons.size() - common;
+        const double score = total ? static_cast<double>(common) / total : 0.0;
+        if (score > bestScore) { bestScore = score; bestId = memory.id; }
+    }
+    return bestScore >= 0.65 ? bestId : 0;
+}
+
+std::uint64_t Brain::teachMemory(const std::string& label, const std::vector<NeuronId>& input) {
+    if (label.empty() || input.empty()) return 0;
+    std::vector<NeuronId> cue = input;
+    std::sort(cue.begin(), cue.end());
+    cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
+    for (const auto id : cue) if (id >= neurons_.size()) return 0;
+
+    const auto existingId = findMemory(cue);
+    if (existingId != 0) {
+        auto it = std::find_if(memories_.begin(), memories_.end(),
+            [existingId](const MemoryTrace& item) { return item.id == existingId; });
+        if (it != memories_.end()) {
+            ++it->repetitions;
+            it->strength = std::min(8.0F, it->strength + 0.15F);
+            it->lastReinforcedMs = simulationTimeMs_;
+            if (it->label.empty()) it->label = label;
+            for (auto& synapse : synapses_) {
+                if (std::binary_search(cue.begin(), cue.end(), synapse.source) &&
+                    std::binary_search(it->assemblyNeurons.begin(), it->assemblyNeurons.end(), synapse.target))
+                    synapse.weight = std::min(2.0F, synapse.weight + 0.05F);
+            }
+            return it->id;
+        }
+    }
+
+    MemoryTrace memory;
+    memory.id = nextMemoryId_++;
+    memory.label = label;
+    memory.cueNeurons = cue;
+    memory.lastReinforcedMs = simulationTimeMs_;
+    constexpr std::size_t kAssemblySize = 4;
+    for (std::size_t i = 0; i < kAssemblySize; ++i) {
+        NeuronState state;
+        state.threshold = -52.0;
+        memory.assemblyNeurons.push_back(addNeuron(state));
+    }
+    for (const auto cueNeuron : cue)
+        for (const auto assemblyNeuron : memory.assemblyNeurons)
+            connect(cueNeuron, assemblyNeuron, 0.35F);
+    for (std::size_t i = 0; i < memory.assemblyNeurons.size(); ++i) {
+        const auto from = memory.assemblyNeurons[i];
+        const auto to = memory.assemblyNeurons[(i + 1) % memory.assemblyNeurons.size()];
+        connect(from, to, 0.22F);
+    }
+    memories_.push_back(std::move(memory));
+    return memories_.back().id;
+}
+
 void Brain::applyStdp(Synapse& s, bool pre, double nowMs) {
     if (!plasticityEnabled_) return;
     constexpr double tau = 20.0; constexpr float rate = 0.002F;
