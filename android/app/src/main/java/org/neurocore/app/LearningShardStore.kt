@@ -1,0 +1,171 @@
+package org.neurocore.app
+
+import android.content.Context
+import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.UUID
+
+/**
+ * Append-only chunk store for learned material, separate from the compact live
+ * neural checkpoint. It never silently evicts learning records.
+ *
+ * The 90 GiB ceiling is a logical maximum; actual writes are also limited by
+ * available filesystem space. Records are committed only after every chunk and
+ * the manifest have been fsynced and atomically renamed.
+ */
+object LearningShardStore {
+    const val MAX_BYTES: Long = 90L * 1024L * 1024L * 1024L
+    const val SHARD_BYTES: Int = 64 * 1024 * 1024
+    private const val MAGIC = 0x4E435348 // NCSH
+    private const val VERSION = 1
+
+    data class Record(val id: String, val size: Long, val chunks: Int, val sha256: String)
+
+    private fun root(context: Context) = File(context.filesDir, "learning-shards").apply { mkdirs() }
+    private fun manifest(context: Context) = File(root(context), "manifest.bin")
+
+    @Synchronized
+    fun usedBytes(context: Context): Long = readRecords(context).sumOf { it.size }
+
+    @Synchronized
+    fun records(context: Context): List<Record> = readRecords(context)
+
+    @Synchronized
+    fun append(context: Context, input: InputStream): Record {
+        val dir = root(context)
+        val current = readRecords(context)
+        val used = current.sumOf { it.size }
+        val id = UUID.randomUUID().toString()
+        val digest = MessageDigest.getInstance("SHA-256")
+        val created = mutableListOf<File>()
+        var total = 0L
+        var chunkIndex = 0
+        val buffer = ByteArray(SHARD_BYTES)
+        try {
+            BufferedInputStream(input).use { source ->
+                while (true) {
+                    var count = 0
+                    while (count < buffer.size) {
+                        val n = source.read(buffer, count, buffer.size - count)
+                        if (n < 0) break
+                        if (n == 0) continue
+                        count += n
+                    }
+                    if (count == 0) break
+                    if (total > MAX_BYTES - count || used > MAX_BYTES - total - count)
+                        throw IllegalStateException("Достигнут лимит обучения 90 ГБ.")
+                    val free = dir.usableSpace
+                    if (free < count.toLong() + 16L * 1024L * 1024L)
+                        throw IllegalStateException("Недостаточно свободного места для безопасной записи.")
+                    digest.update(buffer, 0, count)
+                    val target = File(dir, "$id.$chunkIndex.shard")
+                    val temp = File(dir, "$id.$chunkIndex.tmp")
+                    FileOutputStream(temp).use { out ->
+                        out.write(buffer, 0, count)
+                        out.fd.sync()
+                    }
+                    if (!temp.renameTo(target)) throw IllegalStateException("Не удалось атомарно сохранить фрагмент обучения.")
+                    created += target
+                    total += count
+                    chunkIndex++
+                    if (count < buffer.size) break
+                }
+            }
+            if (total == 0L) throw IllegalArgumentException("Пустая запись обучения.")
+            val record = Record(id, total, chunkIndex, digest.digest().joinToString("") { "%02x".format(it) })
+            writeRecords(context, current + record)
+            return record
+        } catch (failure: Throwable) {
+            created.forEach { it.delete() }
+            throw failure
+        } finally {
+            buffer.fill(0)
+        }
+    }
+
+    @Synchronized
+    fun openRecord(context: Context, id: String): InputStream {
+        require(id.matches(Regex("[0-9a-fA-F-]{36}"))) { "Некорректный идентификатор." }
+        val record = readRecords(context).firstOrNull { it.id == id }
+            ?: throw IllegalArgumentException("Запись обучения не найдена.")
+        return java.io.SequenceInputStream(java.util.Collections.enumeration(
+            (0 until record.chunks).map { FileInputStream(File(root(context), "$id.$it.shard")) }
+        ))
+    }
+
+    @Synchronized
+    fun verify(context: Context, id: String): Boolean {
+        val record = readRecords(context).firstOrNull { it.id == id } ?: return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        var size = 0L
+        openRecord(context, id).use { stream ->
+            val bytes = ByteArray(1024 * 1024)
+            while (true) {
+                val n = stream.read(bytes)
+                if (n < 0) break
+                digest.update(bytes, 0, n)
+                size += n
+            }
+            bytes.fill(0)
+        }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        return size == record.size && hash == record.sha256
+    }
+
+    private fun readRecords(context: Context): List<Record> {
+        val file = manifest(context)
+        if (!file.exists()) return emptyList()
+        DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
+            require(input.readInt() == MAGIC && input.readInt() == VERSION) { "Повреждён манифест обучения." }
+            val count = input.readInt()
+            require(count in 0..1_000_000) { "Некорректное число записей обучения." }
+            val result = ArrayList<Record>(count)
+            repeat(count) {
+                val id = input.readUTF()
+                val size = input.readLong()
+                val chunks = input.readInt()
+                val hash = input.readUTF()
+                require(id.matches(Regex("[0-9a-fA-F-]{36}")) && size > 0 &&
+                    chunks in 1..2048 && hash.matches(Regex("[0-9a-f]{64}"))) {
+                    "Некорректная запись манифеста."
+                }
+                result += Record(id, size, chunks, hash)
+            }
+            return result
+        }
+    }
+
+    private fun writeRecords(context: Context, records: List<Record>) {
+        val dir = root(context)
+        val temp = File(dir, "manifest.tmp")
+        DataOutputStream(FileOutputStream(temp).buffered()).use { output ->
+            output.writeInt(MAGIC)
+            output.writeInt(VERSION)
+            output.writeInt(records.size)
+            records.forEach {
+                output.writeUTF(it.id)
+                output.writeLong(it.size)
+                output.writeInt(it.chunks)
+                output.writeUTF(it.sha256)
+            }
+            output.flush()
+        }
+        // Force manifest contents to stable storage before publishing the name.
+        FileOutputStream(temp, true).use { it.fd.sync() }
+        val target = manifest(context)
+        val backup = File(dir, "manifest.previous")
+        if (target.exists() && !target.renameTo(backup))
+            throw IllegalStateException("Не удалось сохранить предыдущий манифест.")
+        if (!temp.renameTo(target)) {
+            if (backup.exists()) backup.renameTo(target)
+            throw IllegalStateException("Не удалось опубликовать манифест обучения.")
+        }
+        backup.delete()
+    }
+}
