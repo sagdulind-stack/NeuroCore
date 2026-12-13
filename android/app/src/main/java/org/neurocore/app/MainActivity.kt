@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
         engineStatus = NeuroCoreBridge.status()
         setContent {
             var teachingLabel by remember { mutableStateOf("") }
+            var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
             var memorySummary by remember { mutableStateOf("") }
@@ -139,11 +140,26 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Обновить слуховой образ") }
                         Text("Признаков в образе: ${cue.size}")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { teachingResponseMode = false }) {
+                                Text(if (!teachingResponseMode) "✓ Учить слово" else "Учить слово")
+                            }
+                            OutlinedButton(onClick = { teachingResponseMode = true }) {
+                                Text(if (teachingResponseMode) "✓ Учить ответ" else "Учить ответ")
+                            }
+                        }
+                        Text(
+                            if (teachingResponseMode)
+                                "Режим ассоциации: произнеси фразу-вопрос или сигнал, а в поле ниже введи ответ, которому ты обучаешь мозг. Ответ сохраняется как пользовательское знание, а не берётся из готового словаря."
+                            else
+                                "Режим словаря с нуля: произнеси отдельный звук или слово, затем введи его значение. Никаких заранее загруженных слов нет."
+                        )
                         OutlinedTextField(
                             value = teachingLabel,
                             onValueChange = { teachingLabel = it },
-                            label = { Text("Какое это слово или звук?") },
-                            singleLine = true,
+                            label = { Text(if (teachingResponseMode) "Как NeuroCore должен ответить?" else "Какое это слово или звук?") },
+                            singleLine = false,
+                            maxLines = 3,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Button(
@@ -160,13 +176,13 @@ class MainActivity : ComponentActivity() {
                                         memorySummary = NeuroCoreBridge.memorySummary()
                                         val persisted = BrainStateStore.save(this@MainActivity)
                                         storageMessage = BrainStateStore.status(this@MainActivity)
-                                        if (persisted) "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера."
+                                        if (persisted) (if (teachingResponseMode) "Связь «произнесённая фраза → твой ответ» сохранена в энграммной памяти №$id. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера.")
                                         else "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
                                     } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Обучить нейронную память") }
+                        ) { Text(if (teachingResponseMode) "Запомнить фразу и ответ" else "Обучить нейронную память") }
                         OutlinedButton(
                             onClick = {
                                 val parts = NeuroCoreBridge.recallMemory(cue).split("|", limit = 3)
