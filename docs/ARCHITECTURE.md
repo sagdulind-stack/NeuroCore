@@ -22,7 +22,7 @@ A memory is not represented as a single database row or assumed to require one b
 6. A sufficiently different cue can form a new assembly.
 7. The engram, cue signature, neuron IDs, repetition count, strength and synapses are saved with the neural state.
 
-The current matching method uses Jaccard overlap over cue-neuron sets. It is a research baseline, not a biologically complete memory retrieval mechanism.
+The original engram matching method uses Jaccard overlap over cue-neuron sets. The additional LearningCortex uses nearest-prototype acoustic matching, ordered sound-ID phrase recall, and cosine-like visual descriptor matching. These are research baselines, not biologically complete perception or language understanding mechanisms. LearningCortex methods are exposed through JNI and the Kotlin bridge; they are not yet presented in a dedicated Android teaching UI.
 
 ## Auditory perception pipeline
 
@@ -108,4 +108,4 @@ This only discovers candidate acoustic regions. It does not yet learn stable pho
 - The Android `LearningShardStore` keeps large learned-data records separately from the compact native checkpoint.
 - Logical quota: 90 GiB, with 64 MiB immutable chunks, SHA-256 verification, fsynced temporary writes and an atomically replaced manifest.
 - It checks free disk space before each chunk and never silently deletes old learning data.
-- The current native checkpoint loader remains capped at 256 MiB; the shard store does not automatically migrate existing checkpoint bytes or make the entire neural graph streamable. Integration of sharded records into neural-state loading, compaction, backup/export and restore remains outstanding.
+- The current native checkpoint loader remains capped at 256 MiB; the shard store is a generic append-only large-record facility and is not yet wired to serialize the live neural graph or LearningCortex snapshots. It does not automatically migrate existing checkpoint bytes or make the entire neural graph streamable. Integration of sharded records into neural-state loading, compaction, backup/export and restore remains outstanding.
