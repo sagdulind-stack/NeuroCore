@@ -18,6 +18,7 @@ struct MemoryTrace {
     float strength{1.0F};
     double lastReinforcedMs{0.0};
 };
+struct MemoryMatch { std::uint64_t id{}; float confidence{}; std::string label; };
 struct Synapse {
     NeuronId source{}, target{};
     float weight{0.1F}, eligibility{};
@@ -35,6 +36,7 @@ public:
     void resetActivity() noexcept;
     std::uint64_t teachMemory(const std::string& label, const std::vector<NeuronId>& cueNeurons);
     std::uint64_t findMemory(const std::vector<NeuronId>& cueNeurons) const;
+    MemoryMatch matchMemory(const std::vector<NeuronId>& cueNeurons) const;
     const std::vector<MemoryTrace>& memories() const noexcept { return memories_; }
     bool saveState(const std::string& path) const;
     bool loadState(const std::string& path);
