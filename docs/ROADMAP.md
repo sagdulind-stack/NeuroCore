@@ -47,11 +47,12 @@
 - [x] Add Android playback control for the first generated vowel sound
 - [x] Add coarse pitch and onset cues to the live auditory feature path
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
-- [x] Add an ordered eight-frame temporal response matcher using dynamic time warping over per-frame feature overlap; this is not phoneme or syllable recognition
+- [x] Add an ordered temporal response matcher using dynamic time warping over per-frame feature overlap; this is not phoneme or syllable recognition
+- [x] Add user-taught ordered temporal sound engrams for isolated sound, syllable-sized and word-sized samples; automatic phoneme boundary discovery remains unimplemented
 - [ ] Build a learnable sub-word model that discovers stable sound units, syllables and coarticulation without hard-coded phoneme labels
 - [x] Add an Android teaching mode for spoken-cue → user-written-response associations (retrieval only; not free-form dialogue)
 - [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v4, followed by temporal records in v5; loader retains v1-v4 compatibility
-- [x] Add source-level host test for association correction, full 512-feature cue persistence, ordered temporal recall, visual-context gating, v5 round-trip and synthetic v3/v4-to-v5 migration
+- [x] Add source-level host test for association correction, full 512-feature cue persistence, ordered temporal recall, visual-context gating, v6 round-trip and synthetic v3/v4/v5-to-v6 migration
 - [x] Add source-level auditory encoder test for a synthetic voiced tone and silence rejection
 - [x] Add source-level visual encoder test for contrast, frame change and reset
 - [ ] Execute host tests after explicit build/test authorization; add v1/v2 fixtures and Android backup/restore device tests
