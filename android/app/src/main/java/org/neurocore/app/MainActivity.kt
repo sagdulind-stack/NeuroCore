@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                         ) { Text(if (teachingResponseMode) "Запомнить фразу и ответ" else "Обучить нейронную память") }
                         OutlinedButton(
                             onClick = {
-                                val parts = (if (teachingResponseMode) NeuroCoreBridge.recallTemporalAssociation(cue) else NeuroCoreBridge.recallMemory(cue)).split("|", limit = 3)
+                                val parts = (if (teachingResponseMode) NeuroCoreBridge.recallTemporalAssociation(cue) else NeuroCoreBridge.recallTemporalMemory(cue)).split("|", limit = 3)
                                 val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
                                 val confidence = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
                                 val label = parts.getOrNull(2).orEmpty()
