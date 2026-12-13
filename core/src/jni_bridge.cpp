@@ -301,6 +301,11 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeLoadState(JNIEnv* env, jobject, jst
     if (filename.empty()) return JNI_FALSE;
     std::lock_guard<std::mutex> lock(gMutex);
     const bool loaded = gBrain->loadState(filename);
-    if (loaded) clearCue();
+    if (loaded) {
+        // Older valid checkpoints may contain fewer sensory neurons. Append the
+        // new feature range without changing any existing neuron IDs or memories.
+        while (gBrain->neurons().size() < 256) gBrain->addNeuron();
+        clearCue();
+    }
     return loaded ? JNI_TRUE : JNI_FALSE;
 }
