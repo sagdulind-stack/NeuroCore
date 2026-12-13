@@ -1,30 +1,59 @@
 #include <jni.h>
+#include "neurocore/auditory_encoder.hpp"
 #include "neurocore/brain.hpp"
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
+
 namespace {
 std::mutex gMutex;
-std::unique_ptr<neurocore::Brain> gBrain=std::make_unique<neurocore::Brain>(512);
+std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(512);
+neurocore::AuditoryEncoder gAuditory(16000);
 }
-extern "C" JNIEXPORT jstring JNICALL Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env,jobject) {
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
-    const std::string s="C++ event-driven core ready; neurons="+std::to_string(gBrain->neurons().size())+", spikes="+std::to_string(gBrain->totalSpikes());
-    return env->NewStringUTF(s.c_str());
+    const std::string status = "C++ event-driven core · neurons=" +
+        std::to_string(gBrain->neurons().size()) +
+        " · spikes=" + std::to_string(gBrain->totalSpikes());
+    return env->NewStringUTF(status.c_str());
 }
-extern "C" JNIEXPORT void JNICALL Java_org_neurocore_app_NeuroCoreBridge_nativeStep(JNIEnv*,jobject,jdouble dt) {
-    std::lock_guard<std::mutex> lock(gMutex); gBrain->step(dt);
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeStep(JNIEnv*, jobject, jdouble deltaSeconds) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gBrain->step(deltaSeconds);
 }
-extern "C" JNIEXPORT void JNICALL Java_org_neurocore_app_NeuroCoreBridge_nativePushAuditorySpikes(JNIEnv* env,jobject,jintArray ids,jfloatArray values) {
-    if(!ids||!values)return;
-    const jsize n=std::min(env->GetArrayLength(ids),env->GetArrayLength(values));
-    jint* a=env->GetIntArrayElements(ids,nullptr); jfloat* b=env->GetFloatArrayElements(values,nullptr);
-    if(!a||!b){if(a)env->ReleaseIntArrayElements(ids,a,JNI_ABORT);if(b)env->ReleaseFloatArrayElements(values,b,JNI_ABORT);return;}
-    { std::lock_guard<std::mutex> lock(gMutex);
-      for(jsize i=0;i<n;++i) gBrain->enqueueInputSpike(static_cast<neurocore::NeuronId>(static_cast<unsigned int>(a[i])%gBrain->neurons().size()),b[i]); }
-    env->ReleaseIntArrayElements(ids,a,JNI_ABORT); env->ReleaseFloatArrayElements(values,b,JNI_ABORT);
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(
+    JNIEnv* env, jobject, jfloatArray samples, jint count) {
+    if (!samples || count <= 0) return;
+    const jsize arrayLength = env->GetArrayLength(samples);
+    const jsize safeCount = std::min<jsize>(arrayLength, count);
+    if (safeCount <= 0) return;
+
+    jfloat* data = env->GetFloatArrayElements(samples, nullptr);
+    if (!data) return;
+    std::vector<float> transientFrame(data, data + safeCount);
+    env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
+
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto events = gAuditory.processFrame(transientFrame.data(), transientFrame.size());
+    for (const auto& event : events) {
+        const auto sensoryNeuron = static_cast<neurocore::NeuronId>(event.channel);
+        // A stronger encoder event injects enough charge to make a sensory
+        // neuron fire; subsequent propagation remains sparse and event-driven.
+        gBrain->enqueueInputSpike(sensoryNeuron, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
+    }
+    // transientFrame is destroyed here; raw audio is not persisted.
 }
-extern "C" JNIEXPORT jboolean JNICALL Java_org_neurocore_app_NeuroCoreBridge_nativeSaveState(JNIEnv*,jobject,jstring) {
-    // Deliberately reports failure until versioned atomic serialization is implemented.
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeSaveState(JNIEnv*, jobject, jstring) {
+    // Serialization is not implemented yet; never report a false success.
     return JNI_FALSE;
 }
