@@ -25,9 +25,25 @@ class MainActivity : ComponentActivity() {
     private var micEnabled by mutableStateOf(false)
     private var brainRunning by mutableStateOf(false)
     private var engineStatus by mutableStateOf("")
+    private var backupStatus by mutableStateOf("")
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startWithMicrophone() else micEnabled = false
+    }
+
+    private val exportBrainBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            BrainStateStore.exportTo(this, uri)
+            backupStatus = BrainStateStore.status(this)
+        }
+    }
+
+    private val importBrainBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val restored = BrainStateStore.importFrom(this, uri)
+            backupStatus = BrainStateStore.status(this)
+            if (restored) engineStatus = NeuroCoreBridge.status()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +68,17 @@ class MainActivity : ComponentActivity() {
                         Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
                         Text(engineStatus)
                         if (storageMessage.isNotBlank()) Text(storageMessage, style = MaterialTheme.typography.bodySmall)
+                        Text("Защита обученной памяти", style = MaterialTheme.typography.titleMedium)
+                        Text("Обновление поверх установленного приложения сохраняет внутренние данные. На случай переустановки периодически экспортируй копию обучения в выбранное место.")
+                        OutlinedButton(
+                            onClick = { exportBrainBackup.launch("NeuroCore-backup.ncr") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Экспортировать резервную копию") }
+                        OutlinedButton(
+                            onClick = { importBrainBackup.launch(arrayOf("*/*")) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Восстановить резервную копию") }
+                        if (backupStatus.isNotBlank()) Text(backupStatus, style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Слуховой вход — микрофон")
                             Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
