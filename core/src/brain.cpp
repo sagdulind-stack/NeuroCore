@@ -30,9 +30,14 @@ std::uint64_t checksum(const std::vector<std::uint8_t>& data) {
 constexpr std::uint64_t kMaxNeurons = 1'000'000;
 constexpr std::uint64_t kMaxSynapses = 20'000'000;
 constexpr std::uint64_t kMaxPayload = 256ULL * 1024ULL * 1024ULL;
+constexpr float kMaxSynapticWeight = 2.0F;
+constexpr float kMaxInjectedCurrent = 1000.0F;
+constexpr std::size_t kMaxPendingInputs = 1'000'000;
 }
 
 Brain::Brain(std::size_t count) : neurons_(std::max<std::size_t>(count, 24)), currents_(std::max<std::size_t>(count, 24), 0.0F) {
+    outgoingSynapses_.resize(neurons_.size());
+    incomingSynapses_.resize(neurons_.size());
     // Deterministic sparse starter topology: 192 temporal auditory feature inputs
     // for the default 512-neuron brain, followed by an association layer. No words
     // or meanings are encoded.
@@ -45,28 +50,51 @@ Brain::Brain(std::size_t count) : neurons_(std::max<std::size_t>(count, 24)), cu
                 connect(static_cast<NeuronId>(channel), target, 0.65F);
             }
         }
-        for (std::size_t i = 0; i < hiddenCount; ++i) {
+        const std::size_t inhibitoryCount = std::max<std::size_t>(1, hiddenCount / 8);
+        const std::size_t excitatoryCount = hiddenCount - inhibitoryCount;
+        for (std::size_t i = 0; i < excitatoryCount; ++i) {
             const auto source = static_cast<NeuronId>(sensoryCount + i);
-            const auto target = static_cast<NeuronId>(sensoryCount + ((i * 17 + 29) % hiddenCount));
+            const auto target = static_cast<NeuronId>(sensoryCount + ((i * 17 + 29) % excitatoryCount));
             if (source != target) connect(source, target, 0.18F);
+        }
+        // Sparse inhibitory interneurons provide local feedback to the association layer.
+        for (std::size_t i = 0; i < inhibitoryCount; ++i) {
+            const auto interneuron = static_cast<NeuronId>(sensoryCount + excitatoryCount + i);
+            const auto driver = static_cast<NeuronId>(sensoryCount + (i * 7) % excitatoryCount);
+            connect(driver, interneuron, 0.28F);
+            for (std::size_t branch = 0; branch < 8; ++branch) {
+                const auto target = static_cast<NeuronId>(sensoryCount + (i * 19 + branch * 11) % excitatoryCount);
+                connect(interneuron, target, 0.35F, true);
+            }
         }
     }
 }
 NeuronId Brain::addNeuron(const NeuronState& initial) {
-    neurons_.push_back(initial); currents_.push_back(0.0F);
+    neurons_.push_back(initial);
+    currents_.push_back(0.0F);
+    outgoingSynapses_.emplace_back();
+    incomingSynapses_.emplace_back();
     return static_cast<NeuronId>(neurons_.size() - 1);
 }
-void Brain::connect(NeuronId source, NeuronId target, float weight) {
-    if (source >= neurons_.size() || target >= neurons_.size()) throw std::out_of_range("Invalid synapse endpoint");
-    synapses_.push_back({source, target, std::clamp(weight, 0.0F, 2.0F)});
+void Brain::connect(NeuronId source, NeuronId target, float weight, bool inhibitory) {
+    if (source >= neurons_.size() || target >= neurons_.size())
+        throw std::out_of_range("Invalid synapse endpoint");
+    if (!std::isfinite(weight)) throw std::invalid_argument("Synapse weight must be finite");
+    const auto index = synapses_.size();
+    synapses_.push_back({source, target, std::clamp(weight, 0.0F, kMaxSynapticWeight),
+                         0.0F, -1.0, -1.0, inhibitory});
+    outgoingSynapses_[source].push_back(index);
+    incomingSynapses_[target].push_back(index);
 }
 void Brain::injectCurrent(NeuronId id, float current) {
     if (id >= neurons_.size()) throw std::out_of_range("Unknown neuron");
-    currents_[id] += current;
+    if (!std::isfinite(current)) return;
+    currents_[id] = std::clamp(currents_[id] + current, -kMaxInjectedCurrent, kMaxInjectedCurrent);
 }
 void Brain::enqueueInputSpike(NeuronId id, float amplitude) {
     if (id >= neurons_.size()) throw std::out_of_range("Unknown neuron");
-    pendingInputs_.push_back({id, simulationTimeMs_ / 1000.0, amplitude});
+    if (!std::isfinite(amplitude) || pendingInputs_.size() >= kMaxPendingInputs) return;
+    pendingInputs_.push_back({id, simulationTimeMs_ / 1000.0, std::clamp(amplitude, 0.0F, 4.0F)});
 }
 void Brain::setPlasticityEnabled(bool enabled) noexcept { plasticityEnabled_ = enabled; }
 void Brain::resetActivity() noexcept {
@@ -154,22 +182,43 @@ std::uint64_t Brain::teachMemory(const std::string& label, const std::vector<Neu
 
 void Brain::applyStdp(Synapse& s, bool pre, double nowMs) {
     if (!plasticityEnabled_) return;
-    constexpr double tau = 20.0; constexpr float rate = 0.002F;
+    constexpr double tau = 20.0;
+    constexpr float rate = 0.002F;
+    // Pre-before-post potentiates; post-before-pre depresses.
     if (pre) {
-        if (s.lastPostSpikeMs >= 0.0) { const double dt = nowMs - s.lastPostSpikeMs; if (dt >= 0.0) s.weight += rate * static_cast<float>(std::exp(-dt / tau)); }
+        if (s.lastPostSpikeMs >= 0.0) {
+            const double dt = nowMs - s.lastPostSpikeMs;
+            if (dt >= 0.0) s.weight -= rate * static_cast<float>(std::exp(-dt / tau));
+        }
         s.lastPreSpikeMs = nowMs;
     } else {
-        if (s.lastPreSpikeMs >= 0.0) { const double dt = nowMs - s.lastPreSpikeMs; if (dt >= 0.0) s.weight -= rate * static_cast<float>(std::exp(-dt / tau)); }
+        if (s.lastPreSpikeMs >= 0.0) {
+            const double dt = nowMs - s.lastPreSpikeMs;
+            if (dt >= 0.0) s.weight += rate * static_cast<float>(std::exp(-dt / tau));
+        }
         s.lastPostSpikeMs = nowMs;
     }
-    s.weight = std::clamp(s.weight, 0.0F, 2.0F);
+    s.weight = std::clamp(s.weight, 0.0F, kMaxSynapticWeight);
 }
 void Brain::propagateSpike(NeuronId source) {
-    for (auto& s : synapses_) if (s.source == source) {
-        applyStdp(s, true, simulationTimeMs_);
-        neurons_[s.target].membranePotential += static_cast<double>(s.weight) * 5.0;
+    for (const auto index : outgoingSynapses_[source]) {
+        auto& synapse = synapses_[index];
+        applyStdp(synapse, true, simulationTimeMs_);
+        const double sign = synapse.inhibitory ? -1.0 : 1.0;
+        neurons_[synapse.target].membranePotential += sign * static_cast<double>(synapse.weight) * 5.0;
     }
-    for (auto& s : synapses_) if (s.target == source) applyStdp(s, false, simulationTimeMs_);
+    for (const auto index : incomingSynapses_[source])
+        applyStdp(synapses_[index], false, simulationTimeMs_);
+}
+void Brain::rebuildSynapseIndex() {
+    outgoingSynapses_.assign(neurons_.size(), {});
+    incomingSynapses_.assign(neurons_.size(), {});
+    for (std::size_t i = 0; i < synapses_.size(); ++i) {
+        const auto& synapse = synapses_[i];
+        if (synapse.source >= neurons_.size() || synapse.target >= neurons_.size()) continue;
+        outgoingSynapses_[synapse.source].push_back(i);
+        incomingSynapses_[synapse.target].push_back(i);
+    }
 }
 void Brain::step(double seconds) {
     if (!std::isfinite(seconds) || seconds <= 0.0) return;
@@ -216,6 +265,7 @@ bool Brain::saveState(const std::string& path) const {
         appendPod(payload, s.source); appendPod(payload, s.target);
         appendPod(payload, s.weight); appendPod(payload, s.eligibility);
         appendPod(payload, s.lastPreSpikeMs); appendPod(payload, s.lastPostSpikeMs);
+        const std::uint8_t inhibitory = s.inhibitory ? 1 : 0; appendPod(payload, inhibitory);
     }
     const auto memoryCount = static_cast<std::uint64_t>(memories_.size());
     appendPod(payload, memoryCount);
@@ -237,7 +287,7 @@ bool Brain::saveState(const std::string& path) const {
     if (payload.size() > kMaxPayload) return false;
 
     const char magic[4] = {'N','C','R','1'};
-    const std::uint32_t version = 2;
+    const std::uint32_t version = 3;
     const std::uint64_t payloadSize = payload.size();
     const std::uint64_t digest = checksum(payload);
     const std::string temporary = path + ".tmp";
@@ -264,10 +314,12 @@ bool Brain::loadState(const std::string& path) {
     char magic[4]{}; std::uint32_t version{}; std::uint64_t size{}, digest{};
     in.read(magic, sizeof(magic)); in.read(reinterpret_cast<char*>(&version), sizeof(version));
     in.read(reinterpret_cast<char*>(&size), sizeof(size)); in.read(reinterpret_cast<char*>(&digest), sizeof(digest));
-    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || (version != 1 && version != 2) || size > kMaxPayload) return false;
+    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || (version != 1 && version != 2 && version != 3) || size > kMaxPayload) return false;
     std::vector<std::uint8_t> payload(static_cast<std::size_t>(size));
     in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
     if (!in.good() || checksum(payload) != digest) return false;
+    char trailing{};
+    if (in.read(&trailing, 1)) return false;
 
     std::size_t offset = 0; double timeMs{}; std::uint64_t spikes{}; std::uint8_t plasticity{};
     std::uint64_t neuronCount{};
@@ -291,9 +343,13 @@ bool Brain::loadState(const std::string& path) {
         if (!readPod(payload, offset, s.source) || !readPod(payload, offset, s.target) ||
             !readPod(payload, offset, s.weight) || !readPod(payload, offset, s.eligibility) ||
             !readPod(payload, offset, s.lastPreSpikeMs) || !readPod(payload, offset, s.lastPostSpikeMs)) return false;
-        if (s.source >= neuronCount || s.target >= neuronCount || !std::isfinite(s.weight) ||
-            !std::isfinite(s.lastPreSpikeMs) || !std::isfinite(s.lastPostSpikeMs)) return false;
-        s.weight = std::clamp(s.weight, 0.0F, 2.0F);
+        std::uint8_t inhibitory = 0;
+        if (version >= 3 && !readPod(payload, offset, inhibitory)) return false;
+        if (inhibitory > 1 || s.source >= neuronCount || s.target >= neuronCount || !std::isfinite(s.weight) ||
+            !std::isfinite(s.eligibility) || !std::isfinite(s.lastPreSpikeMs) ||
+            !std::isfinite(s.lastPostSpikeMs)) return false;
+        s.inhibitory = inhibitory != 0;
+        s.weight = std::clamp(s.weight, 0.0F, kMaxSynapticWeight);
     }
     std::vector<MemoryTrace> loadedMemories;
     std::uint64_t loadedNextMemoryId = 1;
@@ -327,6 +383,7 @@ bool Brain::loadState(const std::string& path) {
     if (offset != payload.size()) return false;
     neurons_ = std::move(loadedNeurons);
     synapses_ = std::move(loadedSynapses);
+    rebuildSynapseIndex();
     memories_ = std::move(loadedMemories);
     nextMemoryId_ = loadedNextMemoryId;
     currents_.assign(neurons_.size(), 0.0F);
