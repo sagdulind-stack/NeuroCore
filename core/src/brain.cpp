@@ -147,7 +147,8 @@ std::uint64_t Brain::teachMemory(const std::string& label, const std::vector<Neu
             ++it->repetitions;
             it->strength = std::min(8.0F, it->strength + 0.15F);
             it->lastReinforcedMs = simulationTimeMs_;
-            if (it->label.empty()) it->label = label;
+            // The user-provided label is authoritative: teaching the same cue with a corrected label relabels this engram.
+            it->label = label;
             for (auto& synapse : synapses_) {
                 if (std::binary_search(cue.begin(), cue.end(), synapse.source) &&
                     std::binary_search(it->assemblyNeurons.begin(), it->assemblyNeurons.end(), synapse.target))
