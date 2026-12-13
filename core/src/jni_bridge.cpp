@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <deque>
 #include <memory>
 #include <sstream>
 #include <iomanip>
@@ -18,9 +17,9 @@ std::mutex gMutex;
 std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(512);
 neurocore::AuditoryEncoder gAuditory(16000);
 neurocore::VoiceSynth gVoice(16000);
-constexpr std::size_t kFramesPerWindow = 128; // 2.56 seconds at 20 ms/frame
-constexpr std::size_t kFramesPerBin = 16;     // eight temporal bins
-std::uint64_t gAudioFrame = 0;
+constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
+constexpr std::uint64_t kSamplesPerWindow = kSamplesPerBin * 8ULL;
+std::uint64_t gAudioSamplesProcessed = 0;
 std::array<std::vector<neurocore::NeuronId>, 8> gTemporalCue;
 
 std::string toUtf8(JNIEnv* env, jstring value) {
@@ -57,7 +56,7 @@ std::vector<neurocore::NeuronId> snapshotCue() {
 }
 void clearCue() {
     for (auto& bin : gTemporalCue) bin.clear();
-    gAudioFrame = 0;
+    gAudioSamplesProcessed = 0;
 }
 jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& values) {
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
@@ -70,6 +69,7 @@ jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& valu
 
 extern "C" JNIEXPORT jshortArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateVoice(JNIEnv* env, jobject, jint durationMs) {
+    std::lock_guard<std::mutex> lock(gMutex);
     const auto pcm = gVoice.generateOpenVowel(durationMs);
     jshortArray result = env->NewShortArray(static_cast<jsize>(pcm.size()));
     if (!result || pcm.empty()) return result;
@@ -104,18 +104,33 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
     env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
 
     std::lock_guard<std::mutex> lock(gMutex);
-    const std::size_t binIndex = static_cast<std::size_t>((gAudioFrame / kFramesPerBin) % 8);
-    // Reuse a temporal slot only after its previous 320 ms slice expires.
-    if ((gAudioFrame % kFramesPerBin) == 0) gTemporalCue[binIndex].clear();
-    const auto events = gAuditory.processFrame(transientFrame.data(), transientFrame.size());
-    for (const auto& event : events) {
-        const auto channel = static_cast<neurocore::NeuronId>(event.channel);
-        const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
-        gBrain->enqueueInputSpike(temporalId, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
-        auto& bin = gTemporalCue[binIndex];
-        if (std::find(bin.begin(), bin.end(), temporalId) == bin.end()) bin.push_back(temporalId);
+    // Advance the eight 320 ms bins by actual PCM sample count, not AudioRecord
+    // read-call count. Partial reads therefore cannot distort the time window.
+    std::size_t offset = 0;
+    while (offset < transientFrame.size()) {
+        const std::uint64_t positionInWindow = gAudioSamplesProcessed % kSamplesPerWindow;
+        const std::size_t binIndex = static_cast<std::size_t>(positionInWindow / kSamplesPerBin);
+        const std::uint64_t positionInBin = positionInWindow % kSamplesPerBin;
+        if (positionInBin == 0) gTemporalCue[binIndex].clear();
+
+        const std::size_t remainingInBin = static_cast<std::size_t>(kSamplesPerBin - positionInBin);
+        const std::size_t chunk = std::min(remainingInBin, transientFrame.size() - offset);
+        const auto events = gAuditory.processFrame(transientFrame.data() + offset, chunk);
+        for (const auto& event : events) {
+            const auto channel = static_cast<neurocore::NeuronId>(event.channel);
+            const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
+            // Pitch confidence and onset modulate neural input amplitude. The cue
+            // signature remains the existing 192-feature format for old-memory safety.
+            const float modulation = 1.0F + 0.20F * event.pitchConfidence +
+                0.15F * event.onsetStrength;
+            gBrain->enqueueInputSpike(temporalId,
+                std::clamp(event.strength * modulation * 2.0F, 0.1F, 2.0F));
+            auto& bin = gTemporalCue[binIndex];
+            if (std::find(bin.begin(), bin.end(), temporalId) == bin.end()) bin.push_back(temporalId);
+        }
+        offset += chunk;
+        gAudioSamplesProcessed += chunk;
     }
-    ++gAudioFrame;
 }
 extern "C" JNIEXPORT jintArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecentCue(JNIEnv* env, jobject) {
@@ -144,7 +159,6 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeFindMemory(JNIEnv* env, jobject, ji
     std::lock_guard<std::mutex> lock(gMutex);
     return static_cast<jlong>(gBrain->findMemory(cue));
 }
-
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecallMemory(JNIEnv* env, jobject, jintArray cueArray) {
     const auto cue = toCue(env, cueArray);
