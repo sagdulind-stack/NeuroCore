@@ -1,6 +1,7 @@
 #include <jni.h>
 #include "neurocore/auditory_encoder.hpp"
 #include "neurocore/brain.hpp"
+#include "neurocore/voice_synth.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -16,6 +17,7 @@ namespace {
 std::mutex gMutex;
 std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(512);
 neurocore::AuditoryEncoder gAuditory(16000);
+neurocore::VoiceSynth gVoice(16000);
 constexpr std::size_t kFramesPerWindow = 128; // 2.56 seconds at 20 ms/frame
 constexpr std::size_t kFramesPerBin = 16;     // eight temporal bins
 std::uint64_t gAudioFrame = 0;
@@ -64,6 +66,16 @@ jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& valu
     env->SetIntArrayRegion(result, 0, static_cast<jsize>(converted.size()), converted.data());
     return result;
 }
+}
+
+extern "C" JNIEXPORT jshortArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateVoice(JNIEnv* env, jobject, jint durationMs) {
+    const auto pcm = gVoice.generateOpenVowel(durationMs);
+    jshortArray result = env->NewShortArray(static_cast<jsize>(pcm.size()));
+    if (!result || pcm.empty()) return result;
+    env->SetShortArrayRegion(result, 0, static_cast<jsize>(pcm.size()),
+        reinterpret_cast<const jshort*>(pcm.data()));
+    return result;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
