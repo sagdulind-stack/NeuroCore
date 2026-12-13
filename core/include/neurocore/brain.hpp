@@ -9,6 +9,15 @@ struct NeuronState {
     double membraneTauMs{20.0}, refractoryRemainingMs{0.0};
     std::uint64_t spikeCount{0};
 };
+struct MemoryTrace {
+    std::uint64_t id{};
+    std::string label;
+    std::vector<NeuronId> assemblyNeurons;
+    std::vector<NeuronId> cueNeurons;
+    std::uint32_t repetitions{1};
+    float strength{1.0F};
+    double lastReinforcedMs{0.0};
+};
 struct Synapse {
     NeuronId source{}, target{};
     float weight{0.1F}, eligibility{};
@@ -24,6 +33,9 @@ public:
     void step(double deltaSeconds);
     void setPlasticityEnabled(bool enabled) noexcept;
     void resetActivity() noexcept;
+    std::uint64_t teachMemory(const std::string& label, const std::vector<NeuronId>& cueNeurons);
+    std::uint64_t findMemory(const std::vector<NeuronId>& cueNeurons) const;
+    const std::vector<MemoryTrace>& memories() const noexcept { return memories_; }
     bool saveState(const std::string& path) const;
     bool loadState(const std::string& path);
     const std::vector<NeuronState>& neurons() const noexcept { return neurons_; }
@@ -34,6 +46,8 @@ private:
     void applyStdp(Synapse& synapse, bool pre, double nowMs);
     std::vector<NeuronState> neurons_;
     std::vector<Synapse> synapses_;
+    std::vector<MemoryTrace> memories_;
+    std::uint64_t nextMemoryId_{1};
     std::vector<SpikeEvent> pendingInputs_;
     std::vector<float> currents_;
     double simulationTimeMs_{0.0};
