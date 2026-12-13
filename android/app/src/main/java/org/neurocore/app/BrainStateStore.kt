@@ -25,6 +25,21 @@ object BrainStateStore {
     @Volatile private var activeStateLoaded = false
 
     private fun primary(context: Context) = File(context.filesDir, STATE_FILE)
+    private fun learning(context: Context) = File(context.filesDir, "learning-cortex.bin")
+    private fun learningBackup(context: Context, index: Int) = File(context.filesDir, "learning-cortex.bin.bak$index")
+
+    private fun loadLearning(context: Context): Boolean {
+        val main = learning(context)
+        val candidates = listOf(main) + (1..BACKUP_COUNT).map { learningBackup(context, it) }
+        if (candidates.none { it.exists() }) return true
+        for ((index, candidate) in candidates.withIndex()) {
+            if (candidate.isFile && NeuroCoreBridge.loadLearning(candidate.absolutePath)) {
+                if (index > 0) copyAtomically(candidate, main)
+                return true
+            }
+        }
+        return false
+    }
     private fun backup(context: Context, index: Int) = File(context.filesDir, "$STATE_FILE.bak$index")
 
     fun hasAnyState(context: Context): Boolean =
@@ -75,11 +90,11 @@ object BrainStateStore {
             if (main.exists() && NeuroCoreBridge.validateState(main.absolutePath)) {
                 if (!rotateBackups(context, main)) return@synchronized false
             }
-            if (!NeuroCoreBridge.saveState(main.absolutePath)) {
+            val learn = learning(context)\n            if (learn.exists()) {\n                for (index in BACKUP_COUNT downTo 2) {\n                    val previous = learningBackup(context, index - 1)\n                    if (previous.exists() && !copyAtomically(previous, learningBackup(context, index))) return@synchronized false\n                }\n                if (!copyAtomically(learn, learningBackup(context, 1))) return@synchronized false\n            }\n            if (!NeuroCoreBridge.saveState(main.absolutePath)) {
                 setStatus(context, "Не удалось сохранить память. Предыдущий файл и резервные копии оставлены без удаления.")
                 return@synchronized false
             }
-            FileOutputStream(main, true).use { it.fd.sync() }
+            FileOutputStream(main, true).use { it.fd.sync() }\n            if (!NeuroCoreBridge.saveLearning(learn.absolutePath)) {\n                setStatus(context, "Основная сеть сохранена, но сохранение обученных звуков/фраз не удалось; резервные копии обучения оставлены.")\n                return@synchronized false\n            }\n            FileOutputStream(learn, true).use { it.fd.sync() }
             try {
                 writeMetadata(context)
                 setStatus(context, "Память сохранена. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT.")
