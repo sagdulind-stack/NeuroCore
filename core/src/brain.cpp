@@ -33,8 +33,10 @@ constexpr std::uint64_t kMaxPayload = 256ULL * 1024ULL * 1024ULL;
 }
 
 Brain::Brain(std::size_t count) : neurons_(std::max<std::size_t>(count, 24)), currents_(std::max<std::size_t>(count, 24), 0.0F) {
-    // Deterministic sparse starter topology; it contains no words or meanings.
-    const std::size_t sensoryCount = std::min<std::size_t>(24, neurons_.size());
+    // Deterministic sparse starter topology: 192 temporal auditory feature inputs
+    // for the default 512-neuron brain, followed by an association layer. No words
+    // or meanings are encoded.
+    const std::size_t sensoryCount = std::min<std::size_t>(192, neurons_.size() / 2);
     if (neurons_.size() > sensoryCount) {
         const std::size_t hiddenCount = neurons_.size() - sensoryCount;
         for (std::size_t channel = 0; channel < sensoryCount; ++channel) {
