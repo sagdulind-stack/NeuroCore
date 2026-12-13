@@ -3,6 +3,9 @@ package org.neurocore.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private var micEnabled by mutableStateOf(false)
@@ -34,6 +38,7 @@ class MainActivity : ComponentActivity() {
             var cue by remember { mutableStateOf(intArrayOf()) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси слово, затем обнови слуховой образ.") }
             var memorySummary by remember { mutableStateOf("") }
+            var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
 
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
