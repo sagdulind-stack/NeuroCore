@@ -1,0 +1,19 @@
+package org.neurocore.app
+
+/** JNI boundary: the UI never manipulates individual neurons directly. */
+object NeuroCoreBridge {
+    private val loaded = try { System.loadLibrary("neurocore"); true }
+        catch (_: UnsatisfiedLinkError) { false }
+
+    external fun nativeStatus(): String
+    external fun nativeStep(deltaSeconds: Double)
+    external fun nativePushAuditorySpikes(channelIds: IntArray, strengths: FloatArray)
+    external fun nativeSaveState(path: String): Boolean
+
+    fun status(): String = if (loaded) nativeStatus()
+        else "Исходники ядра добавлены; нативная библиотека появится после разрешённой сборки."
+    fun step(dt: Double) { if (loaded) nativeStep(dt) }
+    fun pushAuditorySpikes(ids: IntArray, strengths: FloatArray) {
+        if (loaded) nativePushAuditorySpikes(ids, strengths)
+    }
+}
