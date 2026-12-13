@@ -20,7 +20,7 @@ object BrainStateStore {
     private const val STATE_FILE = "neurocore-state.bin"
     private const val PREFS = "neurocore_storage_status"
     private const val STATUS_KEY = "last_status"
-    private const val STATE_SCHEMA = 3
+    private const val STATE_SCHEMA = 4
     private const val BACKUP_COUNT = 3
     @Volatile private var activeStateLoaded = false
 
