@@ -32,7 +32,7 @@ The first implementation target is Android. The repository is organized so the p
 
 ## Development status
 
-This repository currently contains an Android application skeleton, a C++ event-driven neural core with sparse starter connectivity and STDP, a microphone foreground-service path, a cochlea-inspired auditory event encoder, and versioned local neural-state checkpoints. A low-level visual encoder exists as an isolated scaffold, but camera capture is not connected. User-taught word recognition is not implemented yet; there is no pretrained ASR or vocabulary. These sources have **not** been built, compiled or runtime-tested yet.
+This repository currently contains an Android application skeleton, a C++ event-driven neural core with sparse starter connectivity and STDP, a microphone foreground-service path, a cochlea-inspired auditory event encoder, versioned local neural-state checkpoints, and a first neural-engram memory prototype that allocates small assemblies for new taught cues and reinforces existing assemblies on repetition. A low-level visual encoder exists as an isolated scaffold, but camera capture is not connected. User-taught word recognition is not implemented yet; there is no pretrained ASR or vocabulary. These sources have **not** been built, compiled or runtime-tested yet.
 
 ## Build policy
 
