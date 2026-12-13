@@ -19,7 +19,8 @@
 - [x] Add an Android teaching panel: listen, capture cue, enter a label, teach, and inspect learned memory summaries
 - [x] Add a preliminary recall lookup action and explicit cue-window reset
 - [ ] Validate that repeated pronunciations produce stable enough acoustic signatures
-- [ ] Compare later sound patterns against stored engrams; show confidence and ask when uncertain
+- [x] Compare later sound patterns against stored engrams and expose similarity score plus candidate label
+- [x] Show an explicit unknown/uncertain result below the experimental match threshold
 - [ ] Add explicit user correction and association editing
 
 ## Later milestones
