@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
 
             MaterialTheme {
-                LaunchedEffect(micEnabled, brainRunning) {
+                LaunchedEffect(micEnabled, brainRunning, teachingResponseMode) {
                     if (!micEnabled || !brainRunning) {
                         liveRecognition = "Микрофон выключен. Включи его, чтобы начать обучение восприятию."
                         liveCueCount = 0
@@ -74,7 +74,10 @@ class MainActivity : ComponentActivity() {
                             liveSequence = NeuroCoreBridge.recentSequence()
                             liveCueCount = currentCue.size
                             if (currentCue.isNotEmpty()) {
-                                val parts = NeuroCoreBridge.recallMemory(currentCue).split("|", limit = 3)
+                                val parts = (if (teachingResponseMode)
+                                    NeuroCoreBridge.recallAssociation(currentCue)
+                                else
+                                    NeuroCoreBridge.recallMemory(currentCue)).split("|", limit = 3)
                                 val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
                                 val score = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
                                 val label = parts.getOrNull(2).orEmpty()
@@ -84,7 +87,10 @@ class MainActivity : ComponentActivity() {
                                     else
                                         "Похоже на «$label» · сходство ${(score * 100).toInt()}%"
                                 } else {
-                                    "Новый или пока неизвестный звуковой образ · сходство ${(score * 100).toInt()}%"
+                                    if (teachingResponseMode)
+                                        "Для этой фразы ещё не обучен ответ · сходство ${(score * 100).toInt()}%"
+                                    else
+                                        "Новый или пока неизвестный звуковой образ · сходство ${(score * 100).toInt()}%"
                                 }
                             } else {
                                 liveRecognition = "Слушаю. Пока не обнаружено достаточно выраженных звуковых признаков."
@@ -173,13 +179,13 @@ class MainActivity : ComponentActivity() {
                                 } else if (cue.isEmpty()) {
                                     teachingMessage = "Сначала собери слуховой образ с помощью микрофона."
                                 } else {
-                                    val id = NeuroCoreBridge.teachMemory(label, cue)
+                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachAssociation(label, cue) else NeuroCoreBridge.teachMemory(label, cue)
                                     teachingMessage = if (id > 0L) {
                                         cue = intArrayOf()
                                         memorySummary = NeuroCoreBridge.memorySummary()
                                         val persisted = BrainStateStore.save(this@MainActivity)
                                         storageMessage = BrainStateStore.status(this@MainActivity)
-                                        if (persisted) (if (teachingResponseMode) "Связь «произнесённая фраза → твой ответ» сохранена в энграммной памяти №$id. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера.")
+                                        if (persisted) (if (teachingResponseMode) "Связь «звуковая фраза → ответ» сохранена отдельно в ассоциативной памяти №$id. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера.")
                                         else "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
                                     } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                 }
