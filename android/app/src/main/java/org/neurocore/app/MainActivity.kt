@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -28,9 +30,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         engineStatus = NeuroCoreBridge.status()
         setContent {
+            var teachingLabel by remember { mutableStateOf("") }
+            var cue by remember { mutableStateOf(intArrayOf()) }
+            var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси слово, затем обнови слуховой образ.") }
+            var memorySummary by remember { mutableStateOf("") }
+
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
                         Text("NeuroCore", style = MaterialTheme.typography.headlineLarge)
                         Text("Экспериментальный искусственный мозг")
                         Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
@@ -42,6 +52,70 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
                         }
+                        HorizontalDivider()
+                        Text("Обучение слуховой памяти", style = MaterialTheme.typography.titleLarge)
+                        Text("1. Включи микрофон и произнеси слово несколько раз. 2. Обнови слуховой образ. 3. Введи правильное слово и нажми «Обучить».")
+                        OutlinedButton(
+                            onClick = {
+                                cue = NeuroCoreBridge.recentCue()
+                                teachingMessage = if (cue.isEmpty()) "Пока нет выраженного слухового образа. Проверь микрофон и произнеси слово ещё раз."
+                                    else "Собрано признаков слухового образа: ${cue.size}. Окно охватывает последние примерно 2,56 секунды."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Обновить слуховой образ") }
+                        Text("Признаков в образе: ${cue.size}")
+                        OutlinedTextField(
+                            value = teachingLabel,
+                            onValueChange = { teachingLabel = it },
+                            label = { Text("Какое это слово или звук?") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                val label = teachingLabel.trim()
+                                if (label.isEmpty()) {
+                                    teachingMessage = "Сначала введи название слова или звука."
+                                } else if (cue.isEmpty()) {
+                                    teachingMessage = "Сначала собери слуховой образ с помощью микрофона."
+                                } else {
+                                    val id = NeuroCoreBridge.teachMemory(label, cue)
+                                    teachingMessage = if (id > 0L) {
+                                        cue = intArrayOf()
+                                        memorySummary = NeuroCoreBridge.memorySummary()
+                                        "Обучение принято. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера."
+                                    } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Обучить нейронную память") }
+                        OutlinedButton(
+                            onClick = {
+                                val found = NeuroCoreBridge.findMemory(cue)
+                                teachingMessage = if (found > 0L) "Похожая память найдена: №$found. Это предварительное совпадение, не гарантированное распознавание."
+                                    else "Похожая память не найдена. Можно обучить этот образ новому слову."
+                            },
+                            enabled = cue.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Проверить знакомую память") }
+                        OutlinedButton(
+                            onClick = {
+                                NeuroCoreBridge.clearCue()
+                                cue = intArrayOf()
+                                teachingMessage = "Окно слухового образа очищено. Произнеси новый пример."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Очистить слуховой образ") }
+                        Text(teachingMessage, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(
+                            onClick = { memorySummary = NeuroCoreBridge.memorySummary() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Показать выученные воспоминания") }
+                        if (memorySummary.isNotBlank()) {
+                            Text("Нейронные воспоминания", style = MaterialTheme.typography.titleMedium)
+                            Text(memorySummary)
+                        }
+                        HorizontalDivider()
                         Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
                         Text("Камера пока не активируется: зрительный вход будет подключён отдельным этапом.")
                     }
