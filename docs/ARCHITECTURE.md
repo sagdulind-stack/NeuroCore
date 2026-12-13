@@ -87,3 +87,10 @@ Word/sound teaching now uses an ordered temporal engram collection. The user can
 ## Current persistence capacity boundary
 
 The current binary checkpoint loader limits a single state payload to 256 MiB, and Android import limits the full file to approximately 257 MiB. This is a deliberate safety cap for the current whole-payload in-memory serializer; it is not the planned 50 GB learning-storage quota. Sharded/streaming state files, quota enforcement, compaction and long-running storage benchmarks have not been implemented. Do not claim the current build can safely hold 50 GB of learned data.
+
+
+## Streaming sub-word boundary discovery
+
+A bounded C++ segmenter now receives one acoustic feature frame per 20 ms audio chunk while speech is active. It detects change points from normalized 24-band spectral-shape distance, reliable voiced-pitch movement and onset change. Candidate boundaries are injected into the live neural input as boundary-class events. The segmenter has no phoneme labels, word inventory, language model or pretrained recognizer.
+
+This only discovers candidate acoustic regions. It does not yet learn stable phoneme identities, syllable structure, spelling, or coarticulation rules. A completed segment is currently used to emit a boundary event; the segment contents are not yet stored as a separate persistent learned-unit record. Thresholds and minimum segment duration need target-device validation.
