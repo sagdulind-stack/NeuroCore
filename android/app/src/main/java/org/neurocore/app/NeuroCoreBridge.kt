@@ -2,6 +2,7 @@ package org.neurocore.app
 
 /** JNI boundary: the UI never manipulates individual neurons directly. */
 object NeuroCoreBridge {
+    internal val stateLock = Any()
     private val loaded = try { System.loadLibrary("neurocore"); true }
         catch (_: UnsatisfiedLinkError) { false }
 
@@ -19,20 +20,20 @@ object NeuroCoreBridge {
     external fun nativeLoadState(path: String): Boolean
 
     fun generateVoice(durationMs: Int = 650): ShortArray =
-        if (loaded) nativeGenerateVoice(durationMs.coerceIn(150, 1500)) else shortArrayOf()
-    fun status(): String = if (loaded) nativeStatus()
+        if (loaded) synchronized(stateLock) { nativeGenerateVoice(durationMs.coerceIn(150, 1500)) } else shortArrayOf()
+    fun status(): String = if (loaded) synchronized(stateLock) { nativeStatus() }
         else "Исходники ядра добавлены; нативная библиотека появится после разрешённой сборки."
-    fun step(dt: Double) { if (loaded) nativeStep(dt) }
+    fun step(dt: Double) { if (loaded) synchronized(stateLock) { nativeStep(dt) } }
     fun processAudioFrame(samples: FloatArray, count: Int) {
-        if (loaded && count > 0) nativeProcessAudioFrame(samples, count.coerceAtMost(samples.size))
+        if (loaded && count > 0) synchronized(stateLock) { nativeProcessAudioFrame(samples, count.coerceAtMost(samples.size)) }
     }
-    fun recentCue(): IntArray = if (loaded) nativeRecentCue() else intArrayOf()
-    fun clearCue() { if (loaded) nativeClearCue() }
+    fun recentCue(): IntArray = if (loaded) synchronized(stateLock) { nativeRecentCue() } else intArrayOf()
+    fun clearCue() { if (loaded) synchronized(stateLock) { nativeClearCue() } }
     fun teachMemory(label: String, cue: IntArray): Long =
-        if (loaded) nativeTeachMemory(label, cue) else 0L
-    fun findMemory(cue: IntArray): Long = if (loaded) nativeFindMemory(cue) else 0L
-    fun recallMemory(cue: IntArray): String = if (loaded) nativeRecallMemory(cue) else "0|0|"
-    fun memorySummary(): String = if (loaded) nativeMemorySummary() else "Нативное ядро ещё не собрано."
-    fun saveState(path: String): Boolean = loaded && nativeSaveState(path)
-    fun loadState(path: String): Boolean = loaded && nativeLoadState(path)
+        if (loaded) synchronized(stateLock) { nativeTeachMemory(label, cue) } else 0L
+    fun findMemory(cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeFindMemory(cue) } else 0L
+    fun recallMemory(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecallMemory(cue) } else "0|0|"
+    fun memorySummary(): String = if (loaded) synchronized(stateLock) { nativeMemorySummary() } else "Нативное ядро ещё не собрано."
+    fun saveState(path: String): Boolean = loaded && synchronized(stateLock) { nativeSaveState(path) }
+    fun loadState(path: String): Boolean = loaded && synchronized(stateLock) { nativeLoadState(path) }
 }
