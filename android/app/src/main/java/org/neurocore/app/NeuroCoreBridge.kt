@@ -18,6 +18,8 @@ object NeuroCoreBridge {
     external fun nativeTeachMemory(label: String, cue: IntArray): Long
     external fun nativeTeachAssociation(response: String, cue: IntArray): Long
     external fun nativeRecallAssociation(cue: IntArray): String
+    external fun nativeTeachTemporalMemory(label: String, cue: IntArray): Long
+    external fun nativeRecallTemporalMemory(cue: IntArray): String
     external fun nativeTeachTemporalAssociation(response: String, cue: IntArray): Long
     external fun nativeRecallTemporalAssociation(cue: IntArray): String
     external fun nativeFindMemory(cue: IntArray): Long
@@ -49,6 +51,10 @@ object NeuroCoreBridge {
         if (loaded) synchronized(stateLock) { nativeTeachAssociation(response, cue) } else 0L
     fun recallAssociation(cue: IntArray): String =
         if (loaded) synchronized(stateLock) { nativeRecallAssociation(cue) } else "0|0|"
+    fun teachTemporalMemory(label: String, cue: IntArray): Long =
+        if (loaded) synchronized(stateLock) { nativeTeachTemporalMemory(label, cue) } else 0L
+    fun recallTemporalMemory(cue: IntArray): String =
+        if (loaded) synchronized(stateLock) { nativeRecallTemporalMemory(cue) } else "0|0|"
     fun teachTemporalAssociation(response: String, cue: IntArray): Long =
         if (loaded) synchronized(stateLock) { nativeTeachTemporalAssociation(response, cue) } else 0L
     fun recallTemporalAssociation(cue: IntArray): String =
