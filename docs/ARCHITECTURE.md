@@ -60,7 +60,7 @@ The response-learning UI stores user-written answers separately from word engram
 
 Spoken-cue → response learning now has a separate `AssociationTrace` collection rather than reusing a word engram's label. Each record stores an independent cue signature, response text, repetition count and reinforcement time. Matching uses the same experimental Jaccard baseline and 0.65 cutoff as the early engram matcher. This is still direct cue retrieval, not context-aware dialogue.
 
-State format version 5 appends temporal response associations after the version-4 association collection. The loader continues to accept versions 1, 2, 3 and 4; legacy states load with empty newer collections. On the next successful save they are written in version 5. Existing neuron, synapse and engram records retain their prior field order. Android metadata now reports schema 4. The migration path and source-level round-trip tests are implemented, but the tests have not been compiled or executed.
+State format version 5 appends temporal response associations after the version-4 association collection. The loader continues to accept versions 1, 2, 3 and 4; legacy states load with empty newer collections. On the next successful save they are written in version 5. Existing neuron, synapse and engram records retain their prior field order. Android metadata now reports schema 5. The migration path and source-level round-trip tests are implemented, but the tests have not been compiled or executed.
 
 
 ## Multi-dimensional auditory signatures
