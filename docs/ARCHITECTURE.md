@@ -58,3 +58,10 @@ The Android learning panel now has two explicit teaching modes. Word mode stores
 This is an initial supervised cue-to-text association, not yet a full dialogue system. It can retrieve the taught response when a sufficiently similar acoustic cue is presented. It does not yet compose new sentences, understand grammar, generalize question meaning, distinguish dialogue context, or synthesize the stored response as speech. The current cue is still a coarse 192-feature signature and may collide for acoustically similar utterances. The UI must describe the output as a retrieved user-taught response, never as independent reasoning.
 
 The association is intentionally stored in the existing memory label field for compatibility. A future dedicated association record must use a versioned migration that reads version-1/2/3 states and preserves every existing engram before writing the new format. Do not silently reinterpret or discard existing labels.
+
+
+## Dedicated association memory and state format v4
+
+Spoken-cue → response learning now has a separate `AssociationTrace` collection rather than reusing a word engram's label. Each record stores an independent cue signature, response text, repetition count and reinforcement time. Matching uses the same experimental Jaccard baseline and 0.65 cutoff as the early engram matcher. This is still direct cue retrieval, not context-aware dialogue.
+
+State format version 4 appends the association collection after the existing version-3 payload. The loader continues to accept versions 1, 2 and 3; those legacy states load with an empty association collection. On the next successful save they are written in version 4. Existing neuron, synapse and engram records retain their prior field order. Android metadata now reports schema 4. The migration path is implemented in source but still requires automated round-trip and legacy-fixture tests before it can be called verified.
