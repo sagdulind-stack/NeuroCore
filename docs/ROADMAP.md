@@ -45,7 +45,8 @@
 - [x] Add coarse pitch and onset cues to the live auditory feature path
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
 - [ ] Build a temporal sequence model that learns sub-word units, syllables and coarticulation; current sequence view only concatenates independently segmented known word labels
-- [ ] Add user-taught prompt/response association memory before attempting free-form dialogue
+- [x] Add an initial Android teaching mode for spoken-cue → user-written-response associations using the existing backward-compatible engram label field (retrieval only; not free-form dialogue)
+- [ ] Replace the prototype label-based association with a dedicated context-aware association graph and a versioned, lossless state migration
 - [ ] Improve pitch tracking across multiple frames and estimate stable pitch contours
 - [x] Track utterance boundaries using PCM sample counts independently of AudioRecord read sizes
 - [ ] Calibrate speech gate and silence threshold on the target HONOR device; quiet speech/noise handling is not validated
@@ -56,7 +57,7 @@
 - [x] Basic utterance segmentation and unknown-pattern handling
 - [ ] Robust voice activity detection, phoneme/syllable sequence learning and confidence calibration
 - [x] Basic live sound-recall panel and one-word teaching workflow
-- [ ] Full interactive conversation, user corrections and response-generation learning
+- [ ] Full interactive conversation, context tracking, user corrections and response-generation learning
 - [ ] More biologically grounded auditory processing and temporal plasticity
 - [ ] CameraX permissions, foreground camera service and visual frame pipeline
 - [ ] Visual feature learning and audio/visual association
