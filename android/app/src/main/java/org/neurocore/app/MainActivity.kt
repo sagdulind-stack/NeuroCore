@@ -79,7 +79,10 @@ class MainActivity : ComponentActivity() {
                                 val score = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
                                 val label = parts.getOrNull(2).orEmpty()
                                 liveRecognition = if (found > 0L) {
-                                    "Похоже на «$label» · сходство ${(score * 100).toInt()}%"
+                                    if (teachingResponseMode)
+                                        "Выученный ответ: «$label» · сходство признаков ${(score * 100).toInt()}%"
+                                    else
+                                        "Похоже на «$label» · сходство ${(score * 100).toInt()}%"
                                 } else {
                                     "Новый или пока неизвестный звуковой образ · сходство ${(score * 100).toInt()}%"
                                 }
