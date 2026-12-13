@@ -15,8 +15,10 @@
 - [x] Early grayscale contrast/motion visual encoder source scaffold (camera not connected)
 
 ## Next implementation milestone — user-taught sound memories
-- [ ] Connect the recent auditory event sequence to the new engram API
-- [ ] Add a teaching panel: listen, enter the word/label, teach, repeat with varied pronunciations
+- [x] Connect a rolling 2.56-second auditory cue window to the engram API using eight temporal bins
+- [x] Add an Android teaching panel: listen, capture cue, enter a label, teach, and inspect learned memory summaries
+- [x] Add a preliminary recall lookup action and explicit cue-window reset
+- [ ] Validate that repeated pronunciations produce stable enough acoustic signatures
 - [ ] Compare later sound patterns against stored engrams; show confidence and ask when uncertain
 - [ ] Add explicit user correction and association editing
 
