@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                                 val parts = (if (teachingResponseMode)
                                     NeuroCoreBridge.recallTemporalAssociation(currentCue)
                                 else
-                                    NeuroCoreBridge.recallMemory(currentCue)).split("|", limit = 3)
+                                    NeuroCoreBridge.recallTemporalMemory(currentCue)).split("|", limit = 3)
                                 val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
                                 val score = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
                                 val label = parts.getOrNull(2).orEmpty()
@@ -230,7 +230,7 @@ class MainActivity : ComponentActivity() {
                             if (teachingResponseMode)
                                 "Режим ассоциации: произнеси фразу-вопрос или сигнал, а в поле ниже введи ответ, которому ты обучаешь мозг. Ответ сохраняется как пользовательское знание, а не берётся из готового словаря. Если камера включена, к звуковой последовательности добавляется текущий зрительный образ."
                             else
-                                "Режим словаря с нуля: произнеси отдельный звук или слово, затем введи его значение. Никаких заранее загруженных слов нет. При включённой камере слово также связывается с текущими визуальными признаками."
+                                "Режим обучения с нуля: произнеси отдельный звук, слог или слово и введи его подпись. Никаких заранее загруженных слов нет. Временной порядок звуковых кадров сохраняется. Автоматического деления непрерывной речи на фонемы пока нет. При включённой камере к образу добавляются визуальные признаки."
                         )
                         OutlinedTextField(
                             value = teachingLabel,
@@ -248,13 +248,13 @@ class MainActivity : ComponentActivity() {
                                 } else if (cue.isEmpty()) {
                                     teachingMessage = "Сначала собери слуховой образ с помощью микрофона."
                                 } else {
-                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(label, cue) else NeuroCoreBridge.teachMemory(label, cue)
+                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(label, cue) else NeuroCoreBridge.teachTemporalMemory(label, cue)
                                     teachingMessage = if (id > 0L) {
                                         cue = intArrayOf()
                                         memorySummary = NeuroCoreBridge.memorySummary()
                                         val persisted = BrainStateStore.save(this@MainActivity)
                                         storageMessage = BrainStateStore.status(this@MainActivity)
-                                        if (persisted) (if (teachingResponseMode) "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №$id. При сопоставлении учитывается порядок временных участков, а не только общий набор признаков. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера.")
+                                        if (persisted) (if (teachingResponseMode) "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №$id. При сопоставлении учитывается порядок временных участков, а не только общий набор признаков. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено в темпоральной памяти №$id. Повтори тот же звук, слог или слово с другим произношением для укрепления образа.")
                                         else "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
                                     } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                 }
