@@ -34,7 +34,7 @@ The 24-channel encoder currently calculates:
 - per-channel energy history and positive spectral-flux/onset strength;
 - a coarse autocorrelation pitch estimate and its confidence for voiced frames.
 
-Pitch confidence and onset strength modulate the amplitude of input spikes. The persistent engram cue remains the original 192-ID binary signature so existing learned memories keep their current interpretation and file format. Consequently, pitch is currently influencing neural activity but is not yet independently represented in the saved cue signature or used directly by the Jaccard recall matcher.
+Pitch confidence and onset strength modulate the amplitude of input spikes. The persistent cue now combines the legacy 192 spectral/time IDs with 32 coarse pitch-contour IDs (192..223) and 32 onset-class IDs (224..255). Pitch is smoothed across consecutive frames before quantization. Existing learned cues retain their original IDs and remain readable; new teaching examples can include all 256 sensory feature IDs. The added pitch/onset dimensions are deliberately coarse and are not phoneme or syllable labels.
 
 This is low-level acoustic feature extraction, not phoneme detection, word recognition, or calibrated speech understanding. A 20 ms frame also limits pitch-estimation precision; the estimate is coarse and needs empirical validation with real voices and noise.
 
@@ -65,3 +65,8 @@ The association is intentionally stored in the existing memory label field for c
 Spoken-cue → response learning now has a separate `AssociationTrace` collection rather than reusing a word engram's label. Each record stores an independent cue signature, response text, repetition count and reinforcement time. Matching uses the same experimental Jaccard baseline and 0.65 cutoff as the early engram matcher. This is still direct cue retrieval, not context-aware dialogue.
 
 State format version 4 appends the association collection after the existing version-3 payload. The loader continues to accept versions 1, 2 and 3; those legacy states load with an empty association collection. On the next successful save they are written in version 4. Existing neuron, synapse and engram records retain their prior field order. Android metadata now reports schema 4. The migration path is implemented in source but still requires automated round-trip and legacy-fixture tests before it can be called verified.
+
+
+## Multi-dimensional auditory signatures
+
+Newly taught auditory patterns may contain up to 256 sensory IDs: the original 24-channel × 8-bin spectral/time map, a four-part utterance-relative smoothed pitch contour with eight pitch bands per part, and four onset-strength classes per original temporal bin. These extra dimensions are stored in the existing cue-ID arrays, so the version-4 binary layout does not change and legacy memories are not rewritten. Pitch tracking is a smoothed coarse autocorrelation estimate; it is not a robust fundamental-frequency tracker. Similarity remains Jaccard overlap and can still confuse different sounds. No phoneme or syllable segmentation is claimed.
