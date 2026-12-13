@@ -41,3 +41,7 @@ The Android UI provides export and restore through the system document picker. E
 9. Only then publish the APK. Never require uninstall as the normal update procedure.
 
 No APK, Gradle, CMake, NDK or runtime test has been executed for the current source changes. The signing key and actual in-place update compatibility still require verification before distribution.
+
+
+## 90 GiB learning store
+The learning-data quota is 90 GiB (not preallocated). Large records use separate 64 MiB immutable shards, SHA-256 verification and a transactional manifest. The compact native brain checkpoint remains limited to 256 MiB until the streaming neural-graph serializer is implemented. Keep app ID and signing certificate unchanged for in-place upgrades; export a backup before uninstalling or clearing app data.
