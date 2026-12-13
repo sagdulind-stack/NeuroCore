@@ -55,7 +55,7 @@
 - [x] Add source-level host test for association correction, full 512-feature cue persistence, ordered temporal recall, visual-context gating, v6 round-trip and synthetic v3/v4/v5-to-v6 migration
 - [x] Add source-level auditory encoder test for a synthetic voiced tone and silence rejection
 - [x] Add source-level visual encoder test for contrast, frame change and reset
-- [ ] Execute host tests after explicit build/test authorization; add v1/v2 fixtures and Android backup/restore device tests
+- [ ] Execute host tests after explicit build/test authorization; Android backup/restore and target-device tests
 - [ ] Extend temporal associations into a multi-turn context graph with correction and turn-boundary learning
 - [x] Smooth coarse pitch estimates across multiple frames and encode pitch contours in persistent cues
 - [ ] Validate pitch estimates and improve low-frequency / noisy-voice tracking
