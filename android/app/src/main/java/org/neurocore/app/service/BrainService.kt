@@ -23,7 +23,7 @@ class BrainService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            STOP_MIC -> stopAudioCapture()
+            STOP_MIC -> { stopAudioCapture(); enterForeground() }
             START_WITH_MIC -> {
                 micRequested = true
                 enterForeground()
