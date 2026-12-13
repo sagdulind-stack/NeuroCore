@@ -12,6 +12,7 @@ object NeuroCoreBridge {
     external fun nativeClearCue()
     external fun nativeTeachMemory(label: String, cue: IntArray): Long
     external fun nativeFindMemory(cue: IntArray): Long
+    external fun nativeRecallMemory(cue: IntArray): String
     external fun nativeMemorySummary(): String
     external fun nativeSaveState(path: String): Boolean
     external fun nativeLoadState(path: String): Boolean
@@ -27,6 +28,7 @@ object NeuroCoreBridge {
     fun teachMemory(label: String, cue: IntArray): Long =
         if (loaded) nativeTeachMemory(label, cue) else 0L
     fun findMemory(cue: IntArray): Long = if (loaded) nativeFindMemory(cue) else 0L
+    fun recallMemory(cue: IntArray): String = if (loaded) nativeRecallMemory(cue) else "0|0|"
     fun memorySummary(): String = if (loaded) nativeMemorySummary() else "Нативное ядро ещё не собрано."
     fun saveState(path: String): Boolean = loaded && nativeSaveState(path)
     fun loadState(path: String): Boolean = loaded && nativeLoadState(path)
