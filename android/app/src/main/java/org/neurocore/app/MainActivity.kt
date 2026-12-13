@@ -3,10 +3,16 @@ package org.neurocore.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Bundle
+import android.os.BatteryManager
+import android.os.Debug
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -78,8 +84,49 @@ class MainActivity : ComponentActivity() {
             var liveCueCount by remember { mutableIntStateOf(0) }
             var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
+            var performanceText by remember { mutableStateOf("Собираю показатели устройства…") }
 
             MaterialTheme {
+                LaunchedEffect(Unit) {
+                    var previousWall = SystemClock.elapsedRealtime()
+                    var previousCpu = Process.getElapsedCpuTime()
+                    while (true) {
+                        delay(1000)
+                        val wall = SystemClock.elapsedRealtime()
+                        val cpu = Process.getElapsedCpuTime()
+                        val cpuPercent = if (wall > previousWall)
+                            ((cpu - previousCpu).coerceAtLeast(0L) * 100.0 / (wall - previousWall)).toInt()
+                        else 0
+                        previousWall = wall
+                        previousCpu = cpu
+                        val memory = Debug.MemoryInfo()
+                        Debug.getMemoryInfo(memory)
+                        val pssMb = memory.totalPss / 1024.0
+                        val nativeMb = Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
+                        val battery = (getSystemService(BATTERY_SERVICE) as BatteryManager)
+                            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                        val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                        val rawTemperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+                        val temperature = if (rawTemperature >= 0) String.format("%.1f°C", rawTemperature / 10.0) else "н/д"
+                        val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            val power = getSystemService(POWER_SERVICE) as PowerManager
+                            when (power.currentThermalStatus) {
+                                PowerManager.THERMAL_STATUS_NONE -> "норма"
+                                PowerManager.THERMAL_STATUS_LIGHT -> "лёгкая"
+                                PowerManager.THERMAL_STATUS_MODERATE -> "умеренная"
+                                PowerManager.THERMAL_STATUS_SEVERE -> "высокая"
+                                PowerManager.THERMAL_STATUS_CRITICAL -> "критическая"
+                                PowerManager.THERMAL_STATUS_EMERGENCY -> "аварийная"
+                                else -> "неизвестна"
+                            }
+                        } else "н/д"
+                        performanceText = "CPU процесса: $cpuPercent% · RAM PSS: " +
+                            String.format("%.1f", pssMb) + " МБ · native heap: " +
+                            String.format("%.1f", nativeMb) + " МБ · батарея: " +
+                            (if (battery >= 0) "$battery%" else "н/д") +
+                            " · температура батареи: $temperature · тепловой статус: $thermal"
+                    }
+                }
                 LaunchedEffect(micEnabled, brainRunning, teachingResponseMode) {
                     if (!micEnabled || !brainRunning) {
                         liveRecognition = "Микрофон выключен. Включи его, чтобы начать обучение восприятию."
@@ -243,6 +290,10 @@ class MainActivity : ComponentActivity() {
                             Text("Нейронные воспоминания", style = MaterialTheme.typography.titleMedium)
                             Text(memorySummary)
                         }
+                        HorizontalDivider()
+                        Text("Производительность", style = MaterialTheme.typography.titleLarge)
+                        Text(performanceText, style = MaterialTheme.typography.bodySmall)
+                        Text("CPU показывает загрузку процесса приложения относительно одного ядра; температура берётся с датчика батареи, а тепловой статус — из Android API.", style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
                         Text("NeuroCore создаёт звук напрямую из математической модели голосового тракта. Это не готовый синтезатор и пока не произнесение выученных слов.")
