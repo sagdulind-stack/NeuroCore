@@ -7,13 +7,13 @@ object NeuroCoreBridge {
 
     external fun nativeStatus(): String
     external fun nativeStep(deltaSeconds: Double)
-    external fun nativePushAuditorySpikes(channelIds: IntArray, strengths: FloatArray)
+    external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
     external fun nativeSaveState(path: String): Boolean
 
     fun status(): String = if (loaded) nativeStatus()
         else "Исходники ядра добавлены; нативная библиотека появится после разрешённой сборки."
     fun step(dt: Double) { if (loaded) nativeStep(dt) }
-    fun pushAuditorySpikes(ids: IntArray, strengths: FloatArray) {
-        if (loaded) nativePushAuditorySpikes(ids, strengths)
+    fun processAudioFrame(samples: FloatArray, count: Int) {
+        if (loaded && count > 0) nativeProcessAudioFrame(samples, count.coerceAtMost(samples.size))
     }
 }
