@@ -137,7 +137,7 @@ std::uint64_t Brain::teachAssociation(const std::string& response, const std::ve
     std::vector<NeuronId> cue = input;
     std::sort(cue.begin(), cue.end());
     cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
-    if (cue.size() > 192) return 0;
+    if (cue.size() > 256) return 0;
     for (const auto id : cue) if (id >= neurons_.size()) return 0;
 
     AssociationTrace* best = nullptr;
@@ -171,7 +171,7 @@ AssociationMatch Brain::matchAssociation(const std::vector<NeuronId>& input) con
     std::vector<NeuronId> cue = input;
     std::sort(cue.begin(), cue.end());
     cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
-    if (cue.size() > 192) return {};
+    if (cue.size() > 256) return {};
     for (const auto id : cue) if (id >= neurons_.size()) return {};
 
     AssociationMatch best;
@@ -472,7 +472,7 @@ bool Brain::loadState(const std::string& path) {
             offset += responseSize;
             if (!readPod(payload, offset, association.repetitions) ||
                 !readPod(payload, offset, association.lastReinforcedMs) ||
-                !readPod(payload, offset, cueCount) || cueCount == 0 || cueCount > 192) return false;
+                !readPod(payload, offset, cueCount) || cueCount == 0 || cueCount > 256) return false;
             association.cueNeurons.resize(cueCount);
             for (auto& id : association.cueNeurons)
                 if (!readPod(payload, offset, id) || id >= neuronCount) return false;
