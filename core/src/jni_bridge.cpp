@@ -41,13 +41,13 @@ std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
     std::vector<neurocore::NeuronId> cue;
     if (!array) return cue;
     const jsize count = env->GetArrayLength(array);
-    if (count <= 0 || count > 192) return cue;
+    if (count <= 0 || count > 256) return cue;
     std::vector<jint> values(static_cast<std::size_t>(count));
     env->GetIntArrayRegion(array, 0, count, values.data());
     if (env->ExceptionCheck()) { env->ExceptionClear(); return {}; }
     cue.reserve(values.size());
     for (const auto value : values) {
-        if (value < 0 || value >= 192) return {};
+        if (value < 0 || value >= 256) return {};
         cue.push_back(static_cast<neurocore::NeuronId>(value));
     }
     std::sort(cue.begin(), cue.end());
@@ -154,6 +154,16 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                 auto& bin = gUtteranceCue[binIndex];
                 if (std::find(bin.begin(), bin.end(), temporalId) == bin.end())
                     bin.push_back(temporalId);
+                if (event.pitchConfidence >= 0.35F && event.pitchHz >= 65.0F) {
+                    const float normalizedPitch = std::clamp(std::log(event.pitchHz / 65.0F) / std::log(320.0F / 65.0F), 0.0F, 0.999F);
+                    const auto pitchBand = static_cast<neurocore::NeuronId>(normalizedPitch * 8.0F);
+                    const auto pitchTime = static_cast<neurocore::NeuronId>(binIndex / 2);
+                    const auto pitchId = static_cast<neurocore::NeuronId>(192 + pitchTime * 8 + pitchBand);
+                    if (std::find(bin.begin(), bin.end(), pitchId) == bin.end()) bin.push_back(pitchId);
+                }
+                const auto onsetBand = static_cast<neurocore::NeuronId>(std::min(3.0F, std::floor(event.onsetStrength * 4.0F)));
+                const auto onsetId = static_cast<neurocore::NeuronId>(224 + binIndex * 4 + onsetBand);
+                if (std::find(bin.begin(), bin.end(), onsetId) == bin.end()) bin.push_back(onsetId);
             }
             if (speechFrame) {
                 gSilenceSamples = 0;
