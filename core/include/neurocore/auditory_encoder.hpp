@@ -15,5 +15,7 @@ private:
     int sampleRate_;
     std::array<float, kChannelCount> noiseFloor_{};
     std::array<float, kChannelCount> previousEnergy_{};
+    float smoothedPitchHz_{0.0F};
+    float smoothedPitchConfidence_{0.0F};
 };
 }
