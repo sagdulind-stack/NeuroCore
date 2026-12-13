@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var teachingLabel by remember { mutableStateOf("") }
             var cue by remember { mutableStateOf(intArrayOf()) }
-            var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси слово, затем обнови слуховой образ.") }
+            var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
             var memorySummary by remember { mutableStateOf("") }
             var liveRecognition by remember { mutableStateOf("Ожидаю включения микрофона.") }
             var liveCueCount by remember { mutableIntStateOf(0) }
@@ -125,12 +125,12 @@ class MainActivity : ComponentActivity() {
                             style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Обучение слуховой памяти", style = MaterialTheme.typography.titleLarge)
-                        Text("1. Включи микрофон и произнеси слово несколько раз. 2. Обнови слуховой образ. 3. Введи правильное слово и нажми «Обучить».")
+                        Text("Произноси по одному слову, отдельно от других. После примерно 450 мс тишины образ фиксируется. Затем нажми «Обновить слуховой образ», введи правильную подпись и обучи мозг. Повторяй слово несколько раз.")
                         OutlinedButton(
                             onClick = {
                                 cue = NeuroCoreBridge.recentCue()
                                 teachingMessage = if (cue.isEmpty()) "Пока нет выраженного слухового образа. Проверь микрофон и произнеси слово ещё раз."
-                                    else "Собрано признаков слухового образа: ${cue.size}. Окно охватывает последние примерно 2,56 секунды."
+                                    else "Собрано признаков отдельного произнесения: ${cue.size}. Если слово было произнесено вместе с другими, повтори его отдельно."
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Обновить слуховой образ") }
