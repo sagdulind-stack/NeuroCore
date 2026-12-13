@@ -113,11 +113,16 @@ int main() {
     assert(secondId != 0 && secondId != firstId);
     assert(brain.associations().size() == 2);
 
+    std::vector<neurocore::NeuronId> fullCue;
+    for (neurocore::NeuronId id = 0; id < 256; ++id) fullCue.push_back(id);
+    const auto fullId = brain.teachAssociation("Полный сенсорный вектор.", fullCue);
+    assert(fullId != 0 && brain.associations().size() == 3);
+
     assert(brain.saveState(path));
 
     neurocore::Brain restored(24);
     assert(restored.loadState(path));
-    assert(restored.associations().size() == 2);
+    assert(restored.associations().size() == 3);
 
     const auto restoredFirst = restored.matchAssociation(correctedCue);
     assert(restoredFirst.id == firstId);
@@ -127,6 +132,9 @@ int main() {
     assert(restoredSecond.id == secondId);
     assert(restoredSecond.response == "Это другой ответ.");
     assert(restoredSecond.confidence >= 0.999F);
+    const auto restoredFull = restored.matchAssociation(fullCue);
+    assert(restoredFull.id == fullId);
+    assert(restoredFull.confidence >= 0.999F);
 
     std::remove(path.c_str());
 
