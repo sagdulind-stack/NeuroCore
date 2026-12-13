@@ -1,3 +1,9 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
 val neuroCoreKeystorePath = System.getenv("NEUROCORE_KEYSTORE_PATH")
 val neuroCoreKeystorePassword = System.getenv("NEUROCORE_KEYSTORE_PASSWORD")
 val neuroCoreKeyAlias = System.getenv("NEUROCORE_KEY_ALIAS")
@@ -6,11 +12,6 @@ val neuroCoreReleaseSigningReady = listOf(
     neuroCoreKeystorePath, neuroCoreKeystorePassword, neuroCoreKeyAlias, neuroCoreKeyPassword
 ).all { !it.isNullOrBlank() }
 
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
 android {
     namespace = "org.neurocore.app"
     compileSdk = 35
