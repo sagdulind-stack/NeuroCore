@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(neurocore LANGUAGES CXX)
-add_library(neurocore SHARED src/brain.cpp src/auditory_encoder.cpp src/visual_encoder.cpp src/voice_synth.cpp src/subword_segmenter.cpp src/jni_bridge.cpp)
+add_library(neurocore SHARED src/brain.cpp src/auditory_encoder.cpp src/visual_encoder.cpp src/voice_synth.cpp src/subword_segmenter.cpp src/learning_cortex.cpp src/jni_bridge.cpp)
 target_include_directories(neurocore PUBLIC include)
 target_compile_features(neurocore PUBLIC cxx_std_20)
 target_compile_options(neurocore PRIVATE -Wall -Wextra -Wpedantic)
