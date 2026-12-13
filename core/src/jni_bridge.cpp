@@ -91,11 +91,13 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
 
     std::lock_guard<std::mutex> lock(gMutex);
     const std::size_t binIndex = static_cast<std::size_t>((gAudioFrame / kFramesPerBin) % 8);
+    // Reuse a temporal slot only after its previous 320 ms slice expires.
+    if ((gAudioFrame % kFramesPerBin) == 0) gTemporalCue[binIndex].clear();
     const auto events = gAuditory.processFrame(transientFrame.data(), transientFrame.size());
     for (const auto& event : events) {
         const auto channel = static_cast<neurocore::NeuronId>(event.channel);
-        gBrain->enqueueInputSpike(channel, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
         const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
+        gBrain->enqueueInputSpike(temporalId, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
         auto& bin = gTemporalCue[binIndex];
         if (std::find(bin.begin(), bin.end(), temporalId) == bin.end()) bin.push_back(temporalId);
     }
