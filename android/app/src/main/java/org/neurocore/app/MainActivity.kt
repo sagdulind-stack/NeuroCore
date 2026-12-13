@@ -91,9 +91,12 @@ class MainActivity : ComponentActivity() {
                         ) { Text("Обучить нейронную память") }
                         OutlinedButton(
                             onClick = {
-                                val found = NeuroCoreBridge.findMemory(cue)
-                                teachingMessage = if (found > 0L) "Похожая память найдена: №$found. Это предварительное совпадение, не гарантированное распознавание."
-                                    else "Похожая память не найдена. Можно обучить этот образ новому слову."
+                                val parts = NeuroCoreBridge.recallMemory(cue).split("|", limit = 3)
+                                val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                val confidence = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
+                                val label = parts.getOrNull(2).orEmpty()
+                                teachingMessage = if (found > 0L) "Возможное совпадение: «$label» (память №$found), сходство признаков $confidence%. Это экспериментальная оценка, а не понимание слова."
+                                    else "Уверенного совпадения нет. Лучшее сходство: $confidence%. NeuroCore пока не знает этот образ — можно обучить его."
                             },
                             enabled = cue.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()
