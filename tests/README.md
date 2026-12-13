@@ -22,3 +22,4 @@ The auditory signature contains up to 256 IDs (spectral/time, pitch-contour and 
 
 
 The CameraX analyzer path and live device performance panel are source-implemented but have not been built or tested on a phone.
+\n\n`learning_cortex_test.cpp` covers user-taught sound labels/written forms, ordered phrase traces, visual prototype matching, voice-profile sample accumulation and sidecar save/load. It is registered as `neurocore_learning_cortex_tests`; source only, not compiled or executed. JNI declarations and exported names were compared statically, but no ABI/device test was run.\n
