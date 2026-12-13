@@ -10,3 +10,6 @@ Source-level review is not a substitute for running tests. No test binaries or b
 - `brain_association_roundtrip.cpp` checks cue-to-response teaching, correction/reinforcement, distinct cue creation, v4 save/load, and loading a synthetic version-3 state followed by a v4 save/load.
 - `CMakeLists.txt` provides a standalone host test target. Run it only when build/test execution is explicitly authorized.
 - This test source has been added but has not been compiled or executed. Version-1 and version-2 binary fixtures and Android backup/restore/device tests remain outstanding.
+
+
+The auditory cue signature was expanded in source to 256 IDs: legacy spectral/time features plus coarse smoothed pitch-contour and onset-class features. The v4 state layout is unchanged because cues are stored as neuron IDs. The round-trip test includes feature IDs 192..255. This test source has not been executed.
