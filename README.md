@@ -41,3 +41,8 @@ Do not run Gradle, CMake, NDK, APK, AAB, desktop or other compilation/build comm
 ## Important scientific limitation
 
 A phone microphone provides sampled digital audio. NeuroCore therefore cannot avoid numerical samples at the hardware boundary. The experiment is to transform short-lived samples into sparse auditory events and use event-driven neural dynamics thereafter. This is a bio-inspired software model, not a literal simulation of every biological process.
+
+
+## Procedural voice prototype
+
+The C++ core now contains a first source-filter voice generator that can synthesize a short open-vowel-like sound without a pretrained TTS model or stored speech recording. Android has a control to play this first generated sound after the native library is built. This is not yet a learned word-speaking system: user-taught sounds still need to be mapped to vocal parameters and sequenced into syllables.
