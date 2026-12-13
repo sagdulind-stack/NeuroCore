@@ -1,3 +1,11 @@
+val neuroCoreKeystorePath = System.getenv("NEUROCORE_KEYSTORE_PATH")
+val neuroCoreKeystorePassword = System.getenv("NEUROCORE_KEYSTORE_PASSWORD")
+val neuroCoreKeyAlias = System.getenv("NEUROCORE_KEY_ALIAS")
+val neuroCoreKeyPassword = System.getenv("NEUROCORE_KEY_PASSWORD")
+val neuroCoreReleaseSigningReady = listOf(
+    neuroCoreKeystorePath, neuroCoreKeystorePassword, neuroCoreKeyAlias, neuroCoreKeyPassword
+).all { !it.isNullOrBlank() }
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,6 +21,21 @@ android {
         versionCode = 2
         versionName = "0.2.0-dev"
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++20", "-fexceptions", "-frtti") } }
+    }
+    signingConfigs {
+        if (neuroCoreReleaseSigningReady) {
+            create("release") {
+                storeFile = file(neuroCoreKeystorePath!!)
+                storePassword = neuroCoreKeystorePassword
+                keyAlias = neuroCoreKeyAlias
+                keyPassword = neuroCoreKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            if (neuroCoreReleaseSigningReady) signingConfig = signingConfigs.getByName("release")
+        }
     }
     buildFeatures { compose = true }
     externalNativeBuild { cmake { path = file("../../core/CMakeLists.txt"); version = "3.22.1" } }
