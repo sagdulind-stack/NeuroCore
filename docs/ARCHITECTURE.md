@@ -36,3 +36,10 @@ The Android teaching screen lets the user capture the current cue, type a label,
 ## Confidence-aware recall (prototype)
 
 The core now returns a candidate engram ID, label and Jaccard similarity score. Similarity below 0.65 is treated as unknown rather than a recognized word. The Android teaching panel displays the candidate and score, or explicitly says no confident match was found. This score measures overlap of active temporal channel/bin features only; it is not a calibrated probability and must not be presented as a probability of correct speech recognition.
+
+
+## Procedural voice prototype
+
+The first voice milestone adds a native C++ source-filter synthesizer. It generates an open-vowel-like sound from a periodic excitation and three broad formant bands, then returns temporary PCM samples to Android AudioTrack for playback. No pretrained TTS model, recorded voice, cloud service or stored raw speech is used.
+
+This is only the first sound generator, not yet a learned speaking voice. The next learning stage must associate user-taught acoustic patterns with controllable vocal parameters and sequence those units into syllables and words. The generated vowel is a procedural demonstration, not a word NeuroCore has learned.
