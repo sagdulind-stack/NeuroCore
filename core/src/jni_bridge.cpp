@@ -99,6 +99,8 @@ void clearCue() {
     gUtteranceSamples = 0;
     gSilenceSamples = 0;
     gSpeechActive = false;
+    gAuditory.reset();
+    gVisual.reset();
 }
 jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& values) {
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
