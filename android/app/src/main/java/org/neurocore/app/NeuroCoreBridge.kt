@@ -6,6 +6,15 @@ object NeuroCoreBridge {
     private val loaded = try { System.loadLibrary("neurocore"); true }
         catch (_: UnsatisfiedLinkError) { false }
 
+    external fun nativeTeachSound(label: String, written: String, cue: IntArray): Long
+    external fun nativeRecognizeSound(cue: IntArray): String
+    external fun nativeTeachPhrase(soundIds: LongArray, meaning: String): Long
+    external fun nativeRecognizePhrase(soundIds: LongArray): String
+    external fun nativeTeachVisual(label: String, cue: IntArray): Long
+    external fun nativeRecognizeVisual(cue: IntArray): String
+    external fun nativeTeachVoiceSample(measuredPitch: Float, targetPitch: Float, measuredTilt: Float, targetTilt: Float)
+    external fun nativeSaveLearning(path: String): Boolean
+    external fun nativeLoadLearning(path: String): Boolean
     external fun nativeStatus(): String
     external fun nativeGenerateVoice(durationMs: Int): ShortArray
     external fun nativeStep(deltaSeconds: Double)
@@ -29,6 +38,15 @@ object NeuroCoreBridge {
     external fun nativeSaveState(path: String): Boolean
     external fun nativeLoadState(path: String): Boolean
 
+    fun teachSound(label: String, written: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachSound(label, written, cue) } else 0L
+    fun recognizeSound(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecognizeSound(cue) } else "0|0||"
+    fun teachPhrase(ids: LongArray, meaning: String): Long = if (loaded) synchronized(stateLock) { nativeTeachPhrase(ids, meaning) } else 0L
+    fun recognizePhrase(ids: LongArray): String = if (loaded) synchronized(stateLock) { nativeRecognizePhrase(ids) } else "0|0|"
+    fun teachVisual(label: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachVisual(label, cue) } else 0L
+    fun recognizeVisual(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecognizeVisual(cue) } else "0|0|"
+    fun teachVoiceSample(measuredPitch: Float, targetPitch: Float, measuredTilt: Float, targetTilt: Float) { if (loaded) synchronized(stateLock) { nativeTeachVoiceSample(measuredPitch, targetPitch, measuredTilt, targetTilt) } }
+    fun saveLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeSaveLearning(path) }
+    fun loadLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeLoadLearning(path) }
     fun generateVoice(durationMs: Int = 650): ShortArray =
         if (loaded) synchronized(stateLock) { nativeGenerateVoice(durationMs.coerceIn(150, 1500)) } else shortArrayOf()
     fun status(): String = if (loaded) synchronized(stateLock) { nativeStatus() }
