@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
             var memorySummary by remember { mutableStateOf("") }
             var liveRecognition by remember { mutableStateOf("Ожидаю включения микрофона.") }
+            var liveSequence by remember { mutableStateOf("") }
             var liveCueCount by remember { mutableIntStateOf(0) }
             var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
                         liveRecognition = "Слушаю. Произнеси слово, которому уже обучил NeuroCore."
                         while (micEnabled && brainRunning) {
                             val currentCue = NeuroCoreBridge.recentCue()
+                            liveSequence = NeuroCoreBridge.recentSequence()
                             liveCueCount = currentCue.size
                             if (currentCue.isNotEmpty()) {
                                 val parts = NeuroCoreBridge.recallMemory(currentCue).split("|", limit = 3)
@@ -121,6 +123,8 @@ class MainActivity : ComponentActivity() {
                         Text(if (micEnabled && brainRunning) "Слуховой поток активен" else "Слуховой поток остановлен",
                             style = MaterialTheme.typography.labelMedium)
                         Text(liveRecognition, style = MaterialTheme.typography.bodyLarge)
+                        if (liveSequence.isNotBlank()) Text("Последовательность выученных слов: $liveSequence", style = MaterialTheme.typography.bodyLarge)
+                        Text("Говори слова по одному с паузой не менее 450 мс — мозг пока соединяет только отдельно зафиксированные знакомые слова.")
                         Text("Активных признаков в текущем окне: $liveCueCount",
                             style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
