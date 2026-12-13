@@ -49,3 +49,12 @@ The core returns a candidate engram ID, label and Jaccard similarity score. Simi
 The first voice milestone adds a native C++ source-filter synthesizer. It generates an open-vowel-like sound from a periodic excitation and three broad formant bands, then returns temporary PCM samples to Android AudioTrack for playback. No pretrained TTS model, recorded voice, cloud service or stored raw speech is used.
 
 This is only the first sound generator, not yet a learned speaking voice. The next learning stage must associate user-taught acoustic patterns with controllable vocal parameters and sequence those units into syllables and words. The generated vowel is a procedural demonstration, not a word NeuroCore has learned.
+
+
+## User-taught phrase-to-response association (first implementation)
+
+The Android learning panel now has two explicit teaching modes. Word mode stores a user-supplied label for an acoustic cue. Response mode stores a user-written answer as the label attached to the spoken cue's engram. Because the response is stored in the existing version-3 engram record, it survives the existing checkpoint/export/restore path without changing the binary state schema.
+
+This is an initial supervised cue-to-text association, not yet a full dialogue system. It can retrieve the taught response when a sufficiently similar acoustic cue is presented. It does not yet compose new sentences, understand grammar, generalize question meaning, distinguish dialogue context, or synthesize the stored response as speech. The current cue is still a coarse 192-feature signature and may collide for acoustically similar utterances. The UI must describe the output as a retrieved user-taught response, never as independent reasoning.
+
+The association is intentionally stored in the existing memory label field for compatibility. A future dedicated association record must use a versioned migration that reads version-1/2/3 states and preserves every existing engram before writing the new format. Do not silently reinterpret or discard existing labels.
