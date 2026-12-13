@@ -16,6 +16,8 @@ object NeuroCoreBridge {
     external fun nativeTeachMemory(label: String, cue: IntArray): Long
     external fun nativeTeachAssociation(response: String, cue: IntArray): Long
     external fun nativeRecallAssociation(cue: IntArray): String
+    external fun nativeTeachTemporalAssociation(response: String, cue: IntArray): Long
+    external fun nativeRecallTemporalAssociation(cue: IntArray): String
     external fun nativeFindMemory(cue: IntArray): Long
     external fun nativeRecallMemory(cue: IntArray): String
     external fun nativeMemorySummary(): String
@@ -40,6 +42,10 @@ object NeuroCoreBridge {
         if (loaded) synchronized(stateLock) { nativeTeachAssociation(response, cue) } else 0L
     fun recallAssociation(cue: IntArray): String =
         if (loaded) synchronized(stateLock) { nativeRecallAssociation(cue) } else "0|0|"
+    fun teachTemporalAssociation(response: String, cue: IntArray): Long =
+        if (loaded) synchronized(stateLock) { nativeTeachTemporalAssociation(response, cue) } else 0L
+    fun recallTemporalAssociation(cue: IntArray): String =
+        if (loaded) synchronized(stateLock) { nativeRecallTemporalAssociation(cue) } else "0|0|"
     fun findMemory(cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeFindMemory(cue) } else 0L
     fun recallMemory(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecallMemory(cue) } else "0|0|"
     fun memorySummary(): String = if (loaded) synchronized(stateLock) { nativeMemorySummary() } else "Нативное ядро ещё не собрано."
