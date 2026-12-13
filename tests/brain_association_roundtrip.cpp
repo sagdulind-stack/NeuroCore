@@ -24,6 +24,55 @@ std::uint64_t checksum(const std::vector<std::uint8_t>& data) {
     for (const auto byte : data) { hash ^= byte; hash *= 1099511628211ULL; }
     return hash;
 }
+bool writeLegacyV1OrV2(const neurocore::Brain& brain, const std::string& path, std::uint32_t version) {
+    std::vector<std::uint8_t> payload;
+    const double simulationTimeMs = 0.0;
+    const std::uint64_t totalSpikes = brain.totalSpikes();
+    const std::uint8_t plasticity = 1;
+    appendPod(payload, simulationTimeMs);
+    appendPod(payload, totalSpikes);
+    appendPod(payload, plasticity);
+    const auto neuronCount = static_cast<std::uint64_t>(brain.neurons().size());
+    appendPod(payload, neuronCount);
+    for (const auto& neuron : brain.neurons()) {
+        appendPod(payload, neuron.membranePotential);
+        appendPod(payload, neuron.threshold);
+        appendPod(payload, neuron.restingPotential);
+        appendPod(payload, neuron.membraneTauMs);
+        appendPod(payload, neuron.refractoryRemainingMs);
+        appendPod(payload, neuron.spikeCount);
+    }
+    const auto synapseCount = static_cast<std::uint64_t>(brain.synapses().size());
+    appendPod(payload, synapseCount);
+    for (const auto& synapse : brain.synapses()) {
+        appendPod(payload, synapse.source);
+        appendPod(payload, synapse.target);
+        appendPod(payload, synapse.weight);
+        appendPod(payload, synapse.eligibility);
+        appendPod(payload, synapse.lastPreSpikeMs);
+        appendPod(payload, synapse.lastPostSpikeMs);
+    }
+    if (version >= 2) {
+        const auto memoryCount = static_cast<std::uint64_t>(brain.memories().size());
+        appendPod(payload, memoryCount);
+        for (const auto& memory : brain.memories()) {
+            appendPod(payload, memory.id);
+            const auto labelSize = static_cast<std::uint32_t>(memory.label.size());
+            appendPod(payload, labelSize);
+            payload.insert(payload.end(), memory.label.begin(), memory.label.end());
+            appendPod(payload, memory.repetitions);
+            appendPod(payload, memory.strength);
+            appendPod(payload, memory.lastReinforcedMs);
+            const auto assemblyCount = static_cast<std::uint32_t>(memory.assemblyNeurons.size());
+            appendPod(payload, assemblyCount);
+            for (const auto id : memory.assemblyNeurons) appendPod(payload, id);
+            const auto cueCount = static_cast<std::uint32_t>(memory.cueNeurons.size());
+            appendPod(payload, cueCount);
+            for (const auto id : memory.cueNeurons) appendPod(payload, id);
+        }
+    }
+    return rewriteWithVersionAndPayload(path, version, payload);
+}
 bool writeLegacyV3(const neurocore::Brain& brain, const std::string& path) {
     std::vector<std::uint8_t> payload;
     const double simulationTimeMs = 0.0;
@@ -252,6 +301,18 @@ int main() {
     const std::vector<neurocore::NeuronId> oldWordCue{5, 23, 47, 69};
     const auto oldMemoryId = legacySource.teachMemory("старое слово", oldWordCue);
     assert(oldMemoryId != 0);
+    const auto legacyV1Path = (std::filesystem::temp_directory_path() / "neurocore-legacy-v1-test.ncr").string();
+    const auto legacyV2Path = (std::filesystem::temp_directory_path() / "neurocore-legacy-v2-test.ncr").string();
+    assert(writeLegacyV1OrV2(legacySource, legacyV1Path, 1));
+    assert(writeLegacyV1OrV2(legacySource, legacyV2Path, 2));
+    neurocore::Brain legacyV1(24);
+    assert(legacyV1.loadState(legacyV1Path));
+    assert(legacyV1.memories().empty());
+    neurocore::Brain legacyV2(24);
+    assert(legacyV2.loadState(legacyV2Path));
+    assert(legacyV2.matchMemory(oldWordCue).label == "старое слово");
+    std::remove(legacyV1Path.c_str());
+    std::remove(legacyV2Path.c_str());
     assert(writeLegacyV3(legacySource, legacyPath));
 
     neurocore::Brain migrated(24);
