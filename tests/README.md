@@ -13,3 +13,6 @@ Source-level review is not a substitute for running tests. No test binaries or b
 
 
 The auditory cue signature was expanded in source to 256 IDs: legacy spectral/time features plus coarse smoothed pitch-contour and onset-class features. The v4 state layout is unchanged because cues are stored as neuron IDs. The round-trip test includes feature IDs 192..255. This test source has not been executed.
+
+
+`auditory_encoder_test.cpp` checks that a synthetic 220 Hz tone produces voiced pitch events and that silence produces no events. It is registered as `neurocore_auditory_tests`. Neither C++ test target has been built or executed.
