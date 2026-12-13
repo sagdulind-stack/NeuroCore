@@ -85,7 +85,7 @@ bool writeLegacyV3(const neurocore::Brain& brain, const std::string& path) {
 } // namespace
 
 int main() {
-    const auto path = (std::filesystem::temp_directory_path() / "neurocore-association-v4-test.ncr").string();
+    const auto path = (std::filesystem::temp_directory_path() / "neurocore-association-v5-test.ncr").string();
     std::remove(path.c_str());
 
     neurocore::Brain brain(256);
@@ -118,11 +118,26 @@ int main() {
     const auto fullId = brain.teachAssociation("Полный сенсорный вектор.", fullCue);
     assert(fullId != 0 && brain.associations().size() == 3);
 
+    const std::vector<std::vector<neurocore::NeuronId>> orderedFrames{
+        {1, 2, 3}, {20, 21, 22}, {40, 41, 42}
+    };
+    const auto temporalId = brain.teachTemporalAssociation("Сначала первый звук, затем второй, затем третий.", orderedFrames);
+    assert(temporalId != 0);
+    const auto temporalExact = brain.matchTemporalAssociation(orderedFrames);
+    assert(temporalExact.id == temporalId);
+    assert(temporalExact.confidence >= 0.999F);
+    const std::vector<std::vector<neurocore::NeuronId>> reversedFrames{
+        {40, 41, 42}, {20, 21, 22}, {1, 2, 3}
+    };
+    const auto reversedMatch = brain.matchTemporalAssociation(reversedFrames);
+    assert(reversedMatch.id == 0);
+
     assert(brain.saveState(path));
 
     neurocore::Brain restored(24);
     assert(restored.loadState(path));
     assert(restored.associations().size() == 3);
+    assert(restored.temporalAssociations().size() == 1);
 
     const auto restoredFirst = restored.matchAssociation(correctedCue);
     assert(restoredFirst.id == firstId);
@@ -135,6 +150,10 @@ int main() {
     const auto restoredFull = restored.matchAssociation(fullCue);
     assert(restoredFull.id == fullId);
     assert(restoredFull.confidence >= 0.999F);
+    const auto restoredTemporal = restored.matchTemporalAssociation(orderedFrames);
+    assert(restoredTemporal.id == temporalId);
+    assert(restoredTemporal.response == "Сначала первый звук, затем второй, затем третий.");
+    assert(restored.matchTemporalAssociation(reversedFrames).id == 0);
 
     std::remove(path.c_str());
 
@@ -156,7 +175,7 @@ int main() {
     assert(oldMemory.id == oldMemoryId);
     assert(oldMemory.label == "старое слово");
 
-    // Saving a legacy file upgrades it to v4 without discarding old engrams.
+    // Saving a legacy file upgrades it to v5 without discarding old engrams.
     assert(migrated.saveState(migratedPath));
     neurocore::Brain upgraded(24);
     assert(upgraded.loadState(migratedPath));
