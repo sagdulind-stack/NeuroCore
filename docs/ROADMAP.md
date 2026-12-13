@@ -51,7 +51,7 @@
 - [ ] Build a learnable sub-word model that discovers stable sound units, syllables and coarticulation without hard-coded phoneme labels
 - [x] Add an Android teaching mode for spoken-cue → user-written-response associations (retrieval only; not free-form dialogue)
 - [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v4, followed by temporal records in v5; loader retains v1-v4 compatibility
-- [x] Add source-level host test for association correction, full 256-feature cue persistence, v5 round-trip and synthetic v3/v4-to-v5 migration
+- [x] Add source-level host test for association correction, full 512-feature cue persistence, ordered temporal recall, visual-context gating, v5 round-trip and synthetic v3/v4-to-v5 migration
 - [x] Add source-level auditory encoder test for a synthetic voiced tone and silence rejection
 - [x] Add source-level visual encoder test for contrast, frame change and reset
 - [ ] Execute host tests after explicit build/test authorization; add v1/v2 fixtures and Android backup/restore device tests
@@ -63,7 +63,7 @@
 - [ ] Allow the user to teach/correct a generated pronunciation and reinforce its acoustic units
 
 ## Later milestones
-- [ ] User-guided acoustic pattern teaching and word association (empty at first; no preloaded vocabulary)
+- [x] User-guided acoustic pattern teaching and word association (empty at first; no preloaded vocabulary)
 - [x] Basic utterance segmentation and unknown-pattern handling
 - [ ] Robust voice activity detection, phoneme/syllable sequence learning and confidence calibration
 - [x] Basic live sound-recall panel and one-word teaching workflow
@@ -72,7 +72,8 @@
 - [x] Add user-controlled CameraX permission and foreground-activity grayscale frame pipeline
 - [x] Feed sparse visual contrast/motion events into the native neural network and clear frame history when camera is disabled
 - [ ] Add background camera foreground service only if Android policy and user experience permit; current camera stops outside foreground activity
-- [ ] Visual feature learning and audio/visual association
+- [x] Add initial audio/visual co-occurrence association using a separate visual context frame (low-level only)
+- [ ] Learn stable visual concepts and generalize audio/visual associations beyond matching raw feature patterns
 - [ ] Brain visualizer, memory browser and learning diagnostics
 - [ ] CPU, RAM, thermal, latency and battery measurements
 - [ ] Cross-platform state-format tests and later desktop front ends
