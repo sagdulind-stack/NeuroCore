@@ -37,6 +37,12 @@ constexpr std::size_t kMaxPendingInputs = 1'000'000;
 double temporalSimilarity(const std::vector<std::vector<NeuronId>>& left,
                           const std::vector<std::vector<NeuronId>>& right) {
     if (left.empty() || right.empty()) return 0.0;
+    const auto containsVisual = [](const auto& frames) {
+        for (const auto& frame : frames)
+            if (std::any_of(frame.begin(), frame.end(), [](NeuronId id) { return id >= 256 && id < 512; })) return true;
+        return false;
+    };
+    if (containsVisual(left) != containsVisual(right)) return 0.0;
     struct Cell { double cost{std::numeric_limits<double>::infinity()}; std::size_t length{}; };
     std::vector<std::vector<Cell>> dp(left.size() + 1, std::vector<Cell>(right.size() + 1));
     dp[0][0] = {0.0, 0};
