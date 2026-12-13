@@ -158,8 +158,26 @@ bool convertV4FileToV5(const std::string& path) {
     std::memcpy(&oldSize, bytes.data() + 8, sizeof(oldSize));
     if (oldSize != bytes.size() - 24) return false;
     std::vector<std::uint8_t> payload(bytes.begin() + 24, bytes.end());
-    const std::uint64_t temporalAssociationCount = 0;
+    const std::uint64_t temporalAssociationCount = 1;
     appendPod(payload, temporalAssociationCount);
+    const std::uint64_t temporalId = 11;
+    const std::string temporalResponse = "Временной ответ из v5";
+    const auto responseSize = static_cast<std::uint32_t>(temporalResponse.size());
+    const std::uint32_t repetitions = 2;
+    const double reinforcedAt = 19.0;
+    const std::uint32_t frameCount = 2;
+    appendPod(payload, temporalId);
+    appendPod(payload, responseSize);
+    payload.insert(payload.end(), temporalResponse.begin(), temporalResponse.end());
+    appendPod(payload, repetitions);
+    appendPod(payload, reinforcedAt);
+    appendPod(payload, frameCount);
+    const std::vector<std::vector<neurocore::NeuronId>> frames{{5, 23}, {47, 69}};
+    for (const auto& frame : frames) {
+        const auto featureCount = static_cast<std::uint32_t>(frame.size());
+        appendPod(payload, featureCount);
+        for (const auto id : frame) appendPod(payload, id);
+    }
     return rewriteWithVersionAndPayload(path, 5, payload);
 }
 bool convertV3FileToV4(const std::string& path) {
@@ -202,7 +220,7 @@ bool convertV3FileToV4(const std::string& path) {
 } // namespace
 
 int main() {
-    const auto path = (std::filesystem::temp_directory_path() / "neurocore-association-v5-test.ncr").string();
+    const auto path = (std::filesystem::temp_directory_path() / "neurocore-association-v6-test.ncr").string();
     std::remove(path.c_str());
 
     neurocore::Brain brain(512);
@@ -361,14 +379,17 @@ int main() {
     assert(convertV4FileToV5(legacyV5Path));
     neurocore::Brain legacyV5(24);
     assert(legacyV5.loadState(legacyV5Path));
-    assert(legacyV5.temporalAssociations().empty());
+    assert(legacyV5.temporalAssociations().size() == 1);
     assert(legacyV5.temporalMemories().empty());
     assert(legacyV5.matchAssociation(oldWordCue).response == "Ответ из формата v4");
+    const std::vector<std::vector<neurocore::NeuronId>> oldTemporalCue{{5, 23}, {47, 69}};
+    assert(legacyV5.matchTemporalAssociation(oldTemporalCue).response == "Временной ответ из v5");
     const auto upgradedV5Path = (std::filesystem::temp_directory_path() / "neurocore-upgraded-v5-v6-test.ncr").string();
     assert(legacyV5.saveState(upgradedV5Path));
     neurocore::Brain upgradedV5(24);
     assert(upgradedV5.loadState(upgradedV5Path));
     assert(upgradedV5.matchAssociation(oldWordCue).response == "Ответ из формата v4");
+    assert(upgradedV5.matchTemporalAssociation(oldTemporalCue).response == "Временной ответ из v5");
     std::remove(upgradedV5Path.c_str());
     std::remove(legacyV5Path.c_str());
     std::remove(legacyV4Path.c_str());
