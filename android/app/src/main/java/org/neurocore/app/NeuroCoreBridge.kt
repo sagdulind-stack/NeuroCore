@@ -6,6 +6,7 @@ object NeuroCoreBridge {
         catch (_: UnsatisfiedLinkError) { false }
 
     external fun nativeStatus(): String
+    external fun nativeGenerateVoice(durationMs: Int): ShortArray
     external fun nativeStep(deltaSeconds: Double)
     external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
     external fun nativeRecentCue(): IntArray
@@ -17,6 +18,8 @@ object NeuroCoreBridge {
     external fun nativeSaveState(path: String): Boolean
     external fun nativeLoadState(path: String): Boolean
 
+    fun generateVoice(durationMs: Int = 650): ShortArray =
+        if (loaded) nativeGenerateVoice(durationMs.coerceIn(150, 1500)) else shortArrayOf()
     fun status(): String = if (loaded) nativeStatus()
         else "Исходники ядра добавлены; нативная библиотека появится после разрешённой сборки."
     fun step(dt: Double) { if (loaded) nativeStep(dt) }
