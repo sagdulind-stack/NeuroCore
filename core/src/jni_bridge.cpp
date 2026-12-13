@@ -23,7 +23,9 @@ neurocore::VoiceSynth gVoice(16000);
 neurocore::VisualEncoder gVisual;
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
 constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
-constexpr float kSpeechRmsThreshold = 0.006F;
+float gNoiseFloorRms = 0.001F;
+constexpr float kMinimumSpeechStartRms = 0.0035F;
+constexpr float kMinimumSpeechStopRms = 0.0025F;
 std::uint64_t gUtteranceSamples = 0;
 std::uint64_t gSilenceSamples = 0;
 bool gSpeechActive = false;
@@ -99,6 +101,7 @@ void clearCue() {
     gUtteranceSamples = 0;
     gSilenceSamples = 0;
     gSpeechActive = false;
+    gNoiseFloorRms = 0.001F;
     gAuditory.reset();
     gVisual.reset();
 }
@@ -162,7 +165,11 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
             energy += sample * sample;
         }
         const float rms = static_cast<float>(std::sqrt(energy / static_cast<double>(chunk)));
-        const bool speechFrame = rms >= kSpeechRmsThreshold;
+        const float startThreshold = std::clamp(gNoiseFloorRms * 3.5F, kMinimumSpeechStartRms, 0.014F);
+        const float stopThreshold = std::clamp(gNoiseFloorRms * 2.0F, kMinimumSpeechStopRms, 0.008F);
+        const bool speechFrame = rms >= (gSpeechActive ? stopThreshold : startThreshold);
+        if (!gSpeechActive && !speechFrame)
+            gNoiseFloorRms = std::clamp(gNoiseFloorRms * 0.995F + rms * 0.005F, 0.0002F, 0.004F);
 
         if (speechFrame && !gSpeechActive) {
             gSpeechActive = true;
