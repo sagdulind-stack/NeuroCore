@@ -60,7 +60,7 @@ The response-learning UI stores user-written answers separately from word engram
 
 Spoken-cue → response learning now has a separate `AssociationTrace` collection rather than reusing a word engram's label. Each record stores an independent cue signature, response text, repetition count and reinforcement time. Matching uses the same experimental Jaccard baseline and 0.65 cutoff as the early engram matcher. This is still direct cue retrieval, not context-aware dialogue.
 
-State format version 5 appends temporal response associations after the version-4 association collection. The loader continues to accept versions 1, 2, 3 and 4; legacy states load with empty newer collections. On the next successful save they are written in version 5. Existing neuron, synapse and engram records retain their prior field order. Android metadata now reports schema 5. The migration path and source-level round-trip tests are implemented, but the tests have not been compiled or executed.
+State format version 5 appends temporal response associations after the version-4 association collection. Version 6 appends ordered temporal sound engrams after those response associations. The loader continues to accept versions 1 through 5; older states load with empty newer collections. On the next successful save they are written in version 6. Existing neuron, synapse and engram records retain their prior field order. Android metadata now reports schema 6. The migration path and source-level round-trip tests are implemented, but the tests have not been compiled or executed.
 
 
 ## Multi-dimensional auditory signatures
@@ -72,8 +72,13 @@ Newly taught auditory patterns may contain up to 256 sensory IDs: the original 2
 
 Each response association stores an ordered sequence of up to eight sparse acoustic frames. The JNI adapter reconstructs frame groups from the existing utterance-relative spectral, pitch and onset feature IDs and, when the camera is enabled, appends the current visual feature set as a separate ninth context frame. The core compares two sequences using dynamic time warping with per-frame Jaccard distance. This allows limited timing variation while retaining coarse order. The matcher also requires the visual modality to agree: a sequence taught with a visual context is not treated as an audio-only match. Teaching a sufficiently similar sequence updates the existing response and reinforcement count; a dissimilar sequence creates a separate record. This is temporal pattern matching, not phoneme recognition or a language model.
 
-The v5 state appends temporal associations after the v4 association records. Loaders for v1-v4 remain supported; old states start with no temporal response records and are upgraded on their next save. Existing engrams and v4 response associations retain their data.
+The v5 state appends temporal response associations after the v4 association records. The v6 state appends user-taught temporal sound engrams after those. Loaders for v1-v5 remain supported; old states start with empty newer collections and are upgraded on their next save. Existing engrams and v4 response associations retain their data.
 
 ## Visual perception input
 
 When the user explicitly enables the camera and grants permission, CameraX supplies Y-plane luminance frames. The app downsamples each frame to 96×96 and sends it to the native visual encoder. The encoder extracts sparse local contrast and frame-to-frame change events, stimulates neural units 256..511, and exposes the latest visual feature set to the cue snapshot used for multimodal teaching. Only the current frame and previous grayscale frame are held in memory; no photo or video file is written. Turning the camera off resets the visual encoder. Camera processing is currently tied to the foreground activity; it does not continue after the app leaves the foreground. This stage is not object recognition, OCR, face recognition or semantic scene understanding.
+
+
+## Temporal acoustic engrams
+
+Word/sound teaching now uses an ordered temporal engram collection. The user can teach isolated sounds, syllable-sized samples, or whole words by speaking each unit and entering its label. Each trace stores up to nine sparse frames, reinforcement count, strength and timestamp. Similarity uses the same dynamic-time-warping frame matcher as spoken responses, so order is retained and moderate timing variation is tolerated. A corrected label reinforces and relabels a sufficiently similar trace. This is user-supervised pattern learning: the system does not yet discover phoneme boundaries automatically inside continuous speech, and it does not come with a phoneme inventory.
