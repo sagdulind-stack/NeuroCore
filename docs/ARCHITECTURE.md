@@ -42,7 +42,7 @@ PCM samples are copied only into transient processing buffers and are not writte
 
 ## Confidence-aware recall
 
-Word engrams use Jaccard overlap over feature sets. Spoken-response associations use dynamic time warping over frame-level Jaccard distances. Both use an experimental 0.65 cutoff and return unknown below it. Neither score is a calibrated probability; both are similarity heuristics.
+Legacy unordered word engrams use Jaccard overlap over feature sets. Current user-taught sound labels and spoken-response associations use dynamic time warping over frame-level Jaccard distances. Both use an experimental 0.65 cutoff and return unknown below it. Neither score is a calibrated probability; both are similarity heuristics.
 
 ## Procedural voice prototype
 
@@ -56,7 +56,7 @@ This is only the first sound generator, not yet a learned speaking voice. The ne
 The response-learning UI stores user-written answers separately from word engrams. Response recall now uses a temporal sequence matcher over up to eight utterance-relative acoustic frames rather than comparing only one unordered set. The matcher uses dynamic time warping over per-frame Jaccard distances, so frame order and coarse duration variation contribute to the score. It remains a small supervised memory system: it does not infer grammar, generate novel language, or understand arbitrary questions.
 
 
-## Dedicated association memory and state format v4
+## Dedicated association memory and state formats v4-v6
 
 Spoken-cue → response learning now has a separate `AssociationTrace` collection rather than reusing a word engram's label. Each record stores an independent cue signature, response text, repetition count and reinforcement time. Matching uses the same experimental Jaccard baseline and 0.65 cutoff as the early engram matcher. This is still direct cue retrieval, not context-aware dialogue.
 
