@@ -10,5 +10,7 @@ public:
     void reset() noexcept;
 private:
     std::vector<std::uint8_t> previousFrame_;
+    std::size_t previousWidth_{0};
+    std::size_t previousHeight_{0};
 };
 }
