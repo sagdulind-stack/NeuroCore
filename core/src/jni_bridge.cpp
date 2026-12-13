@@ -3,6 +3,7 @@
 #include "neurocore/brain.hpp"
 #include "neurocore/voice_synth.hpp"
 #include "neurocore/visual_encoder.hpp"
+#include "neurocore/subword_segmenter.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -21,6 +22,7 @@ std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(51
 neurocore::AuditoryEncoder gAuditory(16000);
 neurocore::VoiceSynth gVoice(16000);
 neurocore::VisualEncoder gVisual;
+neurocore::SubwordSegmenter gSubwordSegmenter;
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
 constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
 float gNoiseFloorRms = 0.001F;
@@ -182,6 +184,28 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
             const std::size_t binIndex = static_cast<std::size_t>(
                 std::min<std::uint64_t>(7, gUtteranceSamples / kSamplesPerBin));
             const auto events = gAuditory.processFrame(transientFrame.data() + offset, chunk);
+            neurocore::AcousticFeatureFrame acousticFrame;
+            for (const auto& event : events) {
+                if (event.channel < acousticFrame.bands.size())
+                    acousticFrame.bands[event.channel] = event.strength;
+                if (event.pitchConfidence > acousticFrame.pitchConfidence) {
+                    acousticFrame.pitchHz = event.pitchHz;
+                    acousticFrame.pitchConfidence = event.pitchConfidence;
+                }
+                acousticFrame.onset = std::max(acousticFrame.onset, event.onsetStrength);
+            }
+            neurocore::AcousticSegment completedSegment;
+            const bool acousticBoundary = speechFrame &&
+                gSubwordSegmenter.push(acousticFrame, completedSegment);
+            if (acousticBoundary) {
+                const auto boundaryBin = static_cast<std::size_t>(
+                    std::min<std::uint64_t>(7, gUtteranceSamples / kSamplesPerBin));
+                const auto boundaryNeuron = static_cast<neurocore::NeuronId>(224 + boundaryBin * 4 + 3);
+                gBrain->enqueueInputSpike(boundaryNeuron, 0.8F);
+                auto& boundaryCue = gUtteranceCue[boundaryBin];
+                if (std::find(boundaryCue.begin(), boundaryCue.end(), boundaryNeuron) == boundaryCue.end())
+                    boundaryCue.push_back(boundaryNeuron);
+            }
             if (speechFrame) for (const auto& event : events) {
                 const auto channel = static_cast<neurocore::NeuronId>(event.channel);
                 const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
