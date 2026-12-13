@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
                             " · температура батареи: $temperature · тепловой статус: $thermal"
                     }
                 }
-                LaunchedEffect(micEnabled, brainRunning, teachingResponseMode) {
+                LaunchedEffect(micEnabled, brainRunning, teachingResponseMode, cameraEnabled) {
                     if (!micEnabled || !brainRunning) {
                         liveRecognition = "Микрофон выключен. Включи его, чтобы начать обучение восприятию."
                         liveCueCount = 0
@@ -145,7 +145,13 @@ class MainActivity : ComponentActivity() {
                                 val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
                                 val score = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
                                 val label = parts.getOrNull(2).orEmpty()
-                                liveRecognition = if (found > 0L) {
+                                val visualParts = if (cameraEnabled)
+                                    NeuroCoreBridge.recognizeVisual(currentCue).split("|", limit = 3)
+                                else emptyList()
+                                val visualId = visualParts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                val visualLabel = visualParts.getOrNull(2).orEmpty()
+                                val visualText = if (visualId > 0L) " · зрительный образ: «$visualLabel»" else ""
+                                liveRecognition = (if (found > 0L) {
                                     if (teachingResponseMode)
                                         "Выученный ответ: «$label» · сходство временной последовательности ${(score * 100).toInt()}%"
                                     else
@@ -155,7 +161,7 @@ class MainActivity : ComponentActivity() {
                                         "Для этой фразы ещё не обучен ответ · сходство ${(score * 100).toInt()}%"
                                     else
                                         "Новый или пока неизвестный звуковой образ · сходство ${(score * 100).toInt()}%"
-                                }
+                                }) + visualText
                             } else {
                                 liveRecognition = "Слушаю. Пока не обнаружено достаточно выраженных звуковых признаков."
                             }
