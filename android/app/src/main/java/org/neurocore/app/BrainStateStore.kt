@@ -1,6 +1,7 @@
 package org.neurocore.app
 
 import android.content.Context
+import android.net.Uri
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -58,13 +59,9 @@ object BrainStateStore {
     fun save(context: Context): Boolean = synchronized(NeuroCoreBridge.stateLock) {
         val main = primary(context)
         try {
-            // Rotate only before a successful new checkpoint; keep three generations.
-            for (index in BACKUP_COUNT downTo 2) {
-                val previous = backup(context, index - 1)
-                if (previous.exists() && !copyAtomically(previous, backup(context, index))) return@synchronized false
+            if (main.exists() && NeuroCoreBridge.validateState(main.absolutePath)) {
+                if (!rotateBackups(context, main)) return@synchronized false
             }
-            if (main.exists() && !copyAtomically(main, backup(context, 1))) return@synchronized false
-
             if (!NeuroCoreBridge.saveState(main.absolutePath)) {
                 setStatus(context, "Не удалось сохранить память. Предыдущий файл и резервные копии оставлены без удаления.")
                 return@synchronized false
@@ -76,6 +73,93 @@ object BrainStateStore {
             setStatus(context, "Ошибка резервного сохранения. Предыдущие копии не очищались.")
             false
         }
+    }
+
+    /** Export a verified checkpoint to a user-selected document outside app storage. */
+    fun exportTo(context: Context, uri: Uri): Boolean {
+        if (!save(context)) return false
+        return try {
+            val output = context.contentResolver.openOutputStream(uri, "wt") ?: return false
+            output.use { stream ->
+                FileInputStream(primary(context)).use { input -> input.copyTo(stream) }
+                stream.flush()
+            }
+            setStatus(context, "Резервная копия NeuroCore экспортирована.")
+            true
+        } catch (_: Exception) {
+            setStatus(context, "Не удалось экспортировать резервную копию. Внутренние данные не изменены.")
+            false
+        }
+    }
+
+    /** Validate an imported file before replacing the current checkpoint or active brain. */
+    fun importFrom(context: Context, uri: Uri): Boolean {
+        val staging = File(context.filesDir, "$STATE_FILE.import.tmp")
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: return false
+            input.use { source ->
+                FileOutputStream(staging).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 257L * 1024L * 1024L) {
+                            staging.delete()
+                            setStatus(context, "Файл слишком большой или повреждён; текущая память не затронута.")
+                            return false
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+        } catch (_: Exception) {
+            staging.delete()
+            setStatus(context, "Не удалось прочитать файл резервной копии. Текущая память не затронута.")
+            return false
+        }
+
+        synchronized(NeuroCoreBridge.stateLock) {
+            if (!NeuroCoreBridge.validateState(staging.absolutePath)) {
+                staging.delete()
+                setStatus(context, "Файл не является совместимой резервной копией NeuroCore. Текущая память сохранена.")
+                return false
+            }
+            val main = primary(context)
+            if (main.exists() && NeuroCoreBridge.validateState(main.absolutePath)) {
+                if (!rotateBackups(context, main)) {
+                    staging.delete()
+                    setStatus(context, "Не удалось создать резервную копию текущей памяти. Импорт отменён.")
+                    return false
+                }
+            }
+            if (!copyAtomically(staging, main) || !NeuroCoreBridge.loadState(main.absolutePath)) {
+                staging.delete()
+                for (index in 1..BACKUP_COUNT) {
+                    val candidate = backup(context, index)
+                    if (candidate.exists() && NeuroCoreBridge.loadState(candidate.absolutePath)) {
+                        copyAtomically(candidate, main)
+                        break
+                    }
+                }
+                setStatus(context, "Импорт не завершён. Предыдущая память и резервные копии сохранены.")
+                return false
+            }
+            staging.delete()
+            writeMetadata(context)
+            setStatus(context, "Резервная копия успешно проверена и восстановлена.")
+            true
+        }
+    }
+
+    private fun rotateBackups(context: Context, main: File): Boolean {
+        for (index in BACKUP_COUNT downTo 2) {
+            val previous = backup(context, index - 1)
+            if (previous.exists() && !copyAtomically(previous, backup(context, index))) return false
+        }
+        return !main.exists() || copyAtomically(main, backup(context, 1))
     }
 
     fun status(context: Context): String =
@@ -93,7 +177,8 @@ object BrainStateStore {
 
     private fun copyAtomically(source: File, destination: File): Boolean {
         if (!source.isFile) return false
-        val temp = File(destination.parentFile, destination.name + ".tmp")
+        val parent = destination.parentFile ?: return false
+        val temp = File(parent, destination.name + ".tmp")
         return try {
             FileInputStream(source).use { input ->
                 FileOutputStream(temp).use { output ->
