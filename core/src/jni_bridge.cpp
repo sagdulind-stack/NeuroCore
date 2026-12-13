@@ -300,6 +300,30 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecallAssociation(JNIEnv* env, jobj
 }
 
 extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTemporalMemory(
+    JNIEnv* env, jobject, jstring label, jintArray cueArray) {
+    const auto text = toUtf8(env, label);
+    const auto cue = toCue(env, cueArray);
+    if (text.empty() || cue.empty()) return 0;
+    const auto frames = toTemporalFrames(cue);
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto id = gBrain->teachTemporalMemory(text, frames);
+    if (id != 0) clearCue();
+    return static_cast<jlong>(id);
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecallTemporalMemory(
+    JNIEnv* env, jobject, jintArray cueArray) {
+    const auto cue = toCue(env, cueArray);
+    if (cue.empty()) return env->NewStringUTF("0|0|");
+    const auto frames = toTemporalFrames(cue);
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto match = gBrain->matchTemporalMemory(frames);
+    std::ostringstream result;
+    result << match.id << "|" << std::fixed << std::setprecision(3) << match.confidence << "|" << match.label;
+    return env->NewStringUTF(result.str().c_str());
+}
+extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTemporalAssociation(
     JNIEnv* env, jobject, jstring response, jintArray cueArray) {
     const auto text = toUtf8(env, response);
@@ -346,7 +370,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecentSequence(JNIEnv* env, jobject
     std::lock_guard<std::mutex> lock(gMutex);
     std::string sequence;
     for (const auto& cue : gRecentUtterances) {
-        const auto match = gBrain->matchMemory(cue);
+        const auto match = gBrain->matchTemporalMemory(toTemporalFrames(cue));
         if (!sequence.empty()) sequence += " ";
         sequence += match.id != 0 ? match.label : "…";
     }
@@ -361,6 +385,12 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject)
         summary += std::to_string(memory.id) + " | " + memory.label + " | repeats=" +
             std::to_string(memory.repetitions) + " | neurons=" +
             std::to_string(memory.assemblyNeurons.size());
+    }
+    for (const auto& memory : gBrain->temporalMemories()) {
+        if (!summary.empty()) summary += "\\n";
+        summary += "TM" + std::to_string(memory.id) + " | " + memory.label +
+            " | repeats=" + std::to_string(memory.repetitions) + " | frames=" +
+            std::to_string(memory.frames.size());
     }
     for (const auto& association : gBrain->temporalAssociations()) {
         if (!summary.empty()) summary += "\\n";
