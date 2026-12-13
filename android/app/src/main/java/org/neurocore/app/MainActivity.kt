@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                             liveCueCount = currentCue.size
                             if (currentCue.isNotEmpty()) {
                                 val parts = (if (teachingResponseMode)
-                                    NeuroCoreBridge.recallAssociation(currentCue)
+                                    NeuroCoreBridge.recallTemporalAssociation(currentCue)
                                 else
                                     NeuroCoreBridge.recallMemory(currentCue)).split("|", limit = 3)
                                 val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
@@ -83,9 +83,9 @@ class MainActivity : ComponentActivity() {
                                 val label = parts.getOrNull(2).orEmpty()
                                 liveRecognition = if (found > 0L) {
                                     if (teachingResponseMode)
-                                        "Выученный ответ: «$label» · сходство признаков ${(score * 100).toInt()}%"
+                                        "Выученный ответ: «$label» · сходство последовательности признаков ${(score * 100).toInt()}%"
                                     else
-                                        "Похоже на «$label» · сходство ${(score * 100).toInt()}%"
+                                        "Похоже на «$label» · сходство последовательности ${(score * 100).toInt()}%"
                                 } else {
                                     if (teachingResponseMode)
                                         "Для этой фразы ещё не обучен ответ · сходство ${(score * 100).toInt()}%"
@@ -179,13 +179,13 @@ class MainActivity : ComponentActivity() {
                                 } else if (cue.isEmpty()) {
                                     teachingMessage = "Сначала собери слуховой образ с помощью микрофона."
                                 } else {
-                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachAssociation(label, cue) else NeuroCoreBridge.teachMemory(label, cue)
+                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(label, cue) else NeuroCoreBridge.teachMemory(label, cue)
                                     teachingMessage = if (id > 0L) {
                                         cue = intArrayOf()
                                         memorySummary = NeuroCoreBridge.memorySummary()
                                         val persisted = BrainStateStore.save(this@MainActivity)
                                         storageMessage = BrainStateStore.status(this@MainActivity)
-                                        if (persisted) (if (teachingResponseMode) "Связь «звуковая фраза → ответ» сохранена отдельно в ассоциативной памяти №$id. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера.")
+                                        if (persisted) (if (teachingResponseMode) "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №$id. При сопоставлении учитывается порядок временных участков, а не только общий набор признаков. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера.")
                                         else "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
                                     } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                 }
