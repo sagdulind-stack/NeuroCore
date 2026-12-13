@@ -278,6 +278,10 @@ int main() {
     assert(temporalMemoryId != 0);
     assert(brain.matchTemporalMemory(orderedFrames).id == temporalMemoryId);
     assert(brain.matchTemporalMemory(reversedFrames).id == 0);
+    const auto correctedTemporalMemoryId = brain.teachTemporalMemory("исправленный слог", orderedFrames);
+    assert(correctedTemporalMemoryId == temporalMemoryId);
+    assert(brain.temporalMemories().front().repetitions == 2);
+    assert(brain.temporalMemories().front().label == "исправленный слог");
 
     assert(brain.saveState(path));
 
@@ -307,7 +311,7 @@ int main() {
     assert(restored.matchTemporalAssociation(orderedFrames).id == temporalId);
     const auto restoredTemporalMemory = restored.matchTemporalMemory(orderedFrames);
     assert(restoredTemporalMemory.id == temporalMemoryId);
-    assert(restoredTemporalMemory.label == "выученный слог");
+    assert(restoredTemporalMemory.label == "исправленный слог");
     assert(restored.matchTemporalMemory(reversedFrames).id == 0);
 
     std::remove(path.c_str());
