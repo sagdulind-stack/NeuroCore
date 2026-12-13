@@ -130,7 +130,8 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
         std::to_string(gBrain->synapses().size()) + " · memories=" +
         std::to_string(gBrain->memories().size()) + " · associations=" +
         std::to_string(gBrain->associations().size()) + " · temporal=" +
-        std::to_string(gBrain->temporalAssociations().size()) + " · spikes=" +
+        std::to_string(gBrain->temporalAssociations().size()) + " · temporalMemories=" +
+        std::to_string(gBrain->temporalMemories().size()) + " · spikes=" +
         std::to_string(gBrain->totalSpikes());
     return env->NewStringUTF(status.c_str());
 }
