@@ -46,7 +46,8 @@
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
 - [ ] Build a temporal sequence model that learns sub-word units, syllables and coarticulation; current sequence view only concatenates independently segmented known word labels
 - [x] Add an initial Android teaching mode for spoken-cue → user-written-response associations using the existing backward-compatible engram label field (retrieval only; not free-form dialogue)
-- [ ] Replace the prototype label-based association with a dedicated context-aware association graph and a versioned, lossless state migration
+- [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v4 while retaining v1/v2/v3 loading
+- [ ] Extend associations into a context-aware graph and add automated legacy-fixture/round-trip migration tests
 - [ ] Improve pitch tracking across multiple frames and estimate stable pitch contours
 - [x] Track utterance boundaries using PCM sample counts independently of AudioRecord read sizes
 - [ ] Calibrate speech gate and silence threshold on the target HONOR device; quiet speech/noise handling is not validated
