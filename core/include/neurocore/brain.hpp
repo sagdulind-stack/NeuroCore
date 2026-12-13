@@ -35,6 +35,14 @@ struct TemporalAssociationTrace {
     double lastReinforcedMs{0.0};
 };
 struct TemporalAssociationMatch { std::uint64_t id{}; float confidence{}; std::string response; };
+struct TemporalMemoryTrace {
+    std::uint64_t id{};
+    std::string label;
+    std::vector<std::vector<NeuronId>> frames;
+    std::uint32_t repetitions{1};
+    float strength{1.0F};
+    double lastReinforcedMs{0.0};
+};
 struct Synapse {
     NeuronId source{}, target{};
     float weight{0.1F}, eligibility{};
@@ -58,8 +66,11 @@ public:
     AssociationMatch matchAssociation(const std::vector<NeuronId>& cueNeurons) const;
     std::uint64_t teachTemporalAssociation(const std::string& response, const std::vector<std::vector<NeuronId>>& frames);
     TemporalAssociationMatch matchTemporalAssociation(const std::vector<std::vector<NeuronId>>& frames) const;
+    std::uint64_t teachTemporalMemory(const std::string& label, const std::vector<std::vector<NeuronId>>& frames);
+    MemoryMatch matchTemporalMemory(const std::vector<std::vector<NeuronId>>& frames) const;
     const std::vector<AssociationTrace>& associations() const noexcept { return associations_; }
     const std::vector<TemporalAssociationTrace>& temporalAssociations() const noexcept { return temporalAssociations_; }
+    const std::vector<TemporalMemoryTrace>& temporalMemories() const noexcept { return temporalMemories_; }
     const std::vector<MemoryTrace>& memories() const noexcept { return memories_; }
     bool saveState(const std::string& path) const;
     bool loadState(const std::string& path);
@@ -80,6 +91,8 @@ private:
     std::uint64_t nextAssociationId_{1};
     std::vector<TemporalAssociationTrace> temporalAssociations_;
     std::uint64_t nextTemporalAssociationId_{1};
+    std::vector<TemporalMemoryTrace> temporalMemories_;
+    std::uint64_t nextTemporalMemoryId_{1};
     std::vector<SpikeEvent> pendingInputs_;
     std::vector<float> currents_;
     double simulationTimeMs_{0.0};
