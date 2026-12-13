@@ -23,6 +23,15 @@
 - [x] Show an explicit unknown/uncertain result below the experimental match threshold
 - [ ] Add explicit user correction and association editing
 
+## Voice and richer auditory processing
+- [x] Add an initial native procedural voice source-filter generator for an open-vowel-like sound
+- [x] Add Android playback control for the first generated vowel sound
+- [x] Add per-channel energy history and spectral-flux contribution to auditory event strength
+- [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
+- [ ] Build a sequence model that joins learned sound units into syllables and words
+- [ ] Add pitch-contour and duration features with stable timing across audio frames
+- [ ] Allow the user to teach/correct a generated pronunciation and reinforce its acoustic units
+
 ## Later milestones
 - [ ] User-guided acoustic pattern teaching and word association (empty at first; no preloaded vocabulary)
 - [ ] Utterance segmentation, confidence scoring and unknown-pattern handling
