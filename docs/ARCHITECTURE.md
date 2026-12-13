@@ -94,3 +94,18 @@ The current binary checkpoint loader limits a single state payload to 256 MiB, a
 A bounded C++ segmenter now receives one acoustic feature frame per 20 ms audio chunk while speech is active. It detects change points from normalized 24-band spectral-shape distance, reliable voiced-pitch movement and onset change. Candidate boundaries are injected into the live neural input as boundary-class events. The segmenter has no phoneme labels, word inventory, language model or pretrained recognizer.
 
 This only discovers candidate acoustic regions. It does not yet learn stable phoneme identities, syllable structure, spelling, or coarticulation rules. A completed segment is currently used to emit a boundary event; the segment contents are not yet stored as a separate persistent learned-unit record. Thresholds and minimum segment duration need target-device validation.
+
+
+## User-taught learning cortex (source prototype)
+- `LearningCortex` stores user-labelled acoustic prototypes, explicit sound-to-writing associations, ordered phrase traces, visual feature prototypes and a small adaptive voice profile.
+- The system has no built-in alphabet, phoneme inventory, dictionary, grammar, object labels or pretrained speech model. A user must provide every label and correction.
+- Acoustic recognition compares a 24-band feature signature, pitch confidence and onset. It is a nearest-prototype research baseline; it does not yet infer phonemes from arbitrary speech.
+- Phrase traces are ordered sequences of already learned sound IDs. This is phrase recall, not generative language understanding.
+- Visual recognition compares supplied numeric descriptors only. The existing camera encoder still does not produce semantic object descriptors; a dedicated feature-learning pipeline and UI integration remain required.
+- Voice adaptation currently learns bounded pitch/formant control statistics from user-provided measurements. It is not a voice clone or complete speech synthesizer.
+
+## 90 GiB learning-data store
+- The Android `LearningShardStore` keeps large learned-data records separately from the compact native checkpoint.
+- Logical quota: 90 GiB, with 64 MiB immutable chunks, SHA-256 verification, fsynced temporary writes and an atomically replaced manifest.
+- It checks free disk space before each chunk and never silently deletes old learning data.
+- The current native checkpoint loader remains capped at 256 MiB; the shard store does not automatically migrate existing checkpoint bytes or make the entire neural graph streamable. Integration of sharded records into neural-state loading, compaction, backup/export and restore remains outstanding.
