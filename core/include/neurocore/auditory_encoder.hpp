@@ -14,5 +14,6 @@ public:
 private:
     int sampleRate_;
     std::array<float, kChannelCount> noiseFloor_{};
+    std::array<float, kChannelCount> previousEnergy_{};
 };
 }
