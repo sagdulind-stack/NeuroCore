@@ -206,6 +206,26 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeTeachMemory(JNIEnv* env, jobject, j
     return static_cast<jlong>(id);
 }
 extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachAssociation(JNIEnv* env, jobject, jstring response, jintArray cueArray) {
+    const auto text = toUtf8(env, response);
+    const auto cue = toCue(env, cueArray);
+    if (text.empty() || cue.empty()) return 0;
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto id = gBrain->teachAssociation(text, cue);
+    if (id != 0) clearCue();
+    return static_cast<jlong>(id);
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecallAssociation(JNIEnv* env, jobject, jintArray cueArray) {
+    const auto cue = toCue(env, cueArray);
+    if (cue.empty()) return env->NewStringUTF("0|0|");
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto match = gBrain->matchAssociation(cue);
+    std::ostringstream result;
+    result << match.id << "|" << std::fixed << std::setprecision(3) << match.confidence << "|" << match.response;
+    return env->NewStringUTF(result.str().c_str());
+}
+extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeFindMemory(JNIEnv* env, jobject, jintArray cueArray) {
     const auto cue = toCue(env, cueArray);
     if (cue.empty()) return 0;
@@ -242,6 +262,11 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject)
         summary += std::to_string(memory.id) + " | " + memory.label + " | repeats=" +
             std::to_string(memory.repetitions) + " | neurons=" +
             std::to_string(memory.assemblyNeurons.size());
+    }
+    for (const auto& association : gBrain->associations()) {
+        if (!summary.empty()) summary += "\n";
+        summary += "A" + std::to_string(association.id) + " | response: " + association.response +
+            " | repeats=" + std::to_string(association.repetitions);
     }
     return env->NewStringUTF(summary.c_str());
 }
