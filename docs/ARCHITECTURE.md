@@ -31,3 +31,8 @@ The current matching method uses Jaccard overlap over cue-neuron sets. It is a f
 The JNI boundary maintains a rolling 2.56-second cue window divided into eight temporal bins (320 ms each). Each of the 24 auditory channels maps to a distinct feature-neuron ID per bin, yielding up to 192 temporal feature inputs. As the window advances, an expired bin is cleared and reused. These temporal feature neurons are stimulated in the C++ brain and their IDs form the cue signature used by the engram API.
 
 The Android teaching screen lets the user capture the current cue, type a label, create/reinforce an engram, query a candidate memory, clear the cue window and inspect a text summary of stored traces. This is a supervised teaching scaffold, not yet speech recognition. The current cue signature is a binary set of active channel/bin features; it does not yet retain precise event timing, pitch contours, phonetic boundaries or confidence calibration.
+
+
+## Confidence-aware recall (prototype)
+
+The core now returns a candidate engram ID, label and Jaccard similarity score. Similarity below 0.65 is treated as unknown rather than a recognized word. The Android teaching panel displays the candidate and score, or explicitly says no confident match was found. This score measures overlap of active temporal channel/bin features only; it is not a calibrated probability and must not be presented as a probability of correct speech recognition.
