@@ -36,7 +36,7 @@
 - [x] Add a preliminary recall lookup action and explicit cue-window reset
 - [x] Expose candidate label, Jaccard similarity and explicit unknown state
 - [ ] Validate that repeated pronunciations produce stable enough acoustic signatures on device
-- [x] Add basic amplitude-gated utterance segmentation and 450 ms silence-based cue finalization; cue timing is relative to utterance start
+- [x] Add adaptive RMS noise-floor speech gating with start/stop hysteresis and 450 ms silence-based cue finalization; cue timing is relative to utterance start
 - [x] Correct/reinforce an existing word label or temporal response by teaching a similar acoustic pattern with corrected text
 - [ ] Add explicit browse/edit/delete controls for individual learned records
 - [x] Add persistent coarse pitch-contour and onset-class IDs to the 256-ID auditory signature while retaining legacy 0..191 cue IDs
