@@ -18,9 +18,13 @@ std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(51
 neurocore::AuditoryEncoder gAuditory(16000);
 neurocore::VoiceSynth gVoice(16000);
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
-constexpr std::uint64_t kSamplesPerWindow = kSamplesPerBin * 8ULL;
-std::uint64_t gAudioSamplesProcessed = 0;
-std::array<std::vector<neurocore::NeuronId>, 8> gTemporalCue;
+constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
+constexpr float kSpeechRmsThreshold = 0.006F;
+std::uint64_t gUtteranceSamples = 0;
+std::uint64_t gSilenceSamples = 0;
+bool gSpeechActive = false;
+std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
+std::vector<neurocore::NeuronId> gLastUtteranceCue;
 
 std::string toUtf8(JNIEnv* env, jstring value) {
     if (!value) return {};
@@ -49,14 +53,22 @@ std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
 }
 std::vector<neurocore::NeuronId> snapshotCue() {
     std::vector<neurocore::NeuronId> cue;
-    for (const auto& bin : gTemporalCue) cue.insert(cue.end(), bin.begin(), bin.end());
+    if (gSpeechActive) {
+        for (const auto& bin : gUtteranceCue)
+            cue.insert(cue.end(), bin.begin(), bin.end());
+    } else {
+        cue = gLastUtteranceCue;
+    }
     std::sort(cue.begin(), cue.end());
     cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
     return cue;
 }
 void clearCue() {
-    for (auto& bin : gTemporalCue) bin.clear();
-    gAudioSamplesProcessed = 0;
+    for (auto& bin : gUtteranceCue) bin.clear();
+    gLastUtteranceCue.clear();
+    gUtteranceSamples = 0;
+    gSilenceSamples = 0;
+    gSpeechActive = false;
 }
 jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& values) {
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
@@ -104,32 +116,65 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
     env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
 
     std::lock_guard<std::mutex> lock(gMutex);
-    // Advance the eight 320 ms bins by actual PCM sample count, not AudioRecord
-    // read-call count. Partial reads therefore cannot distort the time window.
+    // AudioRecord normally supplies 20 ms frames. Keep segmentation relative to
+    // the utterance, not to an arbitrary global clock, so repeated examples align.
     std::size_t offset = 0;
     while (offset < transientFrame.size()) {
-        const std::uint64_t positionInWindow = gAudioSamplesProcessed % kSamplesPerWindow;
-        const std::size_t binIndex = static_cast<std::size_t>(positionInWindow / kSamplesPerBin);
-        const std::uint64_t positionInBin = positionInWindow % kSamplesPerBin;
-        if (positionInBin == 0) gTemporalCue[binIndex].clear();
+        const std::size_t chunk = std::min<std::size_t>(320, transientFrame.size() - offset);
+        double energy = 0.0;
+        for (std::size_t i = 0; i < chunk; ++i) {
+            const double sample = transientFrame[offset + i];
+            energy += sample * sample;
+        }
+        const float rms = static_cast<float>(std::sqrt(energy / static_cast<double>(chunk)));
+        const bool speechFrame = rms >= kSpeechRmsThreshold;
 
-        const std::size_t remainingInBin = static_cast<std::size_t>(kSamplesPerBin - positionInBin);
-        const std::size_t chunk = std::min(remainingInBin, transientFrame.size() - offset);
-        const auto events = gAuditory.processFrame(transientFrame.data() + offset, chunk);
-        for (const auto& event : events) {
-            const auto channel = static_cast<neurocore::NeuronId>(event.channel);
-            const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
-            // Pitch confidence and onset modulate neural input amplitude. The cue
-            // signature remains the existing 192-feature format for old-memory safety.
-            const float modulation = 1.0F + 0.20F * event.pitchConfidence +
-                0.15F * event.onsetStrength;
-            gBrain->enqueueInputSpike(temporalId,
-                std::clamp(event.strength * modulation * 2.0F, 0.1F, 2.0F));
-            auto& bin = gTemporalCue[binIndex];
-            if (std::find(bin.begin(), bin.end(), temporalId) == bin.end()) bin.push_back(temporalId);
+        if (speechFrame && !gSpeechActive) {
+            gSpeechActive = true;
+            gUtteranceSamples = 0;
+            gSilenceSamples = 0;
+            for (auto& bin : gUtteranceCue) bin.clear();
+        }
+
+        if (gSpeechActive) {
+            const std::size_t binIndex = static_cast<std::size_t>(
+                std::min<std::uint64_t>(7, gUtteranceSamples / kSamplesPerBin));
+            const auto events = gAuditory.processFrame(transientFrame.data() + offset, chunk);
+            for (const auto& event : events) {
+                const auto channel = static_cast<neurocore::NeuronId>(event.channel);
+                const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
+                const float modulation = 1.0F + 0.20F * event.pitchConfidence +
+                    0.15F * event.onsetStrength;
+                gBrain->enqueueInputSpike(temporalId,
+                    std::clamp(event.strength * modulation * 2.0F, 0.1F, 2.0F));
+                auto& bin = gUtteranceCue[binIndex];
+                if (std::find(bin.begin(), bin.end(), temporalId) == bin.end())
+                    bin.push_back(temporalId);
+            }
+            if (speechFrame) {
+                gSilenceSamples = 0;
+            } else {
+                gSilenceSamples += chunk;
+                if (gSilenceSamples >= kSilenceToFinalize) {
+                    gLastUtteranceCue.clear();
+                    for (const auto& bin : gUtteranceCue)
+                        gLastUtteranceCue.insert(gLastUtteranceCue.end(), bin.begin(), bin.end());
+                    std::sort(gLastUtteranceCue.begin(), gLastUtteranceCue.end());
+                    gLastUtteranceCue.erase(
+                        std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),
+                        gLastUtteranceCue.end());
+                    gSpeechActive = false;
+                    gUtteranceSamples = 0;
+                    gSilenceSamples = 0;
+                    for (auto& bin : gUtteranceCue) bin.clear();
+                }
+            }
+            gUtteranceSamples += chunk;
+        } else {
+            // Keep the encoder's adaptive noise estimate warm without retaining silence.
+            (void)gAuditory.processFrame(transientFrame.data() + offset, chunk);
         }
         offset += chunk;
-        gAudioSamplesProcessed += chunk;
     }
 }
 extern "C" JNIEXPORT jintArray JNICALL
