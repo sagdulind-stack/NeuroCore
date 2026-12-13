@@ -73,8 +73,8 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateVoice(JNIEnv* env, jobject,
     const auto pcm = gVoice.generateOpenVowel(durationMs);
     jshortArray result = env->NewShortArray(static_cast<jsize>(pcm.size()));
     if (!result || pcm.empty()) return result;
-    env->SetShortArrayRegion(result, 0, static_cast<jsize>(pcm.size()),
-        reinterpret_cast<const jshort*>(pcm.data()));
+    std::vector<jshort> converted(pcm.begin(), pcm.end());
+    env->SetShortArrayRegion(result, 0, static_cast<jsize>(converted.size()), converted.data());
     return result;
 }
 
