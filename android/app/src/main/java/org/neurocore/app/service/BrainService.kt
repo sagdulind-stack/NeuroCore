@@ -47,7 +47,7 @@ class BrainService : Service() {
         else @Suppress("DEPRECATION") Notification.Builder(this)
             .setContentTitle("NeuroCore активен").setSmallIcon(android.R.drawable.ic_dialog_info).build()
 
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 30) {
             val type = if (micRequested) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             startForeground(NOTIFICATION_ID, notification, type)
         } else startForeground(NOTIFICATION_ID, notification)
@@ -91,7 +91,7 @@ class BrainService : Service() {
             val frameSamples = sampleRate / 50
             val recorder = try {
                 AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    MediaRecorder.AudioSource.MIC,
                     sampleRate,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
