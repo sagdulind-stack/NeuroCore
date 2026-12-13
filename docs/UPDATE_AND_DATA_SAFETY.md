@@ -5,18 +5,18 @@
 - Keep Android `applicationId` fixed at `org.neurocore.app`.
 - Deliver updates as in-place APK updates. Never instruct the user to uninstall first.
 - Every release must use the same signing certificate as the installed app. A different signing key is not an update and Android will reject it. The Gradle release signing configuration reads `NEUROCORE_KEYSTORE_PATH`, `NEUROCORE_KEYSTORE_PASSWORD`, `NEUROCORE_KEY_ALIAS`, and `NEUROCORE_KEY_PASSWORD` from the build environment. Keep the keystore and passwords private; never commit them to Git. A release must not be distributed until the original signing key is configured and verified.
-- Increase `versionCode` monotonically for every distributed APK. The current source version is `versionCode = 2`, `versionName = 0.2.0-dev`.
+- Increase `versionCode` monotonically for every distributed APK. The current source version is `versionCode = 7`, `versionName = 0.7.0-dev`.
 - Do not clear app data, delete the state directory, or run destructive migrations during an update.
 - Keep the learned brain state separate from replaceable application code in the app's private files directory.
 
 ## Brain-state persistence
 
-The native state file has its own format version, independent of the Android app version. The C++ loader accepts legacy state formats 1 and 2 and the current format 3. A future format change must add an explicit migration path and retain the previous file until the migrated file has been validated.
+The native state file has its own format version, independent of the Android app version. The C++ loader accepts state formats 1 through 6. Version 4 added direct response associations, version 5 added temporal response associations, and version 6 added ordered temporal sound engrams. New formats must remain append-only or provide explicit migration paths, and the previous file must be retained until the migrated file has been validated.
 
 Android storage currently:
 - Writes the active checkpoint to `files/neurocore-state.bin`.
 - Retains three rolling generations: `.bak1`, `.bak2`, and `.bak3`.
-- Writes each backup through a temporary file, flushes it to storage, then atomically renames it.
+- Writes each backup through a temporary file, syncs it to storage, then atomically renames it. The primary checkpoint is also synced after the native save.
 - Saves after successful teaching, periodically while the service is running, and after the simulation thread has stopped during service shutdown.
 - Serializes all JNI access to the brain behind one lock so a checkpoint cannot race a simulation step or a teaching operation.
 - Tries the main state and then each backup on startup. If all existing copies are invalid, it refuses to start a fresh network over them and reports a recovery-required status instead.
@@ -40,4 +40,4 @@ The Android UI provides export and restore through the system document picker. E
 8. Test export on one install and restore on a clean install.
 9. Only then publish the APK. Never require uninstall as the normal update procedure.
 
-No APK, Gradle, CMake, NDK or runtime test has been executed for this change.
+No APK, Gradle, CMake, NDK or runtime test has been executed for the current source changes. The signing key and actual in-place update compatibility still require verification before distribution.
