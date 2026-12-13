@@ -10,9 +10,17 @@
 - [x] Cochlea-inspired 24-channel auditory event encoder (not a pretrained ASR)
 - [x] JNI path from PCM frames to neural input spikes
 - [x] Versioned, checksummed local brain-state serialization and periodic checkpoints
+- [x] Neural engram memory model: repeated cues reinforce existing assemblies; novel cues create small neuron assemblies and synaptic links
+- [x] Memory cue signatures, repetition strength and assembly topology included in version-2 saved state (version-1 state files remain readable)
 - [x] Early grayscale contrast/motion visual encoder source scaffold (camera not connected)
 
-## Next implementation milestones
+## Next implementation milestone — user-taught sound memories
+- [ ] Connect the recent auditory event sequence to the new engram API
+- [ ] Add a teaching panel: listen, enter the word/label, teach, repeat with varied pronunciations
+- [ ] Compare later sound patterns against stored engrams; show confidence and ask when uncertain
+- [ ] Add explicit user correction and association editing
+
+## Later milestones
 - [ ] User-guided acoustic pattern teaching and word association (empty at first; no preloaded vocabulary)
 - [ ] Utterance segmentation, confidence scoring and unknown-pattern handling
 - [ ] Chat/teaching interface and correction workflow
