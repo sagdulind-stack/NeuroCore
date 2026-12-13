@@ -7,7 +7,7 @@ Source-level review is not a substitute for running tests. No test binaries or b
 
 ## Temporal memory/state format v6 test
 
-- `brain_association_roundtrip.cpp` checks ordered temporal sound-memory teaching/recall, temporal response associations, correction/reinforcement, full 512-ID cue persistence, visual-modality gating, v6 save/load, and synthetic v3/v4/v5 migration fixtures.
+- `brain_association_roundtrip.cpp` checks ordered temporal sound-memory teaching/recall, temporal response associations, correction/reinforcement, full 512-ID cue persistence, visual-modality gating, v6 save/load, and synthetic v1/v2/v3/v4/v5 migration fixtures.
 - `CMakeLists.txt` provides a standalone host test target. Run it only when build/test execution is explicitly authorized.
 - This test source has been added but has not been compiled or executed. Android backup/restore and target-device tests remain outstanding.
 
@@ -18,7 +18,7 @@ The auditory signature contains up to 256 IDs (spectral/time, pitch-contour and 
 `auditory_encoder_test.cpp` checks that a synthetic 220 Hz tone produces voiced pitch events and that silence produces no events. It is registered as `neurocore_auditory_tests`. Neither C++ test target has been built or executed.
 
 
-`visual_encoder_test.cpp` checks sparse contrast extraction, frame-change events, and clearing the previous-frame buffer on reset. It is registered as `neurocore_visual_tests`. The visual encoder test, auditory encoder test and brain state tests have not been built or executed. Version-1 and version-2 binary fixtures and Android backup/restore/device tests remain outstanding.
+`visual_encoder_test.cpp` checks sparse contrast extraction, frame-change events, and clearing the previous-frame buffer on reset. It is registered as `neurocore_visual_tests`. The visual encoder test, auditory encoder test and brain state tests have not been built or executed. Android backup/restore and target-device tests remain outstanding.
 
 
 The CameraX analyzer path and live device performance panel are source-implemented but have not been built or tested on a phone.
