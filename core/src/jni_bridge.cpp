@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <cmath>
 #include <memory>
 #include <sstream>
@@ -26,6 +27,7 @@ std::uint64_t gSilenceSamples = 0;
 bool gSpeechActive = false;
 std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
 std::vector<neurocore::NeuronId> gLastUtteranceCue;
+std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;
 
 std::string toUtf8(JNIEnv* env, jstring value) {
     if (!value) return {};
@@ -67,6 +69,7 @@ std::vector<neurocore::NeuronId> snapshotCue() {
 void clearCue() {
     for (auto& bin : gUtteranceCue) bin.clear();
     gLastUtteranceCue.clear();
+    gRecentUtterances.clear();
     gUtteranceSamples = 0;
     gSilenceSamples = 0;
     gSpeechActive = false;
@@ -164,6 +167,10 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                     gLastUtteranceCue.erase(
                         std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),
                         gLastUtteranceCue.end());
+                    if (!gLastUtteranceCue.empty()) {
+                        gRecentUtterances.push_back(gLastUtteranceCue);
+                        while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
+                    }
                     gSpeechActive = false;
                     gUtteranceSamples = 0;
                     gSilenceSamples = 0;
@@ -214,6 +221,17 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecallMemory(JNIEnv* env, jobject, 
     std::ostringstream result;
     result << match.id << "|" << std::fixed << std::setprecision(3) << match.confidence << "|" << match.label;
     return env->NewStringUTF(result.str().c_str());
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecentSequence(JNIEnv* env, jobject) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    std::string sequence;
+    for (const auto& cue : gRecentUtterances) {
+        const auto match = gBrain->matchMemory(cue);
+        if (!sequence.empty()) sequence += " ";
+        sequence += match.id != 0 ? match.label : "…";
+    }
+    return env->NewStringUTF(sequence.c_str());
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject) {
