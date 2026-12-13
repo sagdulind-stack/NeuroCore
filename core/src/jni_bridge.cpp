@@ -29,6 +29,7 @@ std::uint64_t gSilenceSamples = 0;
 bool gSpeechActive = false;
 std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
 std::vector<neurocore::NeuronId> gLastUtteranceCue;
+std::vector<neurocore::NeuronId> gVisualCue;
 std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;
 
 std::string toUtf8(JNIEnv* env, jstring value) {
@@ -43,13 +44,13 @@ std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
     std::vector<neurocore::NeuronId> cue;
     if (!array) return cue;
     const jsize count = env->GetArrayLength(array);
-    if (count <= 0 || count > 256) return cue;
+    if (count <= 0 || count > 512) return cue;
     std::vector<jint> values(static_cast<std::size_t>(count));
     env->GetIntArrayRegion(array, 0, count, values.data());
     if (env->ExceptionCheck()) { env->ExceptionClear(); return {}; }
     cue.reserve(values.size());
     for (const auto value : values) {
-        if (value < 0 || value >= 256) return {};
+        if (value < 0 || value >= 512) return {};
         cue.push_back(static_cast<neurocore::NeuronId>(value));
     }
     std::sort(cue.begin(), cue.end());
@@ -59,14 +60,15 @@ std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
 
 std::vector<std::vector<neurocore::NeuronId>> toTemporalFrames(
     const std::vector<neurocore::NeuronId>& cue) {
-    std::vector<std::vector<neurocore::NeuronId>> frames(8);
+    std::vector<std::vector<neurocore::NeuronId>> frames(9);
     for (const auto id : cue) {
         std::size_t bin = 0;
         if (id < 192) bin = id / 24;
         else if (id < 224) bin = ((id - 192) / 8) * 2;
         else if (id < 256) bin = (id - 224) / 4;
+        else if (id < 512) bin = 8;
         else continue;
-        frames[std::min<std::size_t>(7, bin)].push_back(id);
+        frames[std::min<std::size_t>(8, bin)].push_back(id);
     }
     for (auto& frame : frames) {
         std::sort(frame.begin(), frame.end());
@@ -84,6 +86,7 @@ std::vector<neurocore::NeuronId> snapshotCue() {
     } else {
         cue = gLastUtteranceCue;
     }
+    cue.insert(cue.end(), gVisualCue.begin(), gVisualCue.end());
     std::sort(cue.begin(), cue.end());
     cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
     return cue;
@@ -91,6 +94,7 @@ std::vector<neurocore::NeuronId> snapshotCue() {
 void clearCue() {
     for (auto& bin : gUtteranceCue) bin.clear();
     gLastUtteranceCue.clear();
+    gVisualCue.clear();
     gRecentUtterances.clear();
     gUtteranceSamples = 0;
     gSilenceSamples = 0;
@@ -234,16 +238,21 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     std::lock_guard<std::mutex> lock(gMutex);
     const auto events = gVisual.processGrayFrame(transientPixels.data(),
         static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    gVisualCue.clear();
     for (const auto& event : events) {
+        gVisualCue.push_back(static_cast<neurocore::NeuronId>(256 + event.channel));
         const auto neuron = static_cast<neurocore::NeuronId>(256 + event.channel);
         if (neuron < gBrain->neurons().size())
             gBrain->enqueueInputSpike(neuron, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
     }
+    std::sort(gVisualCue.begin(), gVisualCue.end());
+    gVisualCue.erase(std::unique(gVisualCue.begin(), gVisualCue.end()), gVisualCue.end());
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeResetVisual(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
     gVisual.reset();
+    gVisualCue.clear();
 }
 extern "C" JNIEXPORT jintArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecentCue(JNIEnv* env, jobject) {
