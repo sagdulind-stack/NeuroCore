@@ -168,6 +168,14 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject)
     return env->NewStringUTF(summary.c_str());
 }
 extern "C" JNIEXPORT jboolean JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeValidateState(JNIEnv* env, jobject, jstring path) {
+    const auto filename = toUtf8(env, path);
+    if (filename.empty()) return JNI_FALSE;
+    std::lock_guard<std::mutex> lock(gMutex);
+    neurocore::Brain candidate(24);
+    return candidate.loadState(filename) ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeSaveState(JNIEnv* env, jobject, jstring path) {
     const auto filename = toUtf8(env, path);
     if (filename.empty()) return JNI_FALSE;
