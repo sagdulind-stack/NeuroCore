@@ -46,14 +46,16 @@
 - [x] Add Android playback control for the first generated vowel sound
 - [x] Add coarse pitch and onset cues to the live auditory feature path
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
-- [ ] Build a temporal sequence model that learns sub-word units, syllables and coarticulation; current sequence view only concatenates independently segmented known word labels
+- [x] Add an ordered eight-frame temporal response matcher using dynamic time warping over per-frame feature overlap; this is not phoneme or syllable recognition
+- [ ] Build a learnable sub-word model that discovers stable sound units, syllables and coarticulation without hard-coded phoneme labels
 - [x] Add an initial Android teaching mode for spoken-cue → user-written-response associations using the existing backward-compatible engram label field (retrieval only; not free-form dialogue)
-- [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v4 while retaining v1/v2/v3 loading
-- [x] Add source-level host test for association correction, full 256-feature cue persistence, v4 round-trip and synthetic v3-to-v4 migration
+- [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v5 while retaining v1/v2/v3 loading
+- [x] Add source-level host test for association correction, full 256-feature cue persistence, v5 round-trip and synthetic v3-to-v5 migration
 - [x] Add source-level auditory encoder test for a synthetic voiced tone and silence rejection
 - [ ] Execute host tests after explicit build/test authorization; add v1/v2 fixtures and Android backup/restore device tests
-- [ ] Extend associations into a context-aware graph
-- [ ] Improve pitch tracking across multiple frames and estimate stable pitch contours
+- [ ] Extend temporal associations into a multi-turn context graph with correction and turn-boundary learning
+- [x] Smooth coarse pitch estimates across multiple frames and encode pitch contours in persistent cues
+- [ ] Validate pitch estimates and improve low-frequency / noisy-voice tracking
 - [x] Track utterance boundaries using PCM sample counts independently of AudioRecord read sizes
 - [ ] Calibrate speech gate and silence threshold on the target HONOR device; quiet speech/noise handling is not validated
 - [ ] Allow the user to teach/correct a generated pronunciation and reinforce its acoustic units
@@ -65,7 +67,9 @@
 - [x] Basic live sound-recall panel and one-word teaching workflow
 - [ ] Full interactive conversation, context tracking, user corrections and response-generation learning
 - [ ] More biologically grounded auditory processing and temporal plasticity
-- [ ] CameraX permissions, foreground camera service and visual frame pipeline
+- [x] Add user-controlled CameraX permission and foreground-activity grayscale frame pipeline
+- [x] Feed sparse visual contrast/motion events into the native neural network and clear frame history when camera is disabled
+- [ ] Add background camera foreground service only if Android policy and user experience permit; current camera stops outside foreground activity
 - [ ] Visual feature learning and audio/visual association
 - [ ] Brain visualizer, memory browser and learning diagnostics
 - [ ] CPU, RAM, thermal, latency and battery measurements
