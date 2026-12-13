@@ -12,3 +12,13 @@ target_compile_features(neurocore_association_tests PRIVATE cxx_std_20)
 target_compile_options(neurocore_association_tests PRIVATE -Wall -Wextra -Wpedantic)
 
 add_test(NAME neurocore_association_roundtrip COMMAND neurocore_association_tests)
+
+add_executable(neurocore_auditory_tests
+    auditory_encoder_test.cpp
+    ../core/src/auditory_encoder.cpp
+)
+target_include_directories(neurocore_auditory_tests PRIVATE ../core/include)
+target_compile_features(neurocore_auditory_tests PRIVATE cxx_std_20)
+target_compile_options(neurocore_auditory_tests PRIVATE -Wall -Wextra -Wpedantic)
+
+add_test(NAME neurocore_auditory_encoder COMMAND neurocore_auditory_tests)
