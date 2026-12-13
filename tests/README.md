@@ -9,7 +9,7 @@ Source-level review is not a substitute for running tests. No test binaries or b
 
 - `brain_association_roundtrip.cpp` checks ordered temporal sound-memory teaching/recall, temporal response associations, correction/reinforcement, full 512-ID cue persistence, visual-modality gating, v6 save/load, and synthetic v3/v4/v5 migration fixtures.
 - `CMakeLists.txt` provides a standalone host test target. Run it only when build/test execution is explicitly authorized.
-- This test source has been added but has not been compiled or executed. Version-1 and version-2 binary fixtures and Android backup/restore/device tests remain outstanding.
+- This test source has been added but has not been compiled or executed. Android backup/restore and target-device tests remain outstanding.
 
 
 The auditory signature contains up to 256 IDs (spectral/time, pitch-contour and onset classes). When camera input is enabled, up to 256 visual feature IDs are added, for a combined maximum of 512. The version-5 state appends temporal response associations after the version-4 records; version 6 appends ordered temporal sound engrams. The round-trip test includes the full 512-ID multimodal cue, ordered-frame matching, visual-modality gating, and v3/v4/v5 migration. This test source has not been executed.
