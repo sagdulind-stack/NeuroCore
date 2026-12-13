@@ -14,6 +14,16 @@
 - [x] Memory cue signatures, repetition strength and assembly topology included in version-2 saved state (version-1 state files remain readable)
 - [x] Early grayscale contrast/motion visual encoder source scaffold (camera not connected)
 
+## App update and learned-data safety
+- [x] Keep Android application ID stable and increment the package version code for the next update
+- [x] Add serialized JNI access so saves cannot race simulation or teaching
+- [x] Add three rolling local brain-state backup generations
+- [x] Save immediately after teaching, periodically during service operation, and after the simulation thread stops
+- [x] Recover from a valid backup; refuse to overwrite data when all existing state files are invalid
+- [x] Add validated user-controlled backup export and restore
+- [x] Document same-signing-key, same-package, monotonic-versionCode release requirements
+- [ ] Runtime-test in-place APK update and backup restore with a populated brain state after build authorization
+
 ## Next implementation milestone — user-taught sound memories
 - [x] Connect a rolling 2.56-second auditory cue window to the engram API using eight temporal bins
 - [x] Add an Android teaching panel: listen, capture cue, enter a label, teach, and inspect learned memory summaries
