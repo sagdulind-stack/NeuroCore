@@ -37,12 +37,25 @@ constexpr std::size_t kMaxPendingInputs = 1'000'000;
 double temporalSimilarity(const std::vector<std::vector<NeuronId>>& left,
                           const std::vector<std::vector<NeuronId>>& right) {
     if (left.empty() || right.empty()) return 0.0;
-    const auto containsVisual = [](const auto& frames) {
+    const auto visualFeatures = [](const auto& frames) {
+        std::vector<NeuronId> features;
         for (const auto& frame : frames)
-            if (std::any_of(frame.begin(), frame.end(), [](NeuronId id) { return id >= 256 && id < 512; })) return true;
-        return false;
+            for (const auto id : frame) if (id >= 256 && id < 512) features.push_back(id);
+        std::sort(features.begin(), features.end());
+        features.erase(std::unique(features.begin(), features.end()), features.end());
+        return features;
     };
-    if (containsVisual(left) != containsVisual(right)) return 0.0;
+    const auto leftVisual = visualFeatures(left);
+    const auto rightVisual = visualFeatures(right);
+    if (leftVisual.empty() != rightVisual.empty()) return 0.0;
+    if (!leftVisual.empty()) {
+        std::size_t commonVisual = 0;
+        for (const auto id : leftVisual)
+            if (std::binary_search(rightVisual.begin(), rightVisual.end(), id)) ++commonVisual;
+        const std::size_t totalVisual = leftVisual.size() + rightVisual.size() - commonVisual;
+        const double visualScore = totalVisual ? static_cast<double>(commonVisual) / totalVisual : 0.0;
+        if (visualScore < 0.25) return 0.0;
+    }
     struct Cell { double cost{std::numeric_limits<double>::infinity()}; std::size_t length{}; };
     std::vector<std::vector<Cell>> dp(left.size() + 1, std::vector<Cell>(right.size() + 1));
     dp[0][0] = {0.0, 0};
