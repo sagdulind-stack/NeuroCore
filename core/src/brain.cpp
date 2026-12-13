@@ -206,10 +206,27 @@ bool Brain::saveState(const std::string& path) const {
         appendPod(payload, s.weight); appendPod(payload, s.eligibility);
         appendPod(payload, s.lastPreSpikeMs); appendPod(payload, s.lastPostSpikeMs);
     }
+    const auto memoryCount = static_cast<std::uint64_t>(memories_.size());
+    appendPod(payload, memoryCount);
+    for (const auto& memory : memories_) {
+        appendPod(payload, memory.id);
+        const auto labelSize = static_cast<std::uint32_t>(memory.label.size());
+        appendPod(payload, labelSize);
+        payload.insert(payload.end(), memory.label.begin(), memory.label.end());
+        appendPod(payload, memory.repetitions);
+        appendPod(payload, memory.strength);
+        appendPod(payload, memory.lastReinforcedMs);
+        const auto assemblyCount = static_cast<std::uint32_t>(memory.assemblyNeurons.size());
+        appendPod(payload, assemblyCount);
+        for (const auto id : memory.assemblyNeurons) appendPod(payload, id);
+        const auto cueCount = static_cast<std::uint32_t>(memory.cueNeurons.size());
+        appendPod(payload, cueCount);
+        for (const auto id : memory.cueNeurons) appendPod(payload, id);
+    }
     if (payload.size() > kMaxPayload) return false;
 
     const char magic[4] = {'N','C','R','1'};
-    const std::uint32_t version = 1;
+    const std::uint32_t version = 2;
     const std::uint64_t payloadSize = payload.size();
     const std::uint64_t digest = checksum(payload);
     const std::string temporary = path + ".tmp";
@@ -236,7 +253,7 @@ bool Brain::loadState(const std::string& path) {
     char magic[4]{}; std::uint32_t version{}; std::uint64_t size{}, digest{};
     in.read(magic, sizeof(magic)); in.read(reinterpret_cast<char*>(&version), sizeof(version));
     in.read(reinterpret_cast<char*>(&size), sizeof(size)); in.read(reinterpret_cast<char*>(&digest), sizeof(digest));
-    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || version != 1 || size > kMaxPayload) return false;
+    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || (version != 1 && version != 2) || size > kMaxPayload) return false;
     std::vector<std::uint8_t> payload(static_cast<std::size_t>(size));
     in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
     if (!in.good() || checksum(payload) != digest) return false;
@@ -267,9 +284,40 @@ bool Brain::loadState(const std::string& path) {
             !std::isfinite(s.lastPreSpikeMs) || !std::isfinite(s.lastPostSpikeMs)) return false;
         s.weight = std::clamp(s.weight, 0.0F, 2.0F);
     }
+    std::vector<MemoryTrace> loadedMemories;
+    std::uint64_t loadedNextMemoryId = 1;
+    if (version >= 2) {
+        std::uint64_t memoryCount{};
+        if (!readPod(payload, offset, memoryCount) || memoryCount > kMaxNeurons) return false;
+        loadedMemories.reserve(static_cast<std::size_t>(memoryCount));
+        for (std::uint64_t i = 0; i < memoryCount; ++i) {
+            MemoryTrace memory;
+            std::uint32_t labelSize{}, assemblyCount{}, cueCount{};
+            if (!readPod(payload, offset, memory.id) || !readPod(payload, offset, labelSize) ||
+                labelSize > 4096 || offset > payload.size() || payload.size() - offset < labelSize) return false;
+            memory.label.assign(reinterpret_cast<const char*>(payload.data() + offset), labelSize);
+            offset += labelSize;
+            if (!readPod(payload, offset, memory.repetitions) ||
+                !readPod(payload, offset, memory.strength) ||
+                !readPod(payload, offset, memory.lastReinforcedMs) ||
+                !readPod(payload, offset, assemblyCount) || assemblyCount > neuronCount) return false;
+            memory.assemblyNeurons.resize(assemblyCount);
+            for (auto& id : memory.assemblyNeurons)
+                if (!readPod(payload, offset, id) || id >= neuronCount) return false;
+            if (!readPod(payload, offset, cueCount) || cueCount > neuronCount) return false;
+            memory.cueNeurons.resize(cueCount);
+            for (auto& id : memory.cueNeurons)
+                if (!readPod(payload, offset, id) || id >= neuronCount) return false;
+            if (!std::isfinite(memory.strength) || !std::isfinite(memory.lastReinforcedMs)) return false;
+            loadedNextMemoryId = std::max(loadedNextMemoryId, memory.id + 1);
+            loadedMemories.push_back(std::move(memory));
+        }
+    }
     if (offset != payload.size()) return false;
     neurons_ = std::move(loadedNeurons);
     synapses_ = std::move(loadedSynapses);
+    memories_ = std::move(loadedMemories);
+    nextMemoryId_ = loadedNextMemoryId;
     currents_.assign(neurons_.size(), 0.0F);
     pendingInputs_.clear();
     simulationTimeMs_ = timeMs;
