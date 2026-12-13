@@ -69,10 +69,12 @@ double temporalSimilarity(const std::vector<std::vector<NeuronId>>& left,
 Brain::Brain(std::size_t count) : neurons_(std::max<std::size_t>(count, 24)), currents_(std::max<std::size_t>(count, 24), 0.0F) {
     outgoingSynapses_.resize(neurons_.size());
     incomingSynapses_.resize(neurons_.size());
-    // Deterministic sparse starter topology: 192 temporal auditory feature inputs
-    // for the default 512-neuron brain, followed by an association layer. No words
-    // or meanings are encoded.
-    const std::size_t sensoryCount = std::min<std::size_t>(192, neurons_.size() / 2);
+    // Deterministic sparse starter topology: reserve 256 auditory feature IDs
+    // (spectral/time, pitch and onset) as input neurons in the default 512-neuron
+    // network. The remaining neurons form the recurrent association layer.
+    // Visual feature events stimulate the second half directly; no object labels
+    // or semantic meanings are preloaded.
+    const std::size_t sensoryCount = std::min<std::size_t>(256, neurons_.size() / 2);
     if (neurons_.size() > sensoryCount) {
         const std::size_t hiddenCount = neurons_.size() - sensoryCount;
         for (std::size_t channel = 0; channel < sensoryCount; ++channel) {
