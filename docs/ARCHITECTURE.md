@@ -26,7 +26,7 @@ The current matching method uses Jaccard overlap over cue-neuron sets. It is a r
 
 ## Auditory perception pipeline
 
-The JNI boundary maintains a rolling 2.56-second cue window divided into eight temporal bins (320 ms each). Each of the 24 auditory channels maps to a distinct feature-neuron ID per bin, yielding up to 192 temporal feature inputs. Bin advancement is based on the number of PCM samples actually processed, not the number of AudioRecord read calls; partial reads therefore do not shift the temporal boundaries.
+The JNI boundary segments incoming microphone frames into utterances using a normalized-RMS speech gate (0.006) and a 450 ms silence finalization window. Each utterance is encoded relative to its own start across eight 320 ms temporal bins; utterances longer than 2.56 seconds saturate into the final bin. Each of the 24 auditory channels maps to a distinct feature-neuron ID per bin, yielding up to 192 temporal feature inputs. Segmentation is based on PCM sample counts, not AudioRecord read-call count. The current utterance cue is visible while speaking; after silence, the last finalized utterance remains available for teaching.
 
 The 24-channel encoder currently calculates:
 - per-frame RMS level for signal normalization;
@@ -38,7 +38,7 @@ Pitch confidence and onset strength modulate the amplitude of input spikes. The 
 
 This is low-level acoustic feature extraction, not phoneme detection, word recognition, or calibrated speech understanding. A 20 ms frame also limits pitch-estimation precision; the estimate is coarse and needs empirical validation with real voices and noise.
 
-PCM samples are copied only into transient processing buffers and are not written to audio files by this pipeline.
+PCM samples are copied only into transient processing buffers and are not written to audio files by this pipeline. Utterance segmentation is a simple amplitude gate, not a robust voice activity detector: quiet speech, background noise and long pauses can cause missed or split utterances. The 450 ms silence threshold and RMS gate require device testing and may need calibration.
 
 ## Confidence-aware recall
 
