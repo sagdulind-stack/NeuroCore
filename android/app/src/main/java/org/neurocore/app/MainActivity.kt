@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         engineStatus = NeuroCoreBridge.status()
         setContent {
-            var teachingLabel by remember { mutableStateOf("") }
+            var teachingLabel by remember { mutableStateOf("") }\n            var phraseMeaning by remember { mutableStateOf("") }
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
