@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <fstream>
 #include <cstdint>
+#include <cstring>
+#include <iterator>
 #include <type_traits>
 #include <string>
 #include <vector>
@@ -81,6 +83,30 @@ bool writeLegacyV3(const neurocore::Brain& brain, const std::string& path) {
     out.write(reinterpret_cast<const char*>(&digest), sizeof(digest));
     out.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
     return out.good();
+}
+bool convertV3FileToV4(const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    if (bytes.size() < 24) return false;
+    std::uint64_t oldSize{};
+    std::memcpy(&oldSize, bytes.data() + 8, sizeof(oldSize));
+    if (oldSize != bytes.size() - 24) return false;
+    std::vector<std::uint8_t> payload(bytes.begin() + 24, bytes.end());
+    const std::uint64_t emptyAssociationCount = 0;
+    appendPod(payload, emptyAssociationCount);
+    const char magic[4] = {'N','C','R','1'};
+    const std::uint32_t version = 4;
+    const auto payloadSize = static_cast<std::uint64_t>(payload.size());
+    const auto digest = checksum(payload);
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    output.write(magic, sizeof(magic));
+    output.write(reinterpret_cast<const char*>(&version), sizeof(version));
+    output.write(reinterpret_cast<const char*>(&payloadSize), sizeof(payloadSize));
+    output.write(reinterpret_cast<const char*>(&digest), sizeof(digest));
+    output.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+    return output.good();
 }
 } // namespace
 
@@ -185,5 +211,17 @@ int main() {
 
     std::remove(legacyPath.c_str());
     std::remove(migratedPath.c_str());
+
+    const auto legacyV4Path = (std::filesystem::temp_directory_path() / "neurocore-legacy-v4-test.ncr").string();
+    assert(writeLegacyV3(legacySource, legacyV4Path));
+    assert(convertV3FileToV4(legacyV4Path));
+    neurocore::Brain legacyV4(24);
+    assert(legacyV4.loadState(legacyV4Path));
+    assert(legacyV4.associations().empty());
+    assert(legacyV4.temporalAssociations().empty());
+    const auto legacyV4Memory = legacyV4.matchMemory(oldWordCue);
+    assert(legacyV4Memory.id == oldMemoryId);
+    assert(legacyV4Memory.label == "старое слово");
+    std::remove(legacyV4Path.c_str());
     return 0;
 }
