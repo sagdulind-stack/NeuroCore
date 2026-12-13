@@ -40,7 +40,7 @@
 - [x] Correct/reinforce an existing word label or temporal response by teaching a similar acoustic pattern with corrected text
 - [ ] Add explicit browse/edit/delete controls for individual learned records
 - [x] Add persistent coarse pitch-contour and onset-class IDs to the 256-ID auditory signature while retaining legacy 0..191 cue IDs
-- [ ] Add robust multi-resolution phonetic/syllabic segmentation; the current auditory representation is still a coarse 256-ID acoustic signature
+- [x] Add streaming unsupervised acoustic change-point segmentation over 20 ms feature frames and inject discovered boundary events into live neural input; this is not phoneme recognition and still requires device calibration
 
 ## Voice and temporal learning
 - [x] Add an initial native procedural voice source-filter generator for an open-vowel-like sound
@@ -49,7 +49,7 @@
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
 - [x] Add an ordered temporal response matcher using dynamic time warping over per-frame feature overlap; this is not phoneme or syllable recognition
 - [x] Add user-taught ordered temporal sound engrams for isolated sound, syllable-sized and word-sized samples; automatic phoneme boundary discovery remains unimplemented
-- [ ] Build a learnable sub-word model that discovers stable sound units, syllables and coarticulation without hard-coded phoneme labels
+- [ ] Validate and extend candidate acoustic regions into stable user-taught sub-word units across repetitions, speakers and coarticulation
 - [x] Add an Android teaching mode for spoken-cue → user-written-response associations (retrieval only; not free-form dialogue)
 - [x] Add dedicated cue-to-response association records separate from word engram labels; serialize word associations in v4, temporal responses in v5 and temporal sound engrams in v6; loader retains v1-v5 compatibility
 - [x] Add source-level host test for association correction, full 512-feature cue persistence, ordered temporal recall, visual-context gating, v6 round-trip and synthetic v1/v2/v3/v4/v5 migration
