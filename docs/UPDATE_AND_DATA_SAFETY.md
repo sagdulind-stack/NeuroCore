@@ -1,0 +1,43 @@
+# Application updates and learned-data safety
+
+## Non-negotiable update contract
+
+- Keep Android `applicationId` fixed at `org.neurocore.app`.
+- Deliver updates as in-place APK updates. Never instruct the user to uninstall first.
+- Every release must use the same signing certificate as the installed app. A different signing key is not an update and Android will reject it.
+- Increase `versionCode` monotonically for every distributed APK. The current source version is `versionCode = 2`, `versionName = 0.2.0-dev`.
+- Do not clear app data, delete the state directory, or run destructive migrations during an update.
+- Keep the learned brain state separate from replaceable application code in the app's private files directory.
+
+## Brain-state persistence
+
+The native state file has its own format version, independent of the Android app version. The C++ loader accepts legacy state formats 1 and 2 and the current format 3. A future format change must add an explicit migration path and retain the previous file until the migrated file has been validated.
+
+Android storage currently:
+- Writes the active checkpoint to `files/neurocore-state.bin`.
+- Retains three rolling generations: `.bak1`, `.bak2`, and `.bak3`.
+- Writes each backup through a temporary file, flushes it to storage, then atomically renames it.
+- Saves after successful teaching, periodically while the service is running, and after the simulation thread has stopped during service shutdown.
+- Serializes all JNI access to the brain behind one lock so a checkpoint cannot race a simulation step or a teaching operation.
+- Tries the main state and then each backup on startup. If all existing copies are invalid, it refuses to start a fresh network over them and reports a recovery-required status instead.
+- Validates an imported backup before replacing current data; the old state is retained as a backup.
+
+## User-controlled backup
+
+The Android UI provides export and restore through the system document picker. Export creates a standalone `.ncr` file outside app-private storage. Restore validates the file before installing it.
+
+`android:allowBackup="false"` remains intentional for now: system cloud/device backup is not assumed to be available or appropriate for potentially large learned data. The user-controlled export is the recovery route before uninstalling, clearing app data, changing devices, or changing the signing identity.
+
+## Release checklist
+
+1. Confirm the application ID is unchanged.
+2. Confirm the release is signed with the same production key as the previous release.
+3. Increase versionCode; never reset or decrease it.
+4. Confirm the new C++ state loader reads all previously released state versions.
+5. Add a migration before changing the persisted schema; never overwrite the only old copy.
+6. Test an in-place update with a populated training state and verify memory count, IDs, synapses and recall after restart.
+7. Test recovery from each backup generation and rejection of a corrupt import.
+8. Test export on one install and restore on a clean install.
+9. Only then publish the APK. Never require uninstall as the normal update procedure.
+
+No APK, Gradle, CMake, NDK or runtime test has been executed for this change.
