@@ -82,3 +82,8 @@ When the user explicitly enables the camera and grants permission, CameraX suppl
 ## Temporal acoustic engrams
 
 Word/sound teaching now uses an ordered temporal engram collection. The user can teach isolated sounds, syllable-sized samples, or whole words by speaking each unit and entering its label. Each trace stores up to nine sparse frames, reinforcement count, strength and timestamp. Similarity uses the same dynamic-time-warping frame matcher as spoken responses, so order is retained and moderate timing variation is tolerated. A corrected label reinforces and relabels a sufficiently similar trace. This is user-supervised pattern learning: the system does not yet discover phoneme boundaries automatically inside continuous speech, and it does not come with a phoneme inventory.
+
+
+## Current persistence capacity boundary
+
+The current binary checkpoint loader limits a single state payload to 256 MiB, and Android import limits the full file to approximately 257 MiB. This is a deliberate safety cap for the current whole-payload in-memory serializer; it is not the planned 50 GB learning-storage quota. Sharded/streaming state files, quota enforcement, compaction and long-running storage benchmarks have not been implemented. Do not claim the current build can safely hold 50 GB of learned data.
