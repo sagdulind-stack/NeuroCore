@@ -1,0 +1,13 @@
+#include "neurocore/learning_cortex.hpp"
+#include <cassert>
+#include <filesystem>
+int main(){
+ neurocore::LearningCortex c; neurocore::AcousticPattern a{};a.spectrum[3]=1;a.spectrum[8]=.5F;a.pitchHz=220;a.pitchConfidence=.9F;
+ auto id=c.teachSound("звук А","А",a);assert(id);assert(c.recognizeSound(a).writtenForm=="А");
+ auto id2=c.teachSound("звук М","М",a);assert(id2==id); // close samples reinforce; user correction relabels prototype
+ auto p=c.teachPhrase({id},"пользовательское значение");assert(p);assert(c.recognizePhrase({id}).id==p);
+ auto v=c.teachVisual("чашка",{.1F,.9F,.2F});assert(v);assert(c.recognizeVisual({.1F,.9F,.2F}).id==v);
+ c.teachVoiceSample(120,130,.2F,.3F);assert(c.voiceProfile().samples==1);
+ auto path=std::filesystem::temp_directory_path()/"neurocore-learning-test.bin";assert(c.save(path));
+ neurocore::LearningCortex d;assert(d.load(path));assert(d.recognizeSound(a).id==id);assert(d.recognizePhrase({id}).id==p);std::filesystem::remove(path);
+}
