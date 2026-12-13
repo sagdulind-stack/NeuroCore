@@ -300,6 +300,7 @@ class MainActivity : ComponentActivity() {
 
 
     private fun requestCamera() {
+        if (!brainRunning) startBrain()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else {
@@ -352,9 +353,8 @@ class MainActivity : ComponentActivity() {
                 provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
                 cameraStatus = "Камера активна: анализирую кадры 96×96; файлы изображений не сохраняются."
             } catch (error: Exception) {
-                cameraEnabled = false
-                cameraStatus = "Не удалось запустить камеру: ${error.message ?: "ошибка CameraX"}"
                 stopCamera()
+                cameraStatus = "Не удалось запустить камеру: ${error.message ?: "ошибка CameraX"}"
             }
         }, ContextCompat.getMainExecutor(this))
     }
@@ -392,6 +392,7 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, BrainService::class.java).setAction(BrainService.STOP_MIC))
     }
     private fun stopBrain() {
+        stopCamera()
         micEnabled = false; brainRunning = false
         stopService(Intent(this, BrainService::class.java))
     }
