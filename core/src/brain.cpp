@@ -719,6 +719,7 @@ bool Brain::loadState(const std::string& path) {
                 if (!std::is_sorted(frame.begin(), frame.end()) ||
                     std::adjacent_find(frame.begin(), frame.end()) != frame.end()) return false;
             }
+            if (totalFeatures == 0) return false;
             loadedNextTemporalAssociationId = std::max(loadedNextTemporalAssociationId, association.id + 1);
             loadedTemporalAssociations.push_back(std::move(association));
         }
@@ -752,6 +753,7 @@ bool Brain::loadState(const std::string& path) {
                 if (!std::is_sorted(frame.begin(), frame.end()) ||
                     std::adjacent_find(frame.begin(), frame.end()) != frame.end()) return false;
             }
+            if (totalFeatures == 0 || memory.strength < 0.0F || memory.strength > 8.0F) return false;
             loadedNextTemporalMemoryId = std::max(loadedNextTemporalMemoryId, memory.id + 1);
             loadedTemporalMemories.push_back(std::move(memory));
         }
