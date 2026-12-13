@@ -35,7 +35,7 @@
 - [x] Add a preliminary recall lookup action and explicit cue-window reset
 - [x] Expose candidate label, Jaccard similarity and explicit unknown state
 - [ ] Validate that repeated pronunciations produce stable enough acoustic signatures on device
-- [ ] Add utterance segmentation and silence-based cue finalization; current rolling window can contain overlapping speech and silence
+- [x] Add basic amplitude-gated utterance segmentation and 450 ms silence-based cue finalization; cue timing is relative to utterance start
 - [ ] Add explicit user correction and association editing
 - [ ] Separate pitch, onset, duration and spectral-shape descriptors in persistent cue signatures without invalidating existing learned memories
 
@@ -47,13 +47,16 @@
 - [ ] Build a sequence model that joins learned sound units into syllables and words
 - [ ] Add user-taught prompt/response association memory before attempting free-form dialogue
 - [ ] Improve pitch tracking across multiple frames and estimate stable pitch contours
-- [ ] Track sound duration and utterance boundaries independently of AudioRecord read sizes
+- [x] Track utterance boundaries using PCM sample counts independently of AudioRecord read sizes
+- [ ] Calibrate speech gate and silence threshold on the target HONOR device; quiet speech/noise handling is not validated
 - [ ] Allow the user to teach/correct a generated pronunciation and reinforce its acoustic units
 
 ## Later milestones
 - [ ] User-guided acoustic pattern teaching and word association (empty at first; no preloaded vocabulary)
-- [ ] Utterance segmentation, confidence scoring and unknown-pattern handling
-- [ ] Chat/teaching interface and correction workflow
+- [x] Basic utterance segmentation and unknown-pattern handling
+- [ ] Robust voice activity detection, phoneme/syllable sequence learning and confidence calibration
+- [x] Basic live sound-recall panel and one-word teaching workflow
+- [ ] Full interactive conversation, user corrections and response-generation learning
 - [ ] More biologically grounded auditory processing and temporal plasticity
 - [ ] CameraX permissions, foreground camera service and visual frame pipeline
 - [ ] Visual feature learning and audio/visual association
