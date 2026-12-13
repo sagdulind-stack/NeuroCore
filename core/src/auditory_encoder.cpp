@@ -52,7 +52,15 @@ std::vector<SensorySpike> AuditoryEncoder::processFrame(const float* x, std::siz
         sumSquares += static_cast<double>(x[i]) * x[i];
     }
     const float frameRms = static_cast<float>(std::sqrt(sumSquares / static_cast<double>(count)));
-    const PitchEstimate pitch = estimatePitch(x, count, sampleRate_);
+    const PitchEstimate rawPitch = estimatePitch(x, count, sampleRate_);
+    if (rawPitch.confidence > 0.35F) {
+        smoothedPitchHz_ = smoothedPitchHz_ > 0.0F ? smoothedPitchHz_ * 0.72F + rawPitch.hz * 0.28F : rawPitch.hz;
+        smoothedPitchConfidence_ = smoothedPitchConfidence_ * 0.65F + rawPitch.confidence * 0.35F;
+    } else {
+        smoothedPitchConfidence_ *= 0.82F;
+        if (smoothedPitchConfidence_ < 0.08F) smoothedPitchHz_ = 0.0F;
+    }
+    const PitchEstimate pitch{smoothedPitchHz_, smoothedPitchConfidence_};
 
     for (std::size_t ch = 0; ch < kChannelCount; ++ch) {
         const float fraction = static_cast<float>(ch + 1) / static_cast<float>(kChannelCount + 1);
@@ -90,5 +98,7 @@ std::vector<SensorySpike> AuditoryEncoder::processFrame(const float* x, std::siz
 void AuditoryEncoder::reset() noexcept {
     noiseFloor_.fill(0.0005F);
     previousEnergy_.fill(0.0F);
+    smoothedPitchHz_ = 0.0F;
+    smoothedPitchConfidence_ = 0.0F;
 }
 }
