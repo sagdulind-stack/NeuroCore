@@ -162,7 +162,7 @@ std::uint64_t Brain::teachAssociation(const std::string& response, const std::ve
     std::vector<NeuronId> cue = input;
     std::sort(cue.begin(), cue.end());
     cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
-    if (cue.size() > 256) return 0;
+    if (cue.size() > 512) return 0;
     for (const auto id : cue) if (id >= neurons_.size()) return 0;
 
     AssociationTrace* best = nullptr;
@@ -196,7 +196,7 @@ AssociationMatch Brain::matchAssociation(const std::vector<NeuronId>& input) con
     std::vector<NeuronId> cue = input;
     std::sort(cue.begin(), cue.end());
     cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
-    if (cue.size() > 256) return {};
+    if (cue.size() > 512) return {};
     for (const auto id : cue) if (id >= neurons_.size()) return {};
 
     AssociationMatch best;
@@ -227,7 +227,7 @@ std::uint64_t Brain::teachTemporalAssociation(
     for (auto& frame : frames) {
         std::sort(frame.begin(), frame.end());
         frame.erase(std::unique(frame.begin(), frame.end()), frame.end());
-        if (frame.size() > 256) return 0;
+        if (frame.size() > 512) return 0;
         totalFeatures += frame.size();
         for (const auto id : frame) if (id >= neurons_.size()) return 0;
     }
@@ -263,7 +263,7 @@ TemporalAssociationMatch Brain::matchTemporalAssociation(
     for (auto& frame : frames) {
         std::sort(frame.begin(), frame.end());
         frame.erase(std::unique(frame.begin(), frame.end()), frame.end());
-        if (frame.size() > 256) return {};
+        if (frame.size() > 512) return {};
         totalFeatures += frame.size();
         for (const auto id : frame) if (id >= neurons_.size()) return {};
     }
@@ -604,13 +604,13 @@ bool Brain::loadState(const std::string& path) {
             offset += responseSize;
             if (!readPod(payload, offset, association.repetitions) ||
                 !readPod(payload, offset, association.lastReinforcedMs) ||
-                !readPod(payload, offset, frameCount) || frameCount == 0 || frameCount > 8 ||
+                !readPod(payload, offset, frameCount) || frameCount == 0 || frameCount > 9 ||
                 !std::isfinite(association.lastReinforcedMs)) return false;
             association.frames.resize(frameCount);
             std::size_t totalFeatures = 0;
             for (auto& frame : association.frames) {
                 std::uint32_t featureCount{};
-                if (!readPod(payload, offset, featureCount) || featureCount > 256) return false;
+                if (!readPod(payload, offset, featureCount) || featureCount > 512) return false;
                 totalFeatures += featureCount;
                 if (totalFeatures > 2048) return false;
                 frame.resize(featureCount);
