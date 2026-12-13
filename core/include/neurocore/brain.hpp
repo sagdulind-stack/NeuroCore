@@ -22,13 +22,14 @@ struct MemoryMatch { std::uint64_t id{}; float confidence{}; std::string label; 
 struct Synapse {
     NeuronId source{}, target{};
     float weight{0.1F}, eligibility{};
+    bool inhibitory{false};
     double lastPreSpikeMs{-1.0}, lastPostSpikeMs{-1.0};
 };
 class Brain {
 public:
     explicit Brain(std::size_t neuronCount = 256);
     NeuronId addNeuron(const NeuronState& initial = {});
-    void connect(NeuronId source, NeuronId target, float weight);
+    void connect(NeuronId source, NeuronId target, float weight, bool inhibitory = false);
     void injectCurrent(NeuronId neuron, float current);
     void enqueueInputSpike(NeuronId neuron, float amplitude = 1.0F);
     void step(double deltaSeconds);
@@ -46,8 +47,11 @@ public:
 private:
     void propagateSpike(NeuronId source);
     void applyStdp(Synapse& synapse, bool pre, double nowMs);
+    void rebuildSynapseIndex();
     std::vector<NeuronState> neurons_;
     std::vector<Synapse> synapses_;
+    std::vector<std::vector<std::size_t>> outgoingSynapses_;
+    std::vector<std::vector<std::size_t>> incomingSynapses_;
     std::vector<MemoryTrace> memories_;
     std::uint64_t nextMemoryId_{1};
     std::vector<SpikeEvent> pendingInputs_;
