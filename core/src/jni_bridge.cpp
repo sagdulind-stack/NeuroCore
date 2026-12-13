@@ -128,7 +128,9 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
     const std::string status = "C++ event-driven core · neurons=" +
         std::to_string(gBrain->neurons().size()) + " · synapses=" +
         std::to_string(gBrain->synapses().size()) + " · memories=" +
-        std::to_string(gBrain->memories().size()) + " · spikes=" +
+        std::to_string(gBrain->memories().size()) + " · associations=" +
+        std::to_string(gBrain->associations().size()) + " · temporal=" +
+        std::to_string(gBrain->temporalAssociations().size()) + " · spikes=" +
         std::to_string(gBrain->totalSpikes());
     return env->NewStringUTF(status.c_str());
 }
