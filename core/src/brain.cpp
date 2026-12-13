@@ -132,6 +132,67 @@ std::uint64_t Brain::findMemory(const std::vector<NeuronId>& input) const {
     return matchMemory(input).id;
 }
 
+std::uint64_t Brain::teachAssociation(const std::string& response, const std::vector<NeuronId>& input) {
+    if (response.empty() || response.size() > 8192 || input.empty()) return 0;
+    std::vector<NeuronId> cue = input;
+    std::sort(cue.begin(), cue.end());
+    cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
+    if (cue.size() > 192) return 0;
+    for (const auto id : cue) if (id >= neurons_.size()) return 0;
+
+    AssociationTrace* best = nullptr;
+    double bestScore = 0.0;
+    for (auto& association : associations_) {
+        std::size_t common = 0;
+        for (const auto id : cue)
+            if (std::binary_search(association.cueNeurons.begin(), association.cueNeurons.end(), id)) ++common;
+        const std::size_t total = cue.size() + association.cueNeurons.size() - common;
+        const double score = total ? static_cast<double>(common) / total : 0.0;
+        if (score > bestScore) { bestScore = score; best = &association; }
+    }
+    if (best && bestScore >= 0.65) {
+        best->response = response;
+        ++best->repetitions;
+        best->lastReinforcedMs = simulationTimeMs_;
+        return best->id;
+    }
+
+    AssociationTrace association;
+    association.id = nextAssociationId_++;
+    association.response = response;
+    association.cueNeurons = std::move(cue);
+    association.lastReinforcedMs = simulationTimeMs_;
+    associations_.push_back(std::move(association));
+    return associations_.back().id;
+}
+
+AssociationMatch Brain::matchAssociation(const std::vector<NeuronId>& input) const {
+    if (input.empty()) return {};
+    std::vector<NeuronId> cue = input;
+    std::sort(cue.begin(), cue.end());
+    cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
+    if (cue.size() > 192) return {};
+    for (const auto id : cue) if (id >= neurons_.size()) return {};
+
+    AssociationMatch best;
+    double bestScore = 0.0;
+    for (const auto& association : associations_) {
+        std::size_t common = 0;
+        for (const auto id : cue)
+            if (std::binary_search(association.cueNeurons.begin(), association.cueNeurons.end(), id)) ++common;
+        const std::size_t total = cue.size() + association.cueNeurons.size() - common;
+        const double score = total ? static_cast<double>(common) / total : 0.0;
+        if (score > bestScore) {
+            bestScore = score;
+            best.id = association.id;
+            best.response = association.response;
+        }
+    }
+    best.confidence = static_cast<float>(bestScore);
+    if (bestScore < 0.65) best.id = 0;
+    return best;
+}
+
 std::uint64_t Brain::teachMemory(const std::string& label, const std::vector<NeuronId>& input) {
     if (label.empty() || input.empty()) return 0;
     std::vector<NeuronId> cue = input;
@@ -285,10 +346,23 @@ bool Brain::saveState(const std::string& path) const {
         appendPod(payload, cueCount);
         for (const auto id : memory.cueNeurons) appendPod(payload, id);
     }
+    const auto associationCount = static_cast<std::uint64_t>(associations_.size());
+    appendPod(payload, associationCount);
+    for (const auto& association : associations_) {
+        appendPod(payload, association.id);
+        const auto responseSize = static_cast<std::uint32_t>(association.response.size());
+        appendPod(payload, responseSize);
+        payload.insert(payload.end(), association.response.begin(), association.response.end());
+        appendPod(payload, association.repetitions);
+        appendPod(payload, association.lastReinforcedMs);
+        const auto cueCount = static_cast<std::uint32_t>(association.cueNeurons.size());
+        appendPod(payload, cueCount);
+        for (const auto id : association.cueNeurons) appendPod(payload, id);
+    }
     if (payload.size() > kMaxPayload) return false;
 
     const char magic[4] = {'N','C','R','1'};
-    const std::uint32_t version = 3;
+    const std::uint32_t version = 4;
     const std::uint64_t payloadSize = payload.size();
     const std::uint64_t digest = checksum(payload);
     const std::string temporary = path + ".tmp";
@@ -315,7 +389,7 @@ bool Brain::loadState(const std::string& path) {
     char magic[4]{}; std::uint32_t version{}; std::uint64_t size{}, digest{};
     in.read(magic, sizeof(magic)); in.read(reinterpret_cast<char*>(&version), sizeof(version));
     in.read(reinterpret_cast<char*>(&size), sizeof(size)); in.read(reinterpret_cast<char*>(&digest), sizeof(digest));
-    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || (version != 1 && version != 2 && version != 3) || size > kMaxPayload) return false;
+    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || (version != 1 && version != 2 && version != 3 && version != 4) || size > kMaxPayload) return false;
     std::vector<std::uint8_t> payload(static_cast<std::size_t>(size));
     in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
     if (!in.good() || checksum(payload) != digest) return false;
@@ -381,12 +455,42 @@ bool Brain::loadState(const std::string& path) {
             loadedMemories.push_back(std::move(memory));
         }
     }
+    std::vector<AssociationTrace> loadedAssociations;
+    std::uint64_t loadedNextAssociationId = 1;
+    if (version >= 4) {
+        std::uint64_t associationCount{};
+        if (!readPod(payload, offset, associationCount) || associationCount > kMaxNeurons) return false;
+        loadedAssociations.reserve(static_cast<std::size_t>(associationCount));
+        for (std::uint64_t i = 0; i < associationCount; ++i) {
+            AssociationTrace association;
+            std::uint32_t responseSize{}, cueCount{};
+            if (!readPod(payload, offset, association.id) ||
+                !readPod(payload, offset, responseSize) ||
+                responseSize == 0 || responseSize > 8192 ||
+                offset > payload.size() || payload.size() - offset < responseSize) return false;
+            association.response.assign(reinterpret_cast<const char*>(payload.data() + offset), responseSize);
+            offset += responseSize;
+            if (!readPod(payload, offset, association.repetitions) ||
+                !readPod(payload, offset, association.lastReinforcedMs) ||
+                !readPod(payload, offset, cueCount) || cueCount == 0 || cueCount > 192) return false;
+            association.cueNeurons.resize(cueCount);
+            for (auto& id : association.cueNeurons)
+                if (!readPod(payload, offset, id) || id >= neuronCount) return false;
+            if (!std::is_sorted(association.cueNeurons.begin(), association.cueNeurons.end()) ||
+                std::adjacent_find(association.cueNeurons.begin(), association.cueNeurons.end()) != association.cueNeurons.end() ||
+                !std::isfinite(association.lastReinforcedMs)) return false;
+            loadedNextAssociationId = std::max(loadedNextAssociationId, association.id + 1);
+            loadedAssociations.push_back(std::move(association));
+        }
+    }
     if (offset != payload.size()) return false;
     neurons_ = std::move(loadedNeurons);
     synapses_ = std::move(loadedSynapses);
     rebuildSynapseIndex();
     memories_ = std::move(loadedMemories);
     nextMemoryId_ = loadedNextMemoryId;
+    associations_ = std::move(loadedAssociations);
+    nextAssociationId_ = loadedNextAssociationId;
     currents_.assign(neurons_.size(), 0.0F);
     pendingInputs_.clear();
     simulationTimeMs_ = timeMs;
