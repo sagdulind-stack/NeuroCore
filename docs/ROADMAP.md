@@ -18,7 +18,7 @@
 - [x] Versioned, checksummed local brain-state serialization and periodic checkpoints
 - [x] Neural engram memory model: repeated cues reinforce existing assemblies; novel cues create small neuron assemblies and synaptic links
 - [x] Memory cue signatures, repetition strength and assembly topology included in version-3 saved state (version-1 and version-2 state files remain readable)
-- [x] Early grayscale contrast/motion visual encoder source scaffold (camera not connected)
+- [x] Grayscale contrast/motion visual encoder connected to user-controlled CameraX frame analysis (low-level features only)
 
 ## App update and learned-data safety
 - [x] Keep Android application ID stable and increment the package version code for the next update
@@ -37,7 +37,8 @@
 - [x] Expose candidate label, Jaccard similarity and explicit unknown state
 - [ ] Validate that repeated pronunciations produce stable enough acoustic signatures on device
 - [x] Add basic amplitude-gated utterance segmentation and 450 ms silence-based cue finalization; cue timing is relative to utterance start
-- [ ] Add explicit user correction and association editing
+- [x] Correct/reinforce an existing word label or temporal response by teaching a similar acoustic pattern with corrected text
+- [ ] Add explicit browse/edit/delete controls for individual learned records
 - [x] Add persistent coarse pitch-contour and onset-class IDs to new 256-feature cues while retaining legacy 0..191 cue IDs
 - [ ] Add robust multi-resolution phonetic/syllabic segmentation; the current 256-feature representation is still a coarse acoustic signature
 
@@ -48,10 +49,11 @@
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
 - [x] Add an ordered eight-frame temporal response matcher using dynamic time warping over per-frame feature overlap; this is not phoneme or syllable recognition
 - [ ] Build a learnable sub-word model that discovers stable sound units, syllables and coarticulation without hard-coded phoneme labels
-- [x] Add an initial Android teaching mode for spoken-cue → user-written-response associations using the existing backward-compatible engram label field (retrieval only; not free-form dialogue)
-- [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v5 while retaining v1/v2/v3 loading
-- [x] Add source-level host test for association correction, full 256-feature cue persistence, v5 round-trip and synthetic v3-to-v5 migration
+- [x] Add an Android teaching mode for spoken-cue → user-written-response associations (retrieval only; not free-form dialogue)
+- [x] Add dedicated cue-to-response association records separate from word engram labels; serialize in state format v4, followed by temporal records in v5; loader retains v1-v4 compatibility
+- [x] Add source-level host test for association correction, full 256-feature cue persistence, v5 round-trip and synthetic v3/v4-to-v5 migration
 - [x] Add source-level auditory encoder test for a synthetic voiced tone and silence rejection
+- [x] Add source-level visual encoder test for contrast, frame change and reset
 - [ ] Execute host tests after explicit build/test authorization; add v1/v2 fixtures and Android backup/restore device tests
 - [ ] Extend temporal associations into a multi-turn context graph with correction and turn-boundary learning
 - [x] Smooth coarse pitch estimates across multiple frames and encode pitch contours in persistent cues
