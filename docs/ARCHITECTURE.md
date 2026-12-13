@@ -24,3 +24,10 @@ A memory is not represented as a single database row or assumed to require one b
 7. The engram, cue signature, neuron IDs, repetition count, strength and synapses are saved with the neural state.
 
 The current matching method uses Jaccard overlap over cue-neuron sets. It is a first research baseline, not a biologically complete memory retrieval mechanism. The API is implemented in the C++ core; Android's teaching interface and live-audio-to-engram wiring are the next task. The current auditory encoder's 24 channel events are low-level frequency features, not phonemes or recognized words.
+
+
+## Auditory cue teaching path (new prototype)
+
+The JNI boundary maintains a rolling 2.56-second cue window divided into eight temporal bins (320 ms each). Each of the 24 auditory channels maps to a distinct feature-neuron ID per bin, yielding up to 192 temporal feature inputs. As the window advances, an expired bin is cleared and reused. These temporal feature neurons are stimulated in the C++ brain and their IDs form the cue signature used by the engram API.
+
+The Android teaching screen lets the user capture the current cue, type a label, create/reinforce an engram, query a candidate memory, clear the cue window and inspect a text summary of stored traces. This is a supervised teaching scaffold, not yet speech recognition. The current cue signature is a binary set of active channel/bin features; it does not yet retain precise event timing, pitch contours, phonetic boundaries or confidence calibration.
