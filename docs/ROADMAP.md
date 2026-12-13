@@ -35,6 +35,7 @@
 - [x] Add a preliminary recall lookup action and explicit cue-window reset
 - [x] Expose candidate label, Jaccard similarity and explicit unknown state
 - [ ] Validate that repeated pronunciations produce stable enough acoustic signatures on device
+- [ ] Add utterance segmentation and silence-based cue finalization; current rolling window can contain overlapping speech and silence
 - [ ] Add explicit user correction and association editing
 - [ ] Separate pitch, onset, duration and spectral-shape descriptors in persistent cue signatures without invalidating existing learned memories
 
@@ -44,6 +45,7 @@
 - [x] Add coarse pitch and onset cues to the live auditory feature path
 - [ ] Learn vocal parameters from user-taught sounds without retaining raw PCM recordings
 - [ ] Build a sequence model that joins learned sound units into syllables and words
+- [ ] Add user-taught prompt/response association memory before attempting free-form dialogue
 - [ ] Improve pitch tracking across multiple frames and estimate stable pitch contours
 - [ ] Track sound duration and utterance boundaries independently of AudioRecord read sizes
 - [ ] Allow the user to teach/correct a generated pronunciation and reinforce its acoustic units
