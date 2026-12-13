@@ -124,6 +124,52 @@ class MainActivity : ComponentActivity() {
                             Text(memorySummary)
                         }
                         HorizontalDivider()
+                        Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
+                        Text("NeuroCore создаёт звук напрямую из математической модели голосового тракта. Это не готовый синтезатор и пока не произнесение выученных слов.")
+                        Button(
+                            onClick = {
+                                val samples = NeuroCoreBridge.generateVoice(700)
+                                if (samples.isEmpty()) {
+                                    voiceMessage = "Голосовое ядро станет доступно после разрешённой сборки приложения."
+                                } else {
+                                    voiceMessage = "Генерирую первый собственный гласный звук…"
+                                    thread(name = "NeuroCore-Voice") {
+                                        try {
+                                            val format = AudioFormat.Builder()
+                                                .setSampleRate(16000)
+                                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                                .build()
+                                            val attributes = AudioAttributes.Builder()
+                                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                                .build()
+                                            val track = AudioTrack.Builder()
+                                                .setAudioAttributes(attributes)
+                                                .setAudioFormat(format)
+                                                .setTransferMode(AudioTrack.MODE_STATIC)
+                                                .setBufferSizeInBytes(samples.size * 2)
+                                                .build()
+                                            track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                                            track.play()
+                                            Thread.sleep(800)
+                                            track.stop()
+                                            track.release()
+                                            runOnUiThread {
+                                                voiceMessage = "Первый звук сгенерирован. Следующая цель — обучить голосу произношение звуков и соединять их в слова."
+                                            }
+                                        } catch (error: Exception) {
+                                            runOnUiThread {
+                                                voiceMessage = "Не удалось воспроизвести звук: ${error.message ?: "ошибка AudioTrack"}"
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Произнести первый звук «А»") }
+                        Text(voiceMessage, style = MaterialTheme.typography.bodyMedium)
+                        HorizontalDivider()
                         Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
                         Text("Камера пока не активируется: зрительный вход будет подключён отдельным этапом.")
                     }
