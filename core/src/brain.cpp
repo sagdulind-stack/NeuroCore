@@ -75,14 +75,14 @@ void Brain::resetActivity() noexcept {
     pendingInputs_.clear();
 }
 
-std::uint64_t Brain::findMemory(const std::vector<NeuronId>& input) const {
-    if (input.empty()) return 0;
+MemoryMatch Brain::matchMemory(const std::vector<NeuronId>& input) const {
+    if (input.empty()) return {};
     std::vector<NeuronId> cue = input;
     std::sort(cue.begin(), cue.end());
     cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
-    for (const auto id : cue) if (id >= neurons_.size()) return 0;
+    for (const auto id : cue) if (id >= neurons_.size()) return {};
 
-    std::uint64_t bestId = 0;
+    MemoryMatch best;
     double bestScore = 0.0;
     for (const auto& memory : memories_) {
         std::size_t common = 0;
@@ -90,9 +90,18 @@ std::uint64_t Brain::findMemory(const std::vector<NeuronId>& input) const {
             if (std::binary_search(memory.cueNeurons.begin(), memory.cueNeurons.end(), id)) ++common;
         const std::size_t total = cue.size() + memory.cueNeurons.size() - common;
         const double score = total ? static_cast<double>(common) / total : 0.0;
-        if (score > bestScore) { bestScore = score; bestId = memory.id; }
+        if (score > bestScore) {
+            bestScore = score;
+            best.id = memory.id;
+            best.label = memory.label;
+        }
     }
-    return bestScore >= 0.65 ? bestId : 0;
+    best.confidence = static_cast<float>(bestScore);
+    if (bestScore < 0.65) best.id = 0;
+    return best;
+}
+std::uint64_t Brain::findMemory(const std::vector<NeuronId>& input) const {
+    return matchMemory(input).id;
 }
 
 std::uint64_t Brain::teachMemory(const std::string& label, const std::vector<NeuronId>& input) {
