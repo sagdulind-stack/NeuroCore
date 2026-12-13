@@ -477,6 +477,15 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeSound(JNIEnv* env,jobject,
  std::lock_guard<std::mutex> lock(gMutex);const auto m=gLearning.recognizeSound(acousticPattern(cue));
  std::ostringstream s;s<<m.id<<"|"<<std::fixed<<std::setprecision(3)<<m.confidence<<"|"<<m.userLabel<<"|"<<m.writtenForm;return env->NewStringUTF(s.str().c_str());
 }
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentPhrase(JNIEnv* env,jobject,jstring meaning){
+ auto text=toUtf8(env,meaning);if(text.empty())return 0;
+ std::lock_guard<std::mutex> lock(gMutex);std::vector<std::uint64_t> ids;
+ for(const auto& cue:gRecentUtterances){auto m=gLearning.recognizeSound(acousticPattern(cue));if(m.id==0)return 0;ids.push_back(m.id);}
+ if(ids.size()<2)return 0;return static_cast<jlong>(gLearning.teachPhrase(ids,text));
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachPhrase(JNIEnv* env,jobject,jlongArray ids,jstring meaning){
  auto values=toSoundIds(env,ids);auto label=toUtf8(env,meaning);if(values.empty())return 0;
