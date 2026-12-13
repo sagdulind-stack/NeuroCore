@@ -1,0 +1,14 @@
+cmake_minimum_required(VERSION 3.22)
+project(neurocore_tests LANGUAGES CXX)
+
+enable_testing()
+
+add_executable(neurocore_association_tests
+    brain_association_roundtrip.cpp
+    ../core/src/brain.cpp
+)
+target_include_directories(neurocore_association_tests PRIVATE ../core/include)
+target_compile_features(neurocore_association_tests PRIVATE cxx_std_20)
+target_compile_options(neurocore_association_tests PRIVATE -Wall -Wextra -Wpedantic)
+
+add_test(NAME neurocore_association_roundtrip COMMAND neurocore_association_tests)
