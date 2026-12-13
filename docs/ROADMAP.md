@@ -11,6 +11,7 @@
 - [x] Per-frame RMS normalization and per-channel energy history
 - [x] Positive spectral-flux/onset feature extraction
 - [x] Coarse autocorrelation pitch estimate and confidence for voiced frames
+- [x] Smooth pitch estimates across consecutive frames to reduce frame-to-frame jitter
 - [x] Pitch/onset modulation of neural input spike amplitudes
 - [x] Sample-count-based advancement of the eight 320 ms auditory bins; partial AudioRecord reads no longer redefine bin timing
 - [x] JNI path from transient PCM frames to neural input spikes
@@ -37,7 +38,8 @@
 - [ ] Validate that repeated pronunciations produce stable enough acoustic signatures on device
 - [x] Add basic amplitude-gated utterance segmentation and 450 ms silence-based cue finalization; cue timing is relative to utterance start
 - [ ] Add explicit user correction and association editing
-- [ ] Separate pitch, onset, duration and spectral-shape descriptors in persistent cue signatures without invalidating existing learned memories
+- [x] Add persistent coarse pitch-contour and onset-class IDs to new 256-feature cues while retaining legacy 0..191 cue IDs
+- [ ] Add robust multi-resolution phonetic/syllabic segmentation; the current 256-feature representation is still a coarse acoustic signature
 
 ## Voice and temporal learning
 - [x] Add an initial native procedural voice source-filter generator for an open-vowel-like sound
@@ -68,4 +70,4 @@
 - [ ] CPU, RAM, thermal, latency and battery measurements
 - [ ] Cross-platform state-format tests and later desktop front ends
 
-No Gradle, CMake, NDK, APK or desktop build has been run.
+No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target-device test has been executed.
