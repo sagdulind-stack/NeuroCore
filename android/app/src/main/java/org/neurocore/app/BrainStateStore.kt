@@ -79,6 +79,7 @@ object BrainStateStore {
                 setStatus(context, "Не удалось сохранить память. Предыдущий файл и резервные копии оставлены без удаления.")
                 return@synchronized false
             }
+            FileOutputStream(main, true).use { it.fd.sync() }
             try {
                 writeMetadata(context)
                 setStatus(context, "Память сохранена. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT.")
