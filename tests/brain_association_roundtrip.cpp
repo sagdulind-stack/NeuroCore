@@ -273,6 +273,10 @@ int main() {
     assert(multimodalId != 0 && multimodalId != temporalId);
     assert(brain.matchTemporalAssociation(multimodalFrames).id == multimodalId);
     assert(brain.matchTemporalAssociation(orderedFrames).id == temporalId);
+    const std::vector<std::vector<neurocore::NeuronId>> unrelatedVisualFrames{
+        {1, 2, 3}, {20, 21, 22}, {40, 41, 42}, {300, 350, 400}
+    };
+    assert(brain.matchTemporalAssociation(unrelatedVisualFrames).id == 0);
 
     const auto temporalMemoryId = brain.teachTemporalMemory("выученный слог", orderedFrames);
     assert(temporalMemoryId != 0);
@@ -309,6 +313,7 @@ int main() {
     const auto restoredMultimodal = restored.matchTemporalAssociation(multimodalFrames);
     assert(restoredMultimodal.id == multimodalId);
     assert(restored.matchTemporalAssociation(orderedFrames).id == temporalId);
+    assert(restored.matchTemporalAssociation(unrelatedVisualFrames).id == 0);
     const auto restoredTemporalMemory = restored.matchTemporalMemory(orderedFrames);
     assert(restoredTemporalMemory.id == temporalMemoryId);
     assert(restoredTemporalMemory.label == "исправленный слог");
