@@ -41,3 +41,12 @@ target_include_directories(neurocore_subword_segmenter_tests PRIVATE ../core/inc
 target_compile_features(neurocore_subword_segmenter_tests PRIVATE cxx_std_20)
 target_compile_options(neurocore_subword_segmenter_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME neurocore_subword_segmenter COMMAND neurocore_subword_segmenter_tests)
+
+add_executable(neurocore_learning_cortex_tests
+    learning_cortex_test.cpp
+    ../core/src/learning_cortex.cpp
+)
+target_include_directories(neurocore_learning_cortex_tests PRIVATE ../core/include)
+target_compile_features(neurocore_learning_cortex_tests PRIVATE cxx_std_20)
+target_compile_options(neurocore_learning_cortex_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME neurocore_learning_cortex COMMAND neurocore_learning_cortex_tests)
