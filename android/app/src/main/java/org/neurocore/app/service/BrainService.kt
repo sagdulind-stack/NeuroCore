@@ -47,9 +47,12 @@ class BrainService : Service() {
         else @Suppress("DEPRECATION") Notification.Builder(this)
             .setContentTitle("NeuroCore активен").setSmallIcon(android.R.drawable.ic_dialog_info).build()
 
-        if (Build.VERSION.SDK_INT >= 30) {
-            val type = if (micRequested) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-            startForeground(NOTIFICATION_ID, notification, type)
+        if (Build.VERSION.SDK_INT >= 34) {
+            val brainType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            val microphoneType = if (micRequested) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            startForeground(NOTIFICATION_ID, notification, brainType or microphoneType)
+        } else if (Build.VERSION.SDK_INT >= 30 && micRequested) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else startForeground(NOTIFICATION_ID, notification)
     }
 
