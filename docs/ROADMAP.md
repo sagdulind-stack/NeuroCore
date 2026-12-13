@@ -78,6 +78,7 @@
 - [ ] Brain visualizer, memory browser and learning diagnostics
 - [x] Add live app-process CPU, RAM PSS, native heap, battery and thermal-status diagnostics
 - [ ] Benchmark neural simulation throughput, per-stage latency and energy use over controlled workloads
+- [ ] Replace the current 256 MiB whole-payload checkpoint with sharded/streaming storage, safe compaction and an enforceable 50 GB learning-data quota
 - [ ] Cross-platform state-format tests and later desktop front ends
 
 No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target-device test has been executed.
