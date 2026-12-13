@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси слово, затем обнови слуховой образ.") }
             var memorySummary by remember { mutableStateOf("") }
             var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
+            var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
 
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
                         Text("Экспериментальный искусственный мозг")
                         Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
                         Text(engineStatus)
+                        if (storageMessage.isNotBlank()) Text(storageMessage, style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Слуховой вход — микрофон")
                             Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
@@ -88,7 +90,10 @@ class MainActivity : ComponentActivity() {
                                     teachingMessage = if (id > 0L) {
                                         cue = intArrayOf()
                                         memorySummary = NeuroCoreBridge.memorySummary()
-                                        "Обучение принято. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера."
+                                        val persisted = BrainStateStore.save(this@MainActivity)
+                                        storageMessage = BrainStateStore.status(this@MainActivity)
+                                        if (persisted) "Обучение принято и сохранено. Память №$id создана или укреплена. Повтори слово с другим произношением для следующего примера."
+                                        else "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
                                     } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                 }
                             },
