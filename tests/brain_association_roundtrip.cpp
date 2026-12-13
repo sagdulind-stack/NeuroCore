@@ -170,13 +170,20 @@ int main() {
     };
     const auto reversedMatch = brain.matchTemporalAssociation(reversedFrames);
     assert(reversedMatch.id == 0);
+    const std::vector<std::vector<neurocore::NeuronId>> multimodalFrames{
+        {1, 2, 3}, {20, 21, 22}, {40, 41, 42}, {256, 270, 301}
+    };
+    const auto multimodalId = brain.teachTemporalAssociation("Ответ, связанный со зрительным контекстом.", multimodalFrames);
+    assert(multimodalId != 0 && multimodalId != temporalId);
+    assert(brain.matchTemporalAssociation(multimodalFrames).id == multimodalId);
+    assert(brain.matchTemporalAssociation(orderedFrames).id == temporalId);
 
     assert(brain.saveState(path));
 
     neurocore::Brain restored(24);
     assert(restored.loadState(path));
     assert(restored.associations().size() == 3);
-    assert(restored.temporalAssociations().size() == 1);
+    assert(restored.temporalAssociations().size() == 2);
 
     const auto restoredFirst = restored.matchAssociation(correctedCue);
     assert(restoredFirst.id == firstId);
@@ -193,6 +200,9 @@ int main() {
     assert(restoredTemporal.id == temporalId);
     assert(restoredTemporal.response == "Сначала первый звук, затем второй, затем третий.");
     assert(restored.matchTemporalAssociation(reversedFrames).id == 0);
+    const auto restoredMultimodal = restored.matchTemporalAssociation(multimodalFrames);
+    assert(restoredMultimodal.id == multimodalId);
+    assert(restored.matchTemporalAssociation(orderedFrames).id == temporalId);
 
     std::remove(path.c_str());
 
