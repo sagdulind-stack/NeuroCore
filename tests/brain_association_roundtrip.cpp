@@ -280,6 +280,7 @@ int main() {
 
     const auto temporalMemoryId = brain.teachTemporalMemory("выученный слог", orderedFrames);
     assert(temporalMemoryId != 0);
+    assert(brain.memories().size() == 1);
     assert(brain.matchTemporalMemory(orderedFrames).id == temporalMemoryId);
     assert(brain.matchTemporalMemory(reversedFrames).id == 0);
     const auto correctedTemporalMemoryId = brain.teachTemporalMemory("исправленный слог", orderedFrames);
@@ -294,6 +295,7 @@ int main() {
     assert(restored.associations().size() == 3);
     assert(restored.temporalAssociations().size() == 2);
     assert(restored.temporalMemories().size() == 1);
+    assert(restored.memories().size() == 1);
 
     const auto restoredFirst = restored.matchAssociation(correctedCue);
     assert(restoredFirst.id == firstId);
