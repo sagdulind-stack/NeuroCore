@@ -8,6 +8,11 @@ object NeuroCoreBridge {
     external fun nativeStatus(): String
     external fun nativeStep(deltaSeconds: Double)
     external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
+    external fun nativeRecentCue(): IntArray
+    external fun nativeClearCue()
+    external fun nativeTeachMemory(label: String, cue: IntArray): Long
+    external fun nativeFindMemory(cue: IntArray): Long
+    external fun nativeMemorySummary(): String
     external fun nativeSaveState(path: String): Boolean
     external fun nativeLoadState(path: String): Boolean
 
@@ -17,6 +22,12 @@ object NeuroCoreBridge {
     fun processAudioFrame(samples: FloatArray, count: Int) {
         if (loaded && count > 0) nativeProcessAudioFrame(samples, count.coerceAtMost(samples.size))
     }
+    fun recentCue(): IntArray = if (loaded) nativeRecentCue() else intArrayOf()
+    fun clearCue() { if (loaded) nativeClearCue() }
+    fun teachMemory(label: String, cue: IntArray): Long =
+        if (loaded) nativeTeachMemory(label, cue) else 0L
+    fun findMemory(cue: IntArray): Long = if (loaded) nativeFindMemory(cue) else 0L
+    fun memorySummary(): String = if (loaded) nativeMemorySummary() else "Нативное ядро ещё не собрано."
     fun saveState(path: String): Boolean = loaded && nativeSaveState(path)
     fun loadState(path: String): Boolean = loaded && nativeLoadState(path)
 }
