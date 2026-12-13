@@ -12,10 +12,13 @@ Source-level review is not a substitute for running tests. No test binaries or b
 - This test source has been added but has not been compiled or executed. Version-1 and version-2 binary fixtures and Android backup/restore/device tests remain outstanding.
 
 
-The auditory cue signature contains up to 256 IDs: spectral/time features plus coarse smoothed pitch-contour and onset-class features. The version-5 state appends temporal response associations after the version-4 records. The round-trip test includes feature IDs 192..255 and ordered-frame matching. This test source has not been executed.
+The auditory signature contains up to 256 IDs (spectral/time, pitch-contour and onset classes). When camera input is enabled, up to 256 visual feature IDs are added, for a combined maximum of 512. The version-5 state appends temporal response associations after the version-4 records. The round-trip test includes the full 512-ID multimodal cue, ordered-frame matching, visual-modality gating, and v3/v4 migration. This test source has not been executed.
 
 
 `auditory_encoder_test.cpp` checks that a synthetic 220 Hz tone produces voiced pitch events and that silence produces no events. It is registered as `neurocore_auditory_tests`. Neither C++ test target has been built or executed.
 
 
 `visual_encoder_test.cpp` checks sparse contrast extraction, frame-change events, and clearing the previous-frame buffer on reset. It is registered as `neurocore_visual_tests`. The visual encoder test, auditory encoder test and brain state tests have not been built or executed. Version-1 and version-2 binary fixtures and Android backup/restore/device tests remain outstanding.
+
+
+The CameraX analyzer path and live device performance panel are source-implemented but have not been built or tested on a phone.
