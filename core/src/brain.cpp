@@ -1,22 +1,47 @@
 #include "neurocore/brain.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <limits>
 #include <stdexcept>
+#include <type_traits>
 namespace neurocore {
+namespace {
+template <typename T> void appendPod(std::vector<std::uint8_t>& out, const T& value) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    const auto* p = reinterpret_cast<const std::uint8_t*>(&value);
+    out.insert(out.end(), p, p + sizeof(T));
+}
+template <typename T> bool readPod(const std::vector<std::uint8_t>& in, std::size_t& offset, T& value) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    if (offset > in.size() || in.size() - offset < sizeof(T)) return false;
+    std::memcpy(&value, in.data() + offset, sizeof(T));
+    offset += sizeof(T);
+    return true;
+}
+std::uint64_t checksum(const std::vector<std::uint8_t>& data) {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const auto byte : data) { hash ^= byte; hash *= 1099511628211ULL; }
+    return hash;
+}
+constexpr std::uint64_t kMaxNeurons = 1'000'000;
+constexpr std::uint64_t kMaxSynapses = 20'000'000;
+constexpr std::uint64_t kMaxPayload = 256ULL * 1024ULL * 1024ULL;
+}
+
 Brain::Brain(std::size_t count) : neurons_(std::max<std::size_t>(count, 24)), currents_(std::max<std::size_t>(count, 24), 0.0F) {
-    // Deterministic sparse starter topology: 24 sensory input neurons project
-    // into a distributed association layer. No words or meanings are encoded.
+    // Deterministic sparse starter topology; it contains no words or meanings.
     const std::size_t sensoryCount = std::min<std::size_t>(24, neurons_.size());
     if (neurons_.size() > sensoryCount) {
         const std::size_t hiddenCount = neurons_.size() - sensoryCount;
         for (std::size_t channel = 0; channel < sensoryCount; ++channel) {
             for (std::size_t branch = 0; branch < 8; ++branch) {
-                const auto target = static_cast<NeuronId>(
-                    sensoryCount + ((channel * 37 + branch * 53) % hiddenCount));
+                const auto target = static_cast<NeuronId>(sensoryCount + ((channel * 37 + branch * 53) % hiddenCount));
                 connect(static_cast<NeuronId>(channel), target, 0.65F);
             }
         }
-        // Sparse lateral paths let coincident activity interact over time.
         for (std::size_t i = 0; i < hiddenCount; ++i) {
             const auto source = static_cast<NeuronId>(sensoryCount + i);
             const auto target = static_cast<NeuronId>(sensoryCount + ((i * 17 + 29) % hiddenCount));
@@ -88,5 +113,98 @@ void Brain::step(double seconds) {
             ++n.spikeCount; ++totalSpikes_; propagateSpike(static_cast<NeuronId>(i));
         }
     }
+}
+
+bool Brain::saveState(const std::string& path) const {
+    if (path.empty() || neurons_.size() > kMaxNeurons || synapses_.size() > kMaxSynapses) return false;
+    std::vector<std::uint8_t> payload;
+    appendPod(payload, simulationTimeMs_);
+    appendPod(payload, totalSpikes_);
+    const std::uint8_t plasticity = plasticityEnabled_ ? 1 : 0;
+    appendPod(payload, plasticity);
+    const auto neuronCount = static_cast<std::uint64_t>(neurons_.size());
+    appendPod(payload, neuronCount);
+    for (const auto& n : neurons_) {
+        appendPod(payload, n.membranePotential); appendPod(payload, n.threshold);
+        appendPod(payload, n.restingPotential); appendPod(payload, n.membraneTauMs);
+        appendPod(payload, n.refractoryRemainingMs); appendPod(payload, n.spikeCount);
+    }
+    const auto synapseCount = static_cast<std::uint64_t>(synapses_.size());
+    appendPod(payload, synapseCount);
+    for (const auto& s : synapses_) {
+        appendPod(payload, s.source); appendPod(payload, s.target);
+        appendPod(payload, s.weight); appendPod(payload, s.eligibility);
+        appendPod(payload, s.lastPreSpikeMs); appendPod(payload, s.lastPostSpikeMs);
+    }
+    if (payload.size() > kMaxPayload) return false;
+
+    const char magic[4] = {'N','C','R','1'};
+    const std::uint32_t version = 1;
+    const std::uint64_t payloadSize = payload.size();
+    const std::uint64_t digest = checksum(payload);
+    const std::string temporary = path + ".tmp";
+    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write(magic, sizeof(magic));
+    out.write(reinterpret_cast<const char*>(&version), sizeof(version));
+    out.write(reinterpret_cast<const char*>(&payloadSize), sizeof(payloadSize));
+    out.write(reinterpret_cast<const char*>(&digest), sizeof(digest));
+    out.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+    out.flush();
+    if (!out.good()) { out.close(); std::remove(temporary.c_str()); return false; }
+    out.close();
+    if (std::rename(temporary.c_str(), path.c_str()) != 0) {
+        std::remove(temporary.c_str());
+        return false;
+    }
+    return true;
+}
+
+bool Brain::loadState(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    char magic[4]{}; std::uint32_t version{}; std::uint64_t size{}, digest{};
+    in.read(magic, sizeof(magic)); in.read(reinterpret_cast<char*>(&version), sizeof(version));
+    in.read(reinterpret_cast<char*>(&size), sizeof(size)); in.read(reinterpret_cast<char*>(&digest), sizeof(digest));
+    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || version != 1 || size > kMaxPayload) return false;
+    std::vector<std::uint8_t> payload(static_cast<std::size_t>(size));
+    in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+    if (!in.good() || checksum(payload) != digest) return false;
+
+    std::size_t offset = 0; double timeMs{}; std::uint64_t spikes{}; std::uint8_t plasticity{};
+    std::uint64_t neuronCount{};
+    if (!readPod(payload, offset, timeMs) || !readPod(payload, offset, spikes) ||
+        !readPod(payload, offset, plasticity) || !readPod(payload, offset, neuronCount) ||
+        !std::isfinite(timeMs) || neuronCount == 0 || neuronCount > kMaxNeurons) return false;
+
+    std::vector<NeuronState> loadedNeurons(static_cast<std::size_t>(neuronCount));
+    for (auto& n : loadedNeurons) {
+        if (!readPod(payload, offset, n.membranePotential) || !readPod(payload, offset, n.threshold) ||
+            !readPod(payload, offset, n.restingPotential) || !readPod(payload, offset, n.membraneTauMs) ||
+            !readPod(payload, offset, n.refractoryRemainingMs) || !readPod(payload, offset, n.spikeCount)) return false;
+        if (!std::isfinite(n.membranePotential) || !std::isfinite(n.threshold) ||
+            !std::isfinite(n.restingPotential) || !std::isfinite(n.membraneTauMs) ||
+            !std::isfinite(n.refractoryRemainingMs) || n.membraneTauMs <= 0.0) return false;
+    }
+    std::uint64_t synapseCount{};
+    if (!readPod(payload, offset, synapseCount) || synapseCount > kMaxSynapses) return false;
+    std::vector<Synapse> loadedSynapses(static_cast<std::size_t>(synapseCount));
+    for (auto& s : loadedSynapses) {
+        if (!readPod(payload, offset, s.source) || !readPod(payload, offset, s.target) ||
+            !readPod(payload, offset, s.weight) || !readPod(payload, offset, s.eligibility) ||
+            !readPod(payload, offset, s.lastPreSpikeMs) || !readPod(payload, offset, s.lastPostSpikeMs)) return false;
+        if (s.source >= neuronCount || s.target >= neuronCount || !std::isfinite(s.weight) ||
+            !std::isfinite(s.lastPreSpikeMs) || !std::isfinite(s.lastPostSpikeMs)) return false;
+        s.weight = std::clamp(s.weight, 0.0F, 2.0F);
+    }
+    if (offset != payload.size()) return false;
+    neurons_ = std::move(loadedNeurons);
+    synapses_ = std::move(loadedSynapses);
+    currents_.assign(neurons_.size(), 0.0F);
+    pendingInputs_.clear();
+    simulationTimeMs_ = timeMs;
+    totalSpikes_ = spikes;
+    plasticityEnabled_ = plasticity != 0;
+    return true;
 }
 }
