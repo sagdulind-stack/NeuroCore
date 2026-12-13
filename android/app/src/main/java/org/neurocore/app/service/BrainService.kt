@@ -138,11 +138,17 @@ class BrainService : Service() {
 
     private fun stopAudioCapture() {
         micRequested = false
-        audioThread?.interrupt()
-        audioThread = null
+        val oldThread = audioThread
+        oldThread?.interrupt()
         audioRecord?.let { recorder ->
             try { recorder.stop() } catch (_: IllegalStateException) {}
         }
+        if (oldThread != null && oldThread !== Thread.currentThread()) {
+            try { oldThread.join(300) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        audioThread = null
         audioRecord = null
     }
 
