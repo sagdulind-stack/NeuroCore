@@ -2,14 +2,23 @@
 #include "neurocore/auditory_encoder.hpp"
 #include "neurocore/brain.hpp"
 #include <algorithm>
+#include <array>
+#include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
+
 namespace {
 std::mutex gMutex;
 std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(512);
 neurocore::AuditoryEncoder gAuditory(16000);
+constexpr std::size_t kFramesPerWindow = 128; // 2.56 seconds at 20 ms/frame
+constexpr std::size_t kFramesPerBin = 16;     // eight temporal bins
+std::uint64_t gAudioFrame = 0;
+std::array<std::vector<neurocore::NeuronId>, 8> gTemporalCue;
+
 std::string toUtf8(JNIEnv* env, jstring value) {
     if (!value) return {};
     const char* chars = env->GetStringUTFChars(value, nullptr);
@@ -18,19 +27,57 @@ std::string toUtf8(JNIEnv* env, jstring value) {
     env->ReleaseStringUTFChars(value, chars);
     return result;
 }
+std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
+    std::vector<neurocore::NeuronId> cue;
+    if (!array) return cue;
+    const jsize count = env->GetArrayLength(array);
+    if (count <= 0 || count > 192) return cue;
+    std::vector<jint> values(static_cast<std::size_t>(count));
+    env->GetIntArrayRegion(array, 0, count, values.data());
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return {}; }
+    cue.reserve(values.size());
+    for (const auto value : values) {
+        if (value < 0 || value >= 192) return {};
+        cue.push_back(static_cast<neurocore::NeuronId>(value));
+    }
+    std::sort(cue.begin(), cue.end());
+    cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
+    return cue;
 }
+std::vector<neurocore::NeuronId> snapshotCue() {
+    std::vector<neurocore::NeuronId> cue;
+    for (const auto& bin : gTemporalCue) cue.insert(cue.end(), bin.begin(), bin.end());
+    std::sort(cue.begin(), cue.end());
+    cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
+    return cue;
+}
+void clearCue() {
+    for (auto& bin : gTemporalCue) bin.clear();
+    gAudioFrame = 0;
+}
+jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& values) {
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (!result || values.empty()) return result;
+    std::vector<jint> converted(values.begin(), values.end());
+    env->SetIntArrayRegion(result, 0, static_cast<jsize>(converted.size()), converted.data());
+    return result;
+}
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
     const std::string status = "C++ event-driven core · neurons=" +
         std::to_string(gBrain->neurons().size()) + " · synapses=" +
-        std::to_string(gBrain->synapses().size()) + " · spikes=" +
+        std::to_string(gBrain->synapses().size()) + " · memories=" +
+        std::to_string(gBrain->memories().size()) + " · spikes=" +
         std::to_string(gBrain->totalSpikes());
     return env->NewStringUTF(status.c_str());
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeStep(JNIEnv*, jobject, jdouble dt) {
-    std::lock_guard<std::mutex> lock(gMutex); gBrain->step(dt);
+    std::lock_guard<std::mutex> lock(gMutex);
+    gBrain->step(dt);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobject, jfloatArray samples, jint count) {
@@ -41,12 +88,57 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
     if (!data) return;
     std::vector<float> transientFrame(data, data + safeCount);
     env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
+
     std::lock_guard<std::mutex> lock(gMutex);
+    const std::size_t binIndex = static_cast<std::size_t>((gAudioFrame / kFramesPerBin) % 8);
     const auto events = gAuditory.processFrame(transientFrame.data(), transientFrame.size());
     for (const auto& event : events) {
-        const auto id = static_cast<neurocore::NeuronId>(event.channel);
-        gBrain->enqueueInputSpike(id, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
+        const auto channel = static_cast<neurocore::NeuronId>(event.channel);
+        gBrain->enqueueInputSpike(channel, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
+        const auto temporalId = static_cast<neurocore::NeuronId>(binIndex * 24 + channel);
+        auto& bin = gTemporalCue[binIndex];
+        if (std::find(bin.begin(), bin.end(), temporalId) == bin.end()) bin.push_back(temporalId);
     }
+    ++gAudioFrame;
+}
+extern "C" JNIEXPORT jintArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecentCue(JNIEnv* env, jobject) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    return makeIntArray(env, snapshotCue());
+}
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeClearCue(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    clearCue();
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachMemory(JNIEnv* env, jobject, jstring label, jintArray cueArray) {
+    const auto name = toUtf8(env, label);
+    const auto cue = toCue(env, cueArray);
+    if (name.empty() || cue.empty()) return 0;
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto id = gBrain->teachMemory(name, cue);
+    if (id != 0) clearCue();
+    return static_cast<jlong>(id);
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeFindMemory(JNIEnv* env, jobject, jintArray cueArray) {
+    const auto cue = toCue(env, cueArray);
+    if (cue.empty()) return 0;
+    std::lock_guard<std::mutex> lock(gMutex);
+    return static_cast<jlong>(gBrain->findMemory(cue));
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    std::string summary;
+    for (const auto& memory : gBrain->memories()) {
+        if (!summary.empty()) summary += "\n";
+        summary += std::to_string(memory.id) + " | " + memory.label + " | repeats=" +
+            std::to_string(memory.repetitions) + " | neurons=" +
+            std::to_string(memory.assemblyNeurons.size());
+    }
+    return env->NewStringUTF(summary.c_str());
 }
 extern "C" JNIEXPORT jboolean JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeSaveState(JNIEnv* env, jobject, jstring path) {
@@ -60,5 +152,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeLoadState(JNIEnv* env, jobject, jst
     const auto filename = toUtf8(env, path);
     if (filename.empty()) return JNI_FALSE;
     std::lock_guard<std::mutex> lock(gMutex);
-    return gBrain->loadState(filename) ? JNI_TRUE : JNI_FALSE;
+    const bool loaded = gBrain->loadState(filename);
+    if (loaded) clearCue();
+    return loaded ? JNI_TRUE : JNI_FALSE;
 }
