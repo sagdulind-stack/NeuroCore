@@ -221,7 +221,7 @@ AssociationMatch Brain::matchAssociation(const std::vector<NeuronId>& input) con
 
 std::uint64_t Brain::teachTemporalAssociation(
     const std::string& response, const std::vector<std::vector<NeuronId>>& inputFrames) {
-    if (response.empty() || response.size() > 8192 || inputFrames.empty() || inputFrames.size() > 8) return 0;
+    if (response.empty() || response.size() > 8192 || inputFrames.empty() || inputFrames.size() > 9) return 0;
     std::vector<std::vector<NeuronId>> frames = inputFrames;
     std::size_t totalFeatures = 0;
     for (auto& frame : frames) {
@@ -257,7 +257,7 @@ std::uint64_t Brain::teachTemporalAssociation(
 
 TemporalAssociationMatch Brain::matchTemporalAssociation(
     const std::vector<std::vector<NeuronId>>& inputFrames) const {
-    if (inputFrames.empty() || inputFrames.size() > 8) return {};
+    if (inputFrames.empty() || inputFrames.size() > 9) return {};
     std::vector<std::vector<NeuronId>> frames = inputFrames;
     std::size_t totalFeatures = 0;
     for (auto& frame : frames) {
@@ -578,7 +578,7 @@ bool Brain::loadState(const std::string& path) {
             offset += responseSize;
             if (!readPod(payload, offset, association.repetitions) ||
                 !readPod(payload, offset, association.lastReinforcedMs) ||
-                !readPod(payload, offset, cueCount) || cueCount == 0 || cueCount > 256) return false;
+                !readPod(payload, offset, cueCount) || cueCount == 0 || cueCount > 512) return false;
             association.cueNeurons.resize(cueCount);
             for (auto& id : association.cueNeurons)
                 if (!readPod(payload, offset, id) || id >= neuronCount) return false;
