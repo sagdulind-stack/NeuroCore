@@ -32,3 +32,12 @@ target_compile_features(neurocore_visual_tests PRIVATE cxx_std_20)
 target_compile_options(neurocore_visual_tests PRIVATE -Wall -Wextra -Wpedantic)
 
 add_test(NAME neurocore_visual_encoder COMMAND neurocore_visual_tests)
+
+add_executable(neurocore_subword_segmenter_tests
+    subword_segmenter_test.cpp
+    ../core/src/subword_segmenter.cpp
+)
+target_include_directories(neurocore_subword_segmenter_tests PRIVATE ../core/include)
+target_compile_features(neurocore_subword_segmenter_tests PRIVATE cxx_std_20)
+target_compile_options(neurocore_subword_segmenter_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME neurocore_subword_segmenter COMMAND neurocore_subword_segmenter_tests)
