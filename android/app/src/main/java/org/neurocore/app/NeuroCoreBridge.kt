@@ -11,6 +11,7 @@ object NeuroCoreBridge {
     external fun nativeStep(deltaSeconds: Double)
     external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
     external fun nativeRecentCue(): IntArray
+    external fun nativeRecentSequence(): String
     external fun nativeClearCue()
     external fun nativeTeachMemory(label: String, cue: IntArray): Long
     external fun nativeFindMemory(cue: IntArray): Long
@@ -29,6 +30,7 @@ object NeuroCoreBridge {
         if (loaded && count > 0) synchronized(stateLock) { nativeProcessAudioFrame(samples, count.coerceAtMost(samples.size)) }
     }
     fun recentCue(): IntArray = if (loaded) synchronized(stateLock) { nativeRecentCue() } else intArrayOf()
+    fun recentSequence(): String = if (loaded) synchronized(stateLock) { nativeRecentSequence() } else ""
     fun clearCue() { if (loaded) synchronized(stateLock) { nativeClearCue() } }
     fun teachMemory(label: String, cue: IntArray): Long =
         if (loaded) synchronized(stateLock) { nativeTeachMemory(label, cue) } else 0L
