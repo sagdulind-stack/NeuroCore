@@ -1,0 +1,90 @@
+#include "neurocore/learning_cortex.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <limits>
+#include <type_traits>
+
+namespace neurocore {
+namespace {
+template<class T> void put(std::ostream& o,const T& v){o.write(reinterpret_cast<const char*>(&v),sizeof(T));}
+template<class T> bool get(std::istream& i,T& v){return static_cast<bool>(i.read(reinterpret_cast<char*>(&v),sizeof(T)));}
+bool putString(std::ostream& o,const std::string& s){if(s.size()>65536)return false;std::uint32_t n=static_cast<std::uint32_t>(s.size());put(o,n);o.write(s.data(),n);return static_cast<bool>(o);}
+bool getString(std::istream& i,std::string& s){std::uint32_t n{};if(!get(i,n)||n>65536)return false;s.resize(n);return static_cast<bool>(i.read(s.data(),n));}
+constexpr std::uint32_t kVersion=1;
+}
+float LearningCortex::acousticSimilarity(const AcousticPattern&a,const AcousticPattern&b) noexcept {
+ double dot=0,aa=0,bb=0;
+ for(size_t i=0;i<24;i++){double x=std::max(0.0F,a.spectrum[i]),y=std::max(0.0F,b.spectrum[i]);dot+=x*y;aa+=x*x;bb+=y*y;}
+ double spectral=(aa*bb>1e-12)?dot/std::sqrt(aa*bb):((aa+bb<1e-12)?1.0:0.0);
+ double pitch=0.5;
+ if(a.pitchConfidence>=.3F&&b.pitchConfidence>=.3F&&a.pitchHz>0&&b.pitchHz>0)
+   pitch=std::exp(-std::abs(std::log(a.pitchHz/b.pitchHz)));
+ double onset=1.0-std::min(1.0,std::abs(a.onset-b.onset));
+ return static_cast<float>(std::clamp(.72*spectral+.18*pitch+.10*onset,0.0,1.0));
+}
+float LearningCortex::vectorSimilarity(const std::vector<float>&a,const std::vector<float>&b) noexcept {
+ if(a.empty()||a.size()!=b.size())return 0;
+ double dot=0,aa=0,bb=0;
+ for(size_t i=0;i<a.size();i++){if(!std::isfinite(a[i])||!std::isfinite(b[i]))return 0;dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}
+ if(aa*bb<1e-12)return 0;
+ return static_cast<float>(std::clamp(dot/std::sqrt(aa*bb),0.0,1.0));
+}
+std::uint64_t LearningCortex::teachSound(const std::string& label,const std::string& written,const AcousticPattern&p){
+ if(label.empty()||label.size()>256||written.size()>256)return 0;
+ for(auto&v:p.spectrum)if(!std::isfinite(v)||v<0)return 0;
+ auto m=recognizeSound(p);
+ if(m.id&&m.confidence>=.82F){auto it=std::find_if(sounds_.begin(),sounds_.end(),[&](const auto&x){return x.id==m.id;});if(it!=sounds_.end()){
+  const float n=static_cast<float>(it->repetitions);for(size_t i=0;i<24;i++)it->prototype.spectrum[i]=(it->prototype.spectrum[i]*n+p.spectrum[i])/(n+1);
+  if(p.pitchConfidence>.3F){it->prototype.pitchHz=(it->prototype.pitchHz*n+p.pitchHz)/(n+1);it->prototype.pitchConfidence=std::max(it->prototype.pitchConfidence,p.pitchConfidence);}
+  it->prototype.onset=(it->prototype.onset*n+p.onset)/(n+1);it->repetitions++;if(!label.empty())it->userLabel=label;if(!written.empty())it->writtenForm=written;return it->id;}}
+ LearnedSound s; s.id=nextId_++;s.userLabel=label;s.writtenForm=written;s.prototype=p;sounds_.push_back(std::move(s));return sounds_.back().id;
+}
+SoundMatch LearningCortex::recognizeSound(const AcousticPattern&p)const{
+ SoundMatch out;for(const auto&s:sounds_){float score=acousticSimilarity(p,s.prototype);if(score>out.confidence){out={s.id,score,s.userLabel,s.writtenForm};}}if(out.confidence<.72F)return {};return out;
+}
+std::uint64_t LearningCortex::teachPhrase(const std::vector<std::uint64_t>&ids,const std::string&meaning){
+ if(ids.empty()||ids.size()>128||meaning.size()>4096)return 0;
+ for(auto id:ids)if(std::none_of(sounds_.begin(),sounds_.end(),[&](const auto&s){return s.id==id;}))return 0;
+ for(auto&p:phrases_)if(p.soundIds==ids){p.repetitions++;p.userMeaning=meaning;return p.id;}
+ PhraseTrace p;p.id=nextId_++;p.soundIds=ids;p.userMeaning=meaning;phrases_.push_back(std::move(p));return phrases_.back().id;
+}
+PhraseMatch LearningCortex::recognizePhrase(const std::vector<std::uint64_t>&ids)const{
+ PhraseMatch out;for(const auto&p:phrases_){if(p.soundIds.size()!=ids.size())continue;size_t same=0;for(size_t i=0;i<ids.size();i++)if(ids[i]==p.soundIds[i])same++;float score=ids.empty()?0:static_cast<float>(same)/ids.size();if(score>out.confidence)out={p.id,score,p.userMeaning};}if(out.confidence<.8F)return {};return out;
+}
+std::uint64_t LearningCortex::teachVisual(const std::string&label,const std::vector<float>&d){
+ if(label.empty()||label.size()>256||d.empty()||d.size()>65536)return 0;for(float x:d)if(!std::isfinite(x))return 0;
+ auto m=recognizeVisual(d);if(m.id&&m.confidence>=.9F){auto it=std::find_if(visuals_.begin(),visuals_.end(),[&](const auto&v){return v.id==m.id;});if(it!=visuals_.end()){float n=static_cast<float>(it->repetitions);for(size_t i=0;i<d.size();i++)it->descriptor[i]=(it->descriptor[i]*n+d[i])/(n+1);it->repetitions++;it->userLabel=label;return it->id;}}
+ VisualPrototype v;v.id=nextId_++;v.userLabel=label;v.descriptor=d;visuals_.push_back(std::move(v));return visuals_.back().id;
+}
+VisualMatch LearningCortex::recognizeVisual(const std::vector<float>&d)const{
+ VisualMatch out;for(const auto&v:visuals_){float s=vectorSimilarity(d,v.descriptor);if(s>out.confidence)out={v.id,s,v.userLabel};}if(out.confidence<.85F)return {};return out;
+}
+void LearningCortex::teachVoiceSample(float measuredPitch,float targetPitch,float measuredTilt,float targetTilt){
+ if(!std::isfinite(measuredPitch)||!std::isfinite(targetPitch)||!std::isfinite(measuredTilt)||!std::isfinite(targetTilt)||measuredPitch<=0||targetPitch<=0)return;
+ float p=std::clamp(targetPitch/measuredPitch,.5F,2.0F),f=std::clamp(targetTilt-measuredTilt,-1.0F,1.0F);
+ float n=static_cast<float>(voice_.samples);voice_.pitchScale=(voice_.pitchScale*n+p)/(n+1);
+ voice_.formantScale=std::clamp(voice_.formantScale+f*.025F,.75F,1.25F);
+ voice_.breathiness=std::clamp(voice_.breathiness+std::abs(f)*.01F,0.0F,.25F);voice_.samples++;
+}
+bool LearningCortex::save(const std::filesystem::path&path)const{
+ auto tmp=path;tmp += ".tmp";std::ofstream o(tmp,std::ios::binary|std::ios::trunc);if(!o)return false;
+ const char magic[8]={'N','C','L','E','A','R','N','1'};o.write(magic,8);put(o,kVersion);put(o,nextId_);
+ auto count=[&](size_t n){if(n>1000000)return false;put(o,static_cast<std::uint32_t>(n));return true;};
+ if(!count(sounds_.size()))return false;for(const auto&s:sounds_){put(o,s.id);put(o,s.repetitions);if(!putString(o,s.userLabel)||!putString(o,s.writtenForm))return false;o.write(reinterpret_cast<const char*>(&s.prototype),sizeof(s.prototype));}
+ if(!count(phrases_.size()))return false;for(const auto&p:phrases_){put(o,p.id);put(o,p.repetitions);if(!putString(o,p.userMeaning))return false;put(o,static_cast<std::uint32_t>(p.soundIds.size()));for(auto id:p.soundIds)put(o,id);}
+ if(!count(visuals_.size()))return false;for(const auto&v:visuals_){put(o,v.id);put(o,v.repetitions);if(!putString(o,v.userLabel))return false;put(o,static_cast<std::uint32_t>(v.descriptor.size()));for(float x:v.descriptor)put(o,x);}
+ put(o,voice_);o.flush();if(!o)return false;o.close();std::error_code ec;std::filesystem::rename(tmp,path,ec);if(ec){std::filesystem::remove(path,ec);ec.clear();std::filesystem::rename(tmp,path,ec);}return !ec;
+}
+bool LearningCortex::load(const std::filesystem::path&path){
+ std::ifstream i(path,std::ios::binary);if(!i)return false;char magic[8]{};i.read(magic,8);const char expected[8]={'N','C','L','E','A','R','N','1'};std::uint32_t ver{};std::uint64_t next{};if(!i||std::memcmp(magic,expected,8)||!get(i,ver)||ver!=kVersion||!get(i,next))return false;
+ std::vector<LearnedSound> sounds;std::vector<PhraseTrace> phrases;std::vector<VisualPrototype> visuals;
+ auto count=[&](std::uint32_t&n){return get(i,n)&&n<=1000000;};std::uint32_t n{};
+ if(!count(n))return false;for(uint32_t x=0;x<n;x++){LearnedSound s;if(!get(i,s.id)||!get(i,s.repetitions)||!getString(i,s.userLabel)||!getString(i,s.writtenForm)||!i.read(reinterpret_cast<char*>(&s.prototype),sizeof(s.prototype)))return false;sounds.push_back(std::move(s));}
+ if(!count(n))return false;for(uint32_t x=0;x<n;x++){PhraseTrace p;uint32_t m{};if(!get(i,p.id)||!get(i,p.repetitions)||!getString(i,p.userMeaning)||!get(i,m)||m>128)return false;for(uint32_t j=0;j<m;j++){uint64_t id{};if(!get(i,id))return false;p.soundIds.push_back(id);}phrases.push_back(std::move(p));}
+ if(!count(n))return false;for(uint32_t x=0;x<n;x++){VisualPrototype v;uint32_t m{};if(!get(i,v.id)||!get(i,v.repetitions)||!getString(i,v.userLabel)||!get(i,m)||m>65536)return false;v.descriptor.resize(m);for(auto&f:v.descriptor)if(!get(i,f)||!std::isfinite(f))return false;visuals.push_back(std::move(v));}
+ VoiceProfile voice{};if(!get(i,voice)||!i)return false;
+ sounds_=std::move(sounds);phrases_=std::move(phrases);visuals_=std::move(visuals);voice_=voice;nextId_=std::max<std::uint64_t>(1,next);return true;
+}
+} // namespace neurocore
