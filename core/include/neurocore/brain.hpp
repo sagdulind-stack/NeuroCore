@@ -19,6 +19,14 @@ struct MemoryTrace {
     double lastReinforcedMs{0.0};
 };
 struct MemoryMatch { std::uint64_t id{}; float confidence{}; std::string label; };
+struct AssociationTrace {
+    std::uint64_t id{};
+    std::string response;
+    std::vector<NeuronId> cueNeurons;
+    std::uint32_t repetitions{1};
+    double lastReinforcedMs{0.0};
+};
+struct AssociationMatch { std::uint64_t id{}; float confidence{}; std::string response; };
 struct Synapse {
     NeuronId source{}, target{};
     float weight{0.1F}, eligibility{};
@@ -38,6 +46,9 @@ public:
     std::uint64_t teachMemory(const std::string& label, const std::vector<NeuronId>& cueNeurons);
     std::uint64_t findMemory(const std::vector<NeuronId>& cueNeurons) const;
     MemoryMatch matchMemory(const std::vector<NeuronId>& cueNeurons) const;
+    std::uint64_t teachAssociation(const std::string& response, const std::vector<NeuronId>& cueNeurons);
+    AssociationMatch matchAssociation(const std::vector<NeuronId>& cueNeurons) const;
+    const std::vector<AssociationTrace>& associations() const noexcept { return associations_; }
     const std::vector<MemoryTrace>& memories() const noexcept { return memories_; }
     bool saveState(const std::string& path) const;
     bool loadState(const std::string& path);
@@ -54,6 +65,8 @@ private:
     std::vector<std::vector<std::size_t>> incomingSynapses_;
     std::vector<MemoryTrace> memories_;
     std::uint64_t nextMemoryId_{1};
+    std::vector<AssociationTrace> associations_;
+    std::uint64_t nextAssociationId_{1};
     std::vector<SpikeEvent> pendingInputs_;
     std::vector<float> currents_;
     double simulationTimeMs_{0.0};
