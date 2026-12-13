@@ -55,14 +55,22 @@ class BrainService : Service() {
 
     private fun startLoop() {
         if (running) return
+        val statePath = filesDir.absolutePath + "/neurocore-state.bin"
+        // A missing or invalid state file simply means a fresh experimental network.
+        NeuroCoreBridge.loadState(statePath)
         running = true
         simulationThread = Thread {
             var last = System.nanoTime()
+            var lastSave = last
             while (running) {
                 val now = System.nanoTime()
                 val dt = ((now - last) / 1_000_000_000.0).coerceIn(0.0001, 0.05)
                 last = now
                 NeuroCoreBridge.step(dt)
+                if (now - lastSave >= 15_000_000_000L) {
+                    NeuroCoreBridge.saveState(statePath)
+                    lastSave = now
+                }
                 try { Thread.sleep(2) } catch (_: InterruptedException) { break }
             }
         }.apply { name = "NeuroCore-Simulation"; start() }
@@ -148,6 +156,7 @@ class BrainService : Service() {
         running = false
         simulationThread?.interrupt()
         simulationThread = null
+        NeuroCoreBridge.saveState(filesDir.absolutePath + "/neurocore-state.bin")
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
