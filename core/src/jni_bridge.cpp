@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <sstream>
+#include <iomanip>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -129,6 +131,17 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeFindMemory(JNIEnv* env, jobject, ji
     if (cue.empty()) return 0;
     std::lock_guard<std::mutex> lock(gMutex);
     return static_cast<jlong>(gBrain->findMemory(cue));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecallMemory(JNIEnv* env, jobject, jintArray cueArray) {
+    const auto cue = toCue(env, cueArray);
+    if (cue.empty()) return env->NewStringUTF("0|0|");
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto match = gBrain->matchMemory(cue);
+    std::ostringstream result;
+    result << match.id << "|" << std::fixed << std::setprecision(3) << match.confidence << "|" << match.label;
+    return env->NewStringUTF(result.str().c_str());
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject) {
