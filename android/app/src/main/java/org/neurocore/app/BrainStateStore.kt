@@ -22,6 +22,7 @@ object BrainStateStore {
     private const val STATUS_KEY = "last_status"
     private const val STATE_SCHEMA = 3
     private const val BACKUP_COUNT = 3
+    @Volatile private var activeStateLoaded = false
 
     private fun primary(context: Context) = File(context.filesDir, STATE_FILE)
     private fun backup(context: Context, index: Int) = File(context.filesDir, "$STATE_FILE.bak$index")
@@ -34,6 +35,7 @@ object BrainStateStore {
         val candidates = listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) }
         val hasFiles = candidates.any { it.exists() }
         if (!hasFiles) {
+            activeStateLoaded = true
             setStatus(context, "Создаётся новая нейронная сеть. Сохранённой памяти пока нет.")
             return@synchronized LoadResult.FRESH
         }
@@ -44,20 +46,27 @@ object BrainStateStore {
                 if (index > 0) {
                     // Restore the verified backup to the primary path without deleting the backup.
                     copyAtomically(candidate, main)
+                    activeStateLoaded = true
                     setStatus(context, "Память восстановлена из резервной копии №$index. Исходная копия сохранена.")
                     return@synchronized LoadResult.RECOVERED
                 }
+                activeStateLoaded = true
                 setStatus(context, "Долговременная нейронная память успешно загружена.")
                 return@synchronized LoadResult.LOADED
             }
         }
 
+        activeStateLoaded = false
         setStatus(context, "ОШИБКА ЧТЕНИЯ ПАМЯТИ. Файлы не удалены и не перезаписаны. Не очищай данные приложения и не удаляй его.")
         LoadResult.RECOVERY_REQUIRED
     }
 
     fun save(context: Context): Boolean = synchronized(NeuroCoreBridge.stateLock) {
         val main = primary(context)
+        if (!activeStateLoaded) {
+            setStatus(context, "Сохранение остановлено: сначала нужно безопасно загрузить или восстановить память.")
+            return@synchronized false
+        }
         try {
             if (main.exists() && NeuroCoreBridge.validateState(main.absolutePath)) {
                 if (!rotateBackups(context, main)) return@synchronized false
@@ -66,8 +75,12 @@ object BrainStateStore {
                 setStatus(context, "Не удалось сохранить память. Предыдущий файл и резервные копии оставлены без удаления.")
                 return@synchronized false
             }
-            writeMetadata(context)
-            setStatus(context, "Память сохранена. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT.")
+            try {
+                writeMetadata(context)
+                setStatus(context, "Память сохранена. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT.")
+            } catch (_: Exception) {
+                setStatus(context, "Нейронное состояние сохранено; не удалось обновить только служебные метаданные.")
+            }
             true
         } catch (_: Exception) {
             setStatus(context, "Ошибка резервного сохранения. Предыдущие копии не очищались.")
@@ -77,15 +90,25 @@ object BrainStateStore {
 
     /** Export a verified checkpoint to a user-selected document outside app storage. */
     fun exportTo(context: Context, uri: Uri): Boolean {
-        if (!save(context)) return false
         return try {
-            val output = context.contentResolver.openOutputStream(uri, "wt") ?: return false
-            output.use { stream ->
-                FileInputStream(primary(context)).use { input -> input.copyTo(stream) }
-                stream.flush()
+            synchronized(NeuroCoreBridge.stateLock) {
+                val main = primary(context)
+                val source = if (activeStateLoaded) {
+                    if (!save(context)) return@synchronized null
+                    main.takeIf { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }
+                } else {
+                    (listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) })
+                        .firstOrNull { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }
+                }
+                if (source == null) return@synchronized false
+                val output = context.contentResolver.openOutputStream(uri, "wt") ?: return@synchronized false
+                output.use { stream ->
+                    FileInputStream(source).use { input -> input.copyTo(stream) }
+                    stream.flush()
+                }
+                setStatus(context, "Резервная копия NeuroCore экспортирована.")
+                true
             }
-            setStatus(context, "Резервная копия NeuroCore экспортирована.")
-            true
         } catch (_: Exception) {
             setStatus(context, "Не удалось экспортировать резервную копию. Внутренние данные не изменены.")
             false
@@ -148,7 +171,8 @@ object BrainStateStore {
                 return false
             }
             staging.delete()
-            writeMetadata(context)
+            activeStateLoaded = true
+            try { writeMetadata(context) } catch (_: Exception) { }
             setStatus(context, "Резервная копия успешно проверена и восстановлена.")
             true
         }
