@@ -20,7 +20,7 @@ object BrainStateStore {
     private const val STATE_FILE = "neurocore-state.bin"
     private const val PREFS = "neurocore_storage_status"
     private const val STATUS_KEY = "last_status"
-    private const val STATE_SCHEMA = 5
+    private const val STATE_SCHEMA = 6
     private const val BACKUP_COUNT = 3
     @Volatile private var activeStateLoaded = false
 
@@ -198,7 +198,7 @@ object BrainStateStore {
         val metadata = File(context.filesDir, "$STATE_FILE.meta")
         val temp = File(context.filesDir, "$STATE_FILE.meta.tmp")
         FileOutputStream(temp).use { stream ->
-            stream.write("state_schema=$STATE_SCHEMA\napp_version=0.6.0-dev\nsaved_at_ms=${System.currentTimeMillis()}\n".toByteArray(Charsets.UTF_8))
+            stream.write("state_schema=$STATE_SCHEMA\napp_version=0.7.0-dev\nsaved_at_ms=${System.currentTimeMillis()}\n".toByteArray(Charsets.UTF_8))
             stream.fd.sync()
         }
         Files.move(temp.toPath(), metadata.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
