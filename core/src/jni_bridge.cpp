@@ -395,13 +395,13 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject)
             std::to_string(memory.assemblyNeurons.size());
     }
     for (const auto& memory : gBrain->temporalMemories()) {
-        if (!summary.empty()) summary += "\\n";
+        if (!summary.empty()) summary += "\n";
         summary += "TM" + std::to_string(memory.id) + " | " + memory.label +
             " | repeats=" + std::to_string(memory.repetitions) + " | frames=" +
             std::to_string(memory.frames.size());
     }
     for (const auto& association : gBrain->temporalAssociations()) {
-        if (!summary.empty()) summary += "\\n";
+        if (!summary.empty()) summary += "\n";
         summary += "T" + std::to_string(association.id) + " | temporal response: " + association.response +
             " | repeats=" + std::to_string(association.repetitions) + " | frames=" +
             std::to_string(association.frames.size());
