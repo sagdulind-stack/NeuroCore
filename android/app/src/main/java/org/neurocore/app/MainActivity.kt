@@ -147,9 +147,9 @@ class MainActivity : ComponentActivity() {
                                 val label = parts.getOrNull(2).orEmpty()
                                 liveRecognition = if (found > 0L) {
                                     if (teachingResponseMode)
-                                        "Выученный ответ: «$label» · сходство последовательности признаков ${(score * 100).toInt()}%"
+                                        "Выученный ответ: «$label» · сходство временной последовательности ${(score * 100).toInt()}%"
                                     else
-                                        "Похоже на «$label» · сходство последовательности ${(score * 100).toInt()}%"
+                                        "Похоже на «$label» · сходство признаков ${(score * 100).toInt()}%"
                                 } else {
                                     if (teachingResponseMode)
                                         "Для этой фразы ещё не обучен ответ · сходство ${(score * 100).toInt()}%"
