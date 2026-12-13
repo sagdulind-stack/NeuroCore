@@ -3,7 +3,27 @@
 #include <cmath>
 #include <stdexcept>
 namespace neurocore {
-Brain::Brain(std::size_t count) : neurons_(count), currents_(count, 0.0F) {}
+Brain::Brain(std::size_t count) : neurons_(std::max<std::size_t>(count, 24)), currents_(std::max<std::size_t>(count, 24), 0.0F) {
+    // Deterministic sparse starter topology: 24 sensory input neurons project
+    // into a distributed association layer. No words or meanings are encoded.
+    const std::size_t sensoryCount = std::min<std::size_t>(24, neurons_.size());
+    if (neurons_.size() > sensoryCount) {
+        const std::size_t hiddenCount = neurons_.size() - sensoryCount;
+        for (std::size_t channel = 0; channel < sensoryCount; ++channel) {
+            for (std::size_t branch = 0; branch < 8; ++branch) {
+                const auto target = static_cast<NeuronId>(
+                    sensoryCount + ((channel * 37 + branch * 53) % hiddenCount));
+                connect(static_cast<NeuronId>(channel), target, 0.65F);
+            }
+        }
+        // Sparse lateral paths let coincident activity interact over time.
+        for (std::size_t i = 0; i < hiddenCount; ++i) {
+            const auto source = static_cast<NeuronId>(sensoryCount + i);
+            const auto target = static_cast<NeuronId>(sensoryCount + ((i * 17 + 29) % hiddenCount));
+            if (source != target) connect(source, target, 0.18F);
+        }
+    }
+}
 NeuronId Brain::addNeuron(const NeuronState& initial) {
     neurons_.push_back(initial); currents_.push_back(0.0F);
     return static_cast<NeuronId>(neurons_.size() - 1);
@@ -21,6 +41,11 @@ void Brain::enqueueInputSpike(NeuronId id, float amplitude) {
     pendingInputs_.push_back({id, simulationTimeMs_ / 1000.0, amplitude});
 }
 void Brain::setPlasticityEnabled(bool enabled) noexcept { plasticityEnabled_ = enabled; }
+void Brain::resetActivity() noexcept {
+    for (auto& n : neurons_) { n.membranePotential = n.restingPotential; n.refractoryRemainingMs = 0.0; }
+    std::fill(currents_.begin(), currents_.end(), 0.0F);
+    pendingInputs_.clear();
+}
 void Brain::applyStdp(Synapse& s, bool pre, double nowMs) {
     if (!plasticityEnabled_) return;
     constexpr double tau = 20.0; constexpr float rate = 0.002F;
