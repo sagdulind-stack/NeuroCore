@@ -5,7 +5,7 @@
 - Keep Android `applicationId` fixed at `org.neurocore.app`.
 - Deliver updates as in-place APK updates. Never instruct the user to uninstall first.
 - Every release must use the same signing certificate as the installed app. A different signing key is not an update and Android will reject it. The Gradle release signing configuration reads `NEUROCORE_KEYSTORE_PATH`, `NEUROCORE_KEYSTORE_PASSWORD`, `NEUROCORE_KEY_ALIAS`, and `NEUROCORE_KEY_PASSWORD` from the build environment. Keep the keystore and passwords private; never commit them to Git. A release must not be distributed until the original signing key is configured and verified.
-- Increase `versionCode` monotonically for every distributed APK. The current source version is `versionCode = 7`, `versionName = 0.7.0-dev`.
+- Increase `versionCode` monotonically for every distributed APK. The current source version is `versionCode = 7`, `versionName = 0.8.0-dev`.
 - Do not clear app data, delete the state directory, or run destructive migrations during an update.
 - Keep the learned brain state separate from replaceable application code in the app's private files directory.
 
