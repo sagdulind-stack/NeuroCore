@@ -48,12 +48,56 @@ object BrainStateStore {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun restoreLatestLearningShard(context: Context): Boolean {
-        val temp = File(context.filesDir, "learning-cortex.shard-restore.tmp")
+    private data class SnapshotPair(
+        val neural: LearningShardStore.Record,
+        val learning: LearningShardStore.Record
+    )
+
+    private fun latestSnapshotPair(context: Context): SnapshotPair? {
+        val records = LearningShardStore.records(context)
+        val pairRecord = records.lastOrNull { it.kind == "checkpoint-pair" } ?: return null
+        if (!LearningShardStore.verify(context, pairRecord.id) || pairRecord.size > 4096L) return null
+        val content = LearningShardStore.openRecord(context, pairRecord.id).bufferedReader().use { it.readText() }
+        val fields = content.lineSequence().mapNotNull {
+            val split = it.split("=", limit = 2)
+            if (split.size == 2) split[0] to split[1] else null
+        }.toMap()
+        val neural = records.firstOrNull { it.id == fields["neural_id"] && it.kind == "neural-graph" }
+        val learning = records.firstOrNull { it.id == fields["learning_id"] && it.kind == "learning-cortex" }
+        if (neural == null || learning == null ||
+            neural.sha256 != fields["neural_sha256"] || learning.sha256 != fields["learning_sha256"]) return null
+        return SnapshotPair(neural, learning)
+    }
+
+    private fun archiveSnapshotPair(context: Context): Boolean {
         return try {
             val records = LearningShardStore.records(context)
-                .filter { it.kind == "learning-cortex" }
-                .asReversed()
+            val neural = records.lastOrNull { it.kind == "neural-graph" } ?: return false
+            val learning = records.lastOrNull { it.kind == "learning-cortex" } ?: return false
+            val payload = "neural_id=" + neural.id + "\nneural_sha256=" + neural.sha256 +
+                "\nlearning_id=" + learning.id + "\nlearning_sha256=" + learning.sha256 + "\n"
+            val latestPair = records.lastOrNull { it.kind == "checkpoint-pair" }
+            if (latestPair != null && LearningShardStore.verify(context, latestPair.id)) {
+                val previous = LearningShardStore.openRecord(context, latestPair.id).bufferedReader().use { it.readText() }
+                if (previous == payload) return true
+            }
+            LearningShardStore.append(context,
+                java.io.ByteArrayInputStream(payload.toByteArray(Charsets.UTF_8)), "checkpoint-pair")
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun restoreLatestLearningShard(context: Context, expectedNeuralHash: String? = null): Boolean {
+        val temp = File(context.filesDir, "learning-cortex.shard-restore.tmp")
+        return try {
+            val allRecords = LearningShardStore.records(context)
+            val hasPairRecords = allRecords.any { it.kind == "checkpoint-pair" }
+            val paired = if (hasPairRecords) latestSnapshotPair(context) ?: return false else null
+            if (paired != null && expectedNeuralHash != null && paired.neural.sha256 != expectedNeuralHash) return false
+            val records = if (paired != null) listOf(paired.learning) else
+                allRecords.filter { it.kind == "learning-cortex" }.asReversed()
             for (record in records) {
                 if (!LearningShardStore.verify(context, record.id)) continue
                 LearningShardStore.openRecord(context, record.id).use { input ->
@@ -89,7 +133,11 @@ object BrainStateStore {
     private fun restoreLatestNeuralShard(context: Context): Boolean {
         val temp = File(context.filesDir, "neurocore-state.shard-restore.tmp")
         return try {
-            val records = LearningShardStore.records(context).filter { it.kind == "neural-graph" }.asReversed()
+            val allRecords = LearningShardStore.records(context)
+            val hasPairRecords = allRecords.any { it.kind == "checkpoint-pair" }
+            val paired = if (hasPairRecords) latestSnapshotPair(context) ?: return false else null
+            val records = if (paired != null) listOf(paired.neural) else
+                allRecords.filter { it.kind == "neural-graph" }.asReversed()
             for (record in records) {
                 if (!LearningShardStore.verify(context, record.id)) continue
                 LearningShardStore.openRecord(context, record.id).use { input ->
@@ -167,7 +215,7 @@ object BrainStateStore {
             sidecars.none { it.isFile && NeuroCoreBridge.validateLearning(it.absolutePath) } && hasLearningArchive) {
             // Recover the latest cortex snapshot only when the primary neural
             // checkpoint is valid; otherwise use generation-matched backups.
-            restoreLatestLearningShard(context)
+            restoreLatestLearningShard(context, sha256(main))
         }
         if (candidates.none { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }) {
             if (restoreLatestNeuralShard(context)) hasNeuralFiles = true
@@ -260,9 +308,10 @@ object BrainStateStore {
                 .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).apply()
             val graphArchived = archiveSnapshot(context, main, "neural-graph")
             val learningArchived = archiveSnapshot(context, learn, "learning-cortex")
+            val pairArchived = graphArchived && learningArchived && archiveSnapshotPair(context)
             try {
                 writeMetadata(context)
-                setStatus(context, if (graphArchived && learningArchived)
+                setStatus(context, if (graphArchived && learningArchived && pairArchived)
                     "Память сохранена и оба архива обновлены. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT."
                 else
                     "Локальные контрольные копии сохранены, но один из архивов обучения/нейронного графа не обновлён. Проверь свободное место и манифест.")
