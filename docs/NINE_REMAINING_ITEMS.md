@@ -22,15 +22,15 @@ This document separates the **minimum first-learning-stage foundation** from the
 **Required for completion:** voiced/unvoiced excitation, trainable time-varying spectral envelope, consonant transitions, coarticulation, prosody, duration modelling, and listening evaluation across speakers and unseen taught phrases. Concatenating units is not natural TTS.
 **Status:** sound prototype only; not complete.
 
-## 5. Free-form reasoning and novel dialogue
-**Current state:** exact text recall and context-conditioned retrieval of user-taught dialogue turns exist.
-**Required for completion:** a learned compositional representation, explicit inference operators, contradiction handling, uncertainty calibration, correction-driven updates, and held-out tasks where the answer was not stored verbatim. Retrieval or concatenation must not be called reasoning.
-**Status:** retrieval only; not complete.
+## 5. Self-generated speech and learned meaning
+**First-learning stage:** autonomous playback can attempt newly observed learned acoustic sequences after repeated observations; user-taught sound units can be assembled into a word through explicit written-form mappings. Existing phrase and dialogue associations preserve user-taught meaning and context.
+**Later:** autonomous intention, novel semantic composition, free-form inference, contradiction handling and genuinely novel answers remain unimplemented.
+**Status:** first learning-to-vocalize path is in source; free-form understanding/reasoning is not claimed.
 
-## 6. Semantic visual understanding
-**Current state:** normalized low-level image descriptors, connected regions, short-lived tracks and user-labelled visual prototypes exist.
-**Required for completion:** object-level part/whole representations, multi-view examples, motion continuity, occlusion handling, scale/rotation/lighting robustness, and held-out scene evaluation. No pretrained labels or hidden image classifier may be introduced without changing the project's from-scratch requirement.
-**Status:** low-level user-labelled appearance matching only; not complete.
+## 6. Temporal video and audiovisual learning
+**First-learning stage:** eight-frame temporal visual prototypes now include whole-frame descriptors plus tracked-region position/size/area features. Repeated sequences reinforce temporal traces. When microphone and camera are simultaneously enabled, completed utterances are associated with the current visual prototype and recognized sound units.
+**Later:** semantic object identity, part/whole structure, robust tracking through occlusion/camera motion, causal event understanding and held-out scene evaluation remain research work.
+**Status:** temporal video patterns and audiovisual co-occurrence implemented in source; semantic scene understanding is not claimed.
 
 ## 7. Full memory browser
 **First-learning stage:** the searchable, paginated summary now includes native engrams/associations plus LearningCortex sound units, graphemes, phrases, visual prototypes and dialogue turns. Neural engrams support relabel/delete.
