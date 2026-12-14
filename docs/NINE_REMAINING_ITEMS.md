@@ -53,3 +53,7 @@ This document separates the **minimum first-learning-stage foundation** from the
 - Keep `applicationId=org.neurocore.app`, the production signing certificate, and monotonically increasing versionCode for in-place updates.
 - Never clear the app's private data as an update workaround.
 - Preserve the no-pretrained-ASR/LLM and no-raw-audio-storage requirements.
+
+## Autonomous first learning behavior
+
+The first collection phase now includes anonymous acoustic sequence clustering after each completed utterance and throttled anonymous whole-frame visual clustering while the camera is enabled. User-provided sound labels and written forms are optional later associations; anonymous reinforcement does not erase labels. Self-speech is independently opt-in and may synthesize the latest learned acoustic units once they have each reached three observations. This remains an approximate vocalization, not natural speech or autonomous language understanding. Camera observation remains foreground-only due to Android background-camera restrictions.
