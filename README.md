@@ -30,9 +30,33 @@ The first implementation target is Android. The repository is organized so the p
 - `docs/` — architecture, privacy and research notes.
 - `tests/` — source-level and algorithm tests.
 
-## Development status
+## Current source capabilities
 
-This repository currently contains an Android application skeleton, a C++ event-driven neural core with sparse starter connectivity and STDP, a microphone foreground-service path, a cochlea-inspired auditory event encoder, versioned local neural-state checkpoints, and a first neural-engram memory prototype that allocates small assemblies for new taught cues and reinforces existing assemblies on repetition. A low-level visual encoder exists as an isolated scaffold, but camera capture is not connected. User-taught word recognition is not implemented yet; there is no pretrained ASR or vocabulary. These sources have **not** been built, compiled or runtime-tested yet.
+The Android source now includes:
+- a 512-neuron spiking starter network with synapses and STDP;
+- short-lived microphone processing, coarse temporal acoustic features and candidate acoustic change-point segments;
+- user-taught temporal sound/word engrams, plus a LearningCortex acoustic sequence prototype;
+- user-entered written-form mapping attached to a learned acoustic sequence when a segment is available;
+- exact user-taught dialogue retrieval and phrase associations;
+- low-level visual frame features, 27-value region descriptors and user-labelled region matching;
+- local neural and LearningCortex checkpoints, rotating backups, integrity metadata, snapshot archives and manual export/import;
+- a searchable, paginated memory summary that includes neural and LearningCortex records;
+- a procedural voice prototype and approximate replay of learned acoustic units.
+
+These are source-level capabilities, not proof of recognition quality or runtime stability. There is no pretrained ASR, vocabulary, TTS or language model. Acoustic segments are not guaranteed phonemes, written forms are supervised by the user, dialogue is retrieval rather than free-form reasoning, and visual labels are learned from low-level examples rather than semantic object detection.
+
+## Start the first learning session
+
+1. Open NeuroCore and choose **Запустить мозг** or enable the microphone switch. Grant microphone permission when Android asks.
+2. Wait until the microphone indicator says the stream is active. Speak one isolated sound, syllable or short word; then pause for at least half a second so the current sample is finalized.
+3. Press **Обновить слуховой образ**. Check that the feature count is non-zero.
+4. Enter a label in the sound/word field. If you want to teach its written form, enter the matching letter or spelling in the written-form field.
+5. Press **Обучить нейронную память**. When the acoustic segmenter has a candidate segment, this stores both the neural temporal engram and the acoustic sequence/grapheme prototype. If no segment was detected, the neural engram may still be stored; the UI will say that the separate sound-unit mapping needs another sample.
+6. Repeat the same sound several times to reinforce the prototype. Then use **Проверить знакомую память** and speak it again to see whether it is recalled.
+7. For visual learning, enable the camera while the app is open, wait for a region track to appear, enter its track ID and a label, and teach that region. Camera frames are processed in memory and are not saved as photos.
+8. Export a backup regularly before reinstalling, changing devices or experimenting with updates. Never uninstall or clear app data as an update workaround.
+
+The initial learning phase can begin with small local checkpoints. The 90 GiB setting is an archive quota, not a guarantee that a 90 GiB active neural graph can be loaded into RAM. The current native checkpoint remains bounded and monolithic.
 
 ## Build policy
 
