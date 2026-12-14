@@ -1,6 +1,7 @@
 #include "neurocore/voice_synth.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace neurocore {
 namespace {
@@ -24,7 +25,10 @@ std::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs,float pit
     if (count == 0) return {};
 
     // A simple three-formant vocal-tract approximation for an open "a"-like vowel.
-    constexpr double f1 = 730.0, f2 = 1090.0, f3 = 2440.0;
+    const float safePitch = std::clamp(pitchScale, 0.5F, 2.0F);
+    const float safeFormant = std::clamp(formantScale, 0.75F, 1.25F);
+    const float safeBreath = std::clamp(breathiness, 0.0F, 0.25F);
+    const double f1 = 730.0 * safeFormant, f2 = 1090.0 * safeFormant, f3 = 2440.0 * safeFormant;
     constexpr double b1 = 110.0, b2 = 150.0, b3 = 220.0;
     constexpr int harmonics = 48;
     double peak = 0.0;
@@ -48,8 +52,11 @@ std::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs,float pit
                 0.72 * formantGain(frequency, f3, b3);
             sample += (std::sin(2.0 * kPi * h * phase) / h) * spectral;
         }
-        const double breathNoise = std::sin(2.0 * kPi * 1733.0 * t) * 0.18 + std::sin(2.0 * kPi * 2917.0 * t) * 0.11;
-        signal[i] = (sample + breathNoise * safeBreath) * envelope;
+        // Deterministic noise source avoids platform-dependent RNG and tonal "breath".
+        std::uint32_t noiseState = static_cast<std::uint32_t>(i) * 1664525U + 1013904223U;
+        noiseState ^= noiseState >> 13U;
+        const double breathNoise = (static_cast<double>(noiseState & 0xffffU) / 32767.5) - 1.0;
+        signal[i] = (sample + breathNoise * safeBreath * 0.35) * envelope;
         peak = std::max(peak, std::abs(signal[i]));
     }
 
