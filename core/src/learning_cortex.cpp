@@ -171,7 +171,7 @@ bool LearningCortex::load(const std::filesystem::path&path){
  std::ifstream i(path,std::ios::binary);if(!i)return false;char magic[8]{};i.read(magic,8);const char expected[8]={'N','C','L','E','A','R','N','1'};std::uint32_t ver{};std::uint64_t next{};if(!i||std::memcmp(magic,expected,8)||!get(i,ver)||(ver<1||ver>kVersion)||!get(i,next))return false;
  std::vector<LearnedSound> sounds;std::vector<PhraseTrace> phrases;std::vector<VisualPrototype> visuals;std::vector<DialogueTurn> dialogue;
  auto count=[&](std::uint32_t&n){return get(i,n)&&n<=1000000;};std::uint32_t n{};
- if(!count(n))return false;for(uint32_t x=0;x<n;x++){LearnedSound s;if(!get(i,s.id)||!get(i,s.repetitions)||!getString(i,s.userLabel)||!getString(i,s.writtenForm))return false;for(auto&f:s.prototype.spectrum)if(!get(i,f)||!std::isfinite(f)||f<0)return false;if(!get(i,s.prototype.pitchHz)||!get(i,s.prototype.pitchConfidence)||!get(i,s.prototype.onset)||!std::isfinite(s.prototype.pitchHz)||!std::isfinite(s.prototype.pitchConfidence)||!std::isfinite(s.prototype.onset))return false;if(ver>=3){std::uint32_t frames{};if(!get(i,frames)||frames>64)return false;s.temporalPrototype.resize(frames);for(auto&f:s.temporalPrototype){for(auto&x:f.spectrum)if(!get(i,x)||!std::isfinite(x)||x<0)return false;if(!get(i,f.pitchHz)||!get(i,f.pitchConfidence)||!get(i,f.onset)||!std::isfinite(f.pitchHz)||!std::isfinite(f.pitchConfidence)||!std::isfinite(f.onset))return false;}}sounds.push_back(std::move(s));}
+ if(!count(n))return false;for(uint32_t x=0;x<n;x++){LearnedSound s;if(!get(i,s.id)||!get(i,s.repetitions)||!getString(i,s.userLabel)||!getString(i,s.writtenForm))return false;for(auto&f:s.prototype.spectrum)if(!get(i,f)||!std::isfinite(f)||f<0)return false;if(!get(i,s.prototype.pitchHz)||!get(i,s.prototype.pitchConfidence)||!get(i,s.prototype.onset)||!std::isfinite(s.prototype.pitchHz)||!std::isfinite(s.prototype.pitchConfidence)||!std::isfinite(s.prototype.onset)||s.prototype.pitchHz<0||s.prototype.pitchConfidence<0||s.prototype.pitchConfidence>1||s.prototype.onset<0||s.prototype.onset>1)return false;if(ver>=3){std::uint32_t frames{};if(!get(i,frames)||frames>64)return false;s.temporalPrototype.resize(frames);for(auto&f:s.temporalPrototype){for(auto&x:f.spectrum)if(!get(i,x)||!std::isfinite(x)||x<0)return false;if(!get(i,f.pitchHz)||!get(i,f.pitchConfidence)||!get(i,f.onset)||!std::isfinite(f.pitchHz)||!std::isfinite(f.pitchConfidence)||!std::isfinite(f.onset)||f.pitchHz<0||f.pitchConfidence<0||f.pitchConfidence>1||f.onset<0||f.onset>1)return false;}}sounds.push_back(std::move(s));}
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){PhraseTrace p;uint32_t m{};if(!get(i,p.id)||!get(i,p.repetitions)||!getString(i,p.userMeaning)||!get(i,m)||m==0||m>128)return false;for(uint32_t j=0;j<m;j++){uint64_t id{};if(!get(i,id))return false;p.soundIds.push_back(id);}phrases.push_back(std::move(p));}
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){VisualPrototype v;uint32_t m{};if(!get(i,v.id)||!get(i,v.repetitions)||!getString(i,v.userLabel)||!get(i,m)||m==0||m>65536)return false;v.descriptor.resize(m);for(auto&f:v.descriptor)if(!get(i,f)||!std::isfinite(f))return false;visuals.push_back(std::move(v));}
  if(ver>=2){if(!count(n))return false;for(uint32_t x=0;x<n;x++){DialogueTurn t;uint32_t m{};if(!get(i,t.id)||!get(i,t.previousTurnId)||!get(i,t.repetitions)||!getString(i,t.userText)||!getString(i,t.learnedResponse)||!get(i,m)||m==0||m>128)return false;for(uint32_t z=0;z<m;z++){uint64_t id{};if(!get(i,id))return false;t.recognizedSoundIds.push_back(id);}dialogue.push_back(std::move(t));}}
@@ -190,9 +190,16 @@ bool LearningCortex::load(const std::filesystem::path&path){
  for(const auto& visual:visuals)if(!addId(visual.id))return false;
  for(const auto& turn:dialogue){if(!addId(turn.id))return false;dialogueIds.insert(turn.id);dialogueParents.emplace(turn.id,turn.previousTurnId);for(const auto id:turn.recognizedSoundIds)if(!soundIds.count(id))return false;}
  for(const auto& turn:dialogue)if(turn.previousTurnId!=0&&!dialogueIds.count(turn.previousTurnId))return false;
+ std::unordered_map<std::uint64_t,std::uint8_t> visitState;
  for(const auto& turn:dialogue){
-  std::unordered_set<std::uint64_t> visited;std::uint64_t current=turn.id;
-  while(current!=0){if(!visited.insert(current).second)return false;const auto parent=dialogueParents.find(current);if(parent==dialogueParents.end())return false;current=parent->second;}
+  std::vector<std::uint64_t> path;std::uint64_t current=turn.id;
+  while(current!=0&&visitState[current]==0){
+   visitState[current]=1;path.push_back(current);
+   const auto parent=dialogueParents.find(current);if(parent==dialogueParents.end())return false;
+   current=parent->second;
+  }
+  if(current!=0&&visitState[current]==1)return false;
+  for(const auto id:path)visitState[id]=2;
  }
  if(next==0||next<=maxId)return false;
  sounds_=std::move(sounds);phrases_=std::move(phrases);visuals_=std::move(visuals);dialogueTurns_=std::move(dialogue);voice_=voice;nextId_=next;return true;
