@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
                             if (backupStatus.isNotBlank()) Text(backupStatus, style = MaterialTheme.typography.bodySmall)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Зрительный вход — камера")
-                                Switch(cameraEnabled, onCheckedChange = { if (it) requestCamera() else stopCamera() })
+                                Switch(cameraEnabled, onCheckedChange = { if (it) { showCameraWindow = true; requestCamera() } else { showCameraWindow = false; stopCamera() } })
                             }
                             Text(cameraStatus, style = MaterialTheme.typography.bodySmall)
                             if (cameraEnabled) {
