@@ -520,17 +520,18 @@ object BrainStateStore {
                     return false
                 }
             }
+            val importedLearningIncluded = stagedLearning.exists()
             val brainCopied = copyAtomically(stagedBrain, main)
-            val learningCopied = !stagedLearning.exists() || copyAtomically(stagedLearning, learn)
+            val learningCopied = !importedLearningIncluded || copyAtomically(stagedLearning, learn)
             val loadedBrain = brainCopied && NeuroCoreBridge.loadState(main.absolutePath)
-            val loadedLearning = loadedBrain && learningCopied && (!stagedLearning.exists() || NeuroCoreBridge.loadLearning(learn.absolutePath))
+            val loadedLearning = loadedBrain && learningCopied && (!importedLearningIncluded || NeuroCoreBridge.loadLearning(learn.absolutePath))
             stagingRoot.deleteRecursively()
             if (!loadedBrain || !loadedLearning) {
                 activeStateLoaded = false
                 setStatus(context, "Импорт не завершён. Резервные поколения не удалены; приложение остановило дальнейшее сохранение для защиты данных.")
                 return false
             }
-            if (!stagedLearning.exists()) {
+            if (!importedLearningIncluded) {
                 if (!NeuroCoreBridge.saveLearning(learn.absolutePath)) {
                     activeStateLoaded = false
                     setStatus(context, "Нейронная сеть загружена, но не удалось создать пустой обучающий профиль для согласованной пары.")
