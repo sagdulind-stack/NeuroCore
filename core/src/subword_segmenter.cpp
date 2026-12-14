@@ -32,7 +32,7 @@ float SubwordSegmenter::distance(const AcousticFeatureFrame& a,
     } else if ((a.pitchConfidence >= 0.35F) != (b.pitchConfidence >= 0.35F)) {
         pitch = 0.5;
     }
-    const double onset = std::min(1.0, std::abs(a.onset - b.onset));
+    const double onset = std::min(1.0, static_cast<double>(std::abs(a.onset - b.onset)));
     return static_cast<float>(std::clamp(0.72 * spectral + 0.18 * pitch + 0.10 * onset, 0.0, 1.0));
 }
 
