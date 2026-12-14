@@ -71,3 +71,8 @@ A phone microphone provides sampled digital audio. NeuroCore therefore cannot av
 ## Procedural voice prototype
 
 The C++ core now contains a first source-filter voice generator that can synthesize a short open-vowel-like sound without a pretrained TTS model or stored speech recording. Android has a control to play this first generated sound after the native library is built. This is not yet a learned word-speaking system: user-taught sounds still need to be mapped to vocal parameters and sequenced into syllables.
+
+
+## Android APK build
+
+A GitHub Actions workflow builds the Android debug APK on pushes to `main` and on manual workflow dispatch. The generated APK and the matching debug signing key are uploaded together as the `neurocore-debug-apk` artifact. Keep that signing key private and backed up; future update APKs must use the same signing identity to install over an existing app without uninstalling it.
