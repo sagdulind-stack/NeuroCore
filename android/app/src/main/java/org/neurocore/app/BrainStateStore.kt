@@ -24,6 +24,8 @@ object BrainStateStore {
     private const val STATE_FILE = "neurocore-state.bin"
     private const val PREFS = "neurocore_storage_status"
     private const val STATUS_KEY = "last_status"
+    private const val DIALOGUE_PREFS = "neurocore_dialogue_context"
+    private const val DIALOGUE_CONTEXT_KEY = "active_parent_turn"
     private const val STATE_SCHEMA = 6
     private const val BACKUP_COUNT = 3
     @Volatile private var activeStateLoaded = false
@@ -79,6 +81,22 @@ object BrainStateStore {
         }
     }
 
+    fun persistDialogueContext(context: Context, id: Long): Boolean {
+        if (!NeuroCoreBridge.setDialogueContext(id)) return false
+        context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
+            .edit().putLong(DIALOGUE_CONTEXT_KEY, id).apply()
+        return true
+    }
+
+    private fun restoreDialogueContext(context: Context) {
+        val prefs = context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(DIALOGUE_CONTEXT_KEY)) return
+        val id = prefs.getLong(DIALOGUE_CONTEXT_KEY, 0L)
+        if (!NeuroCoreBridge.setDialogueContext(id)) {
+            prefs.edit().remove(DIALOGUE_CONTEXT_KEY).apply()
+        }
+    }
+
     private fun backup(context: Context, index: Int) = File(context.filesDir, "$STATE_FILE.bak$index")
     private fun learningCandidates(context: Context) =
         listOf(learning(context)) + (1..BACKUP_COUNT).map { learningBackup(context, it) }
@@ -131,6 +149,7 @@ object BrainStateStore {
                     "Данные загружены из резервного поколения №$index в оперативную память, но копирование основной пары не завершено. Исходные копии сохранены.")
                 return@synchronized LoadResult.RECOVERED
             }
+            restoreDialogueContext(context)
             activeStateLoaded = true
             setStatus(context, if (hasLearningFiles)
                 "Нейронная сеть и обученные звуки, фразы и диалоги успешно загружены."
@@ -177,6 +196,8 @@ object BrainStateStore {
                 return@synchronized false
             }
             FileOutputStream(learn, true).use { it.fd.sync() }
+            context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
+                .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).apply()
             val learningHash = sha256(learn)
             val latestShard = LearningShardStore.latestRecord(context, "learning-cortex")
             if (latestShard?.sha256 != learningHash) {
