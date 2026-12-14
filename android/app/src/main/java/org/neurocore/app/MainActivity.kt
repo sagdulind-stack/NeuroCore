@@ -79,6 +79,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        micEnabled = BrainService.currentMicEnabled
+        selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
+        brainRunning = BrainService.currentBrainRunning
         engineStatus = NeuroCoreBridge.status()
         setContent {
             var teachingLabel by remember { mutableStateOf("") }
