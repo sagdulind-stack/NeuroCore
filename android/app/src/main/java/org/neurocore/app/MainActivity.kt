@@ -159,6 +159,11 @@ class MainActivity : ComponentActivity() {
                                 val visualId = visualParts.getOrNull(0)?.toLongOrNull() ?: 0L
                                 val visualLabel = visualParts.getOrNull(2).orEmpty()
                                 val visualText = if (visualId > 0L) " · зрительный образ: «$visualLabel»" else ""
+                                val segmentParts = NeuroCoreBridge.recognizeRecentSegment().split("|", limit = 4)
+                                val segmentId = segmentParts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                val segmentScore = ((segmentParts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
+                                val segmentLabel = segmentParts.getOrNull(2).orEmpty()
+                                val segmentText = if (segmentId > 0L) " · акустический фрагмент: «$segmentLabel» ($segmentScore%)" else ""
                                 liveRecognition = (if (found > 0L) {
                                     if (teachingResponseMode)
                                         "Выученный ответ: «$label» · сходство временной последовательности ${(score * 100).toInt()}%"
@@ -169,7 +174,7 @@ class MainActivity : ComponentActivity() {
                                         "Для этой фразы ещё не обучен ответ · сходство ${(score * 100).toInt()}%"
                                     else
                                         "Новый или пока неизвестный звуковой образ · сходство ${(score * 100).toInt()}%"
-                                }) + visualText
+                                }) + visualText + segmentText
                             } else {
                                 liveRecognition = "Слушаю. Пока не обнаружено достаточно выраженных звуковых признаков."
                             }
@@ -329,6 +334,16 @@ class MainActivity : ComponentActivity() {
                                 else "Не удалось обучить фразу: нужны минимум два уже знакомых слова и их отдельные произнесения."
                         }, enabled = phraseMeaning.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                             Text("Обучить последовательность последних слов")
+                        }
+                        OutlinedButton(onClick = {
+                            val parts = NeuroCoreBridge.recognizeRecentPhrase().split("|", limit = 3)
+                            val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                            val score = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
+                            val meaning = parts.getOrNull(2).orEmpty()
+                            teachingMessage = if (id > 0L) "Выученная последовательность: «$meaning» (№$id), сходство $score%."
+                                else "Текущая последовательность ещё не совпадает с обученной фразой."
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Проверить последние слова как фразу")
                         }
                         HorizontalDivider()
                         Text("Обучение многоходовому диалогу", style = MaterialTheme.typography.titleLarge)
