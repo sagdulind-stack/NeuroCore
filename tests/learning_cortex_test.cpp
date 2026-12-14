@@ -13,6 +13,9 @@ int main(){
  auto id2=c.teachSound("звук М","М",a);assert(id2==id); // close samples reinforce; user correction relabels prototype
  auto p=c.teachPhrase({id},"пользовательское значение");assert(p);assert(c.recognizePhrase({id}).id==p);
  auto v=c.teachVisual("чашка",{.1F,.9F,.2F});assert(v);assert(c.recognizeVisual({.1F,.9F,.2F}).id==v);
+ std::vector<float> regionDescriptor(27,0.0F);regionDescriptor[0]=.25F;regionDescriptor[7]=.8F;regionDescriptor[19]=.4F;
+ auto region=c.teachVisual("обученная область",regionDescriptor);assert(region);
+ assert(c.recognizeVisual(regionDescriptor).id==region);
  c.teachVoiceSample(120,130,.2F,.3F);assert(c.voiceProfile().samples==1);
  auto turn=c.teachDialogueTurn(0,{id},"привет","Здравствуй!");assert(turn);assert(c.recallDialogueTurn(0,{id}).response=="Здравствуй!");
  auto next=c.teachDialogueTurn(turn,{id},"как дела","Хорошо.");assert(next);assert(c.recallDialogueTurn(turn,{id}).response=="Хорошо.");
