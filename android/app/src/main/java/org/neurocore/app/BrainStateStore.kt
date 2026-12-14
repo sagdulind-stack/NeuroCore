@@ -103,7 +103,7 @@ object BrainStateStore {
 
     fun hasAnyState(context: Context): Boolean =
         primary(context).exists() || (1..BACKUP_COUNT).any { backup(context, it).exists() } ||
-            learningCandidates(context).any { it.exists() }
+            learningCandidates(context).any { it.exists() } || LearningShardStore.hasAnyShardFiles(context)
 
     fun load(context: Context): LoadResult = synchronized(NeuroCoreBridge.stateLock) {
         val main = primary(context)
