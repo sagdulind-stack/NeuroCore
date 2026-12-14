@@ -286,6 +286,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     const auto events = gVisual.processGrayFrame(transientPixels.data(),
         static_cast<std::size_t>(width), static_cast<std::size_t>(height));
     gCurrentVisualDescriptor = gVisual.describeGrayFrame(transientPixels.data(), static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    (void)gVisual.detectAndTrackRegions(transientPixels.data(), static_cast<std::size_t>(width), static_cast<std::size_t>(height));
     gVisualCue.clear();
     for (const auto& event : events) {
         gVisualCue.push_back(static_cast<neurocore::NeuronId>(256 + event.channel));
@@ -295,6 +296,17 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     }
     std::sort(gVisualCue.begin(), gVisualCue.end());
     gVisualCue.erase(std::unique(gVisualCue.begin(), gVisualCue.end()), gVisualCue.end());
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeVisualRegionSummary(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);std::ostringstream out;
+ for(const auto& r:gVisual.regions()){
+  if(out.tellp()>0)out<<" ; ";
+  out<<"track="<<r.trackId<<",x="<<std::fixed<<std::setprecision(2)<<r.centerX
+     <<",y="<<r.centerY<<",w="<<r.width<<",h="<<r.height
+     <<",area="<<r.areaFraction;
+ }
+ return env->NewStringUTF(out.str().c_str());
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeResetVisual(JNIEnv*, jobject) {
