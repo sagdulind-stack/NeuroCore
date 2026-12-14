@@ -158,8 +158,9 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentSegment(JNIEnv* env,j
  const auto match=gLearning.recognizeSoundSequence(gRecentAcousticSegments.back());
  const auto* sound=gLearning.findSound(match.id);if(!sound)return env->NewShortArray(0);
  const auto profile=gLearning.voiceProfile();
- const auto pcm=gVoice.generateLearnedSound(sound->prototype.spectrum,sound->prototype.pitchHz,
-  sound->prototype.pitchConfidence,sound->prototype.onset,240,profile.pitchScale);
+ const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
+ const auto& learnedFrames=sound->temporalPrototype.empty()?fallback:sound->temporalPrototype;
+ const auto pcm=gVoice.generateLearnedSequence(learnedFrames,32,profile.pitchScale);
  jshortArray result=env->NewShortArray(static_cast<jsize>(pcm.size()));
  if(result&&!pcm.empty())env->SetShortArrayRegion(result,0,static_cast<jsize>(pcm.size()),reinterpret_cast<const jshort*>(pcm.data()));
  return result;
@@ -173,8 +174,9 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentPhrase(JNIEnv* env,jo
   for(const auto& sequence:utterance){
    const auto match=gLearning.recognizeSoundSequence(sequence);
    const auto* sound=gLearning.findSound(match.id);if(!sound)return env->NewShortArray(0);
-   auto unit=gVoice.generateLearnedSound(sound->prototype.spectrum,sound->prototype.pitchHz,
-    sound->prototype.pitchConfidence,sound->prototype.onset,220,profile.pitchScale);
+   const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
+   const auto& learnedFrames=sound->temporalPrototype.empty()?fallback:sound->temporalPrototype;
+   auto unit=gVoice.generateLearnedSequence(learnedFrames,32,profile.pitchScale);
    output.insert(output.end(),unit.begin(),unit.end());
    output.insert(output.end(),static_cast<std::size_t>(16000*35/1000),0);
   }
@@ -784,8 +786,9 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateLatestUtterance(JNIEnv* env
   const auto match=gLearning.recognizeSoundSequence(sequence);
   const auto* sound=gLearning.findSound(match.id);
   if(!sound)return env->NewShortArray(0);
-  auto unit=gVoice.generateLearnedSound(sound->prototype.spectrum,sound->prototype.pitchHz,
-   sound->prototype.pitchConfidence,sound->prototype.onset,220,profile.pitchScale);
+  const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
+  const auto& learnedFrames=sound->temporalPrototype.empty()?fallback:sound->temporalPrototype;
+  auto unit=gVoice.generateLearnedSequence(learnedFrames,32,profile.pitchScale);
   output.insert(output.end(),unit.begin(),unit.end());
   output.insert(output.end(),static_cast<std::size_t>(16000*55/1000),0);
  }
