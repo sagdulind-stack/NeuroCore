@@ -16,6 +16,8 @@ import android.os.SystemClock
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.view.PreviewView
 import androidx.camera.lifecycle.ProcessCameraProvider
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -36,6 +38,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -52,6 +57,8 @@ class MainActivity : ComponentActivity() {
     private var selfSpeechEnabled by mutableStateOf(false)
     private var cameraStatus by mutableStateOf("Камера выключена; изображения не сохраняются.")
     private var cameraProvider: ProcessCameraProvider? = null
+    private var cameraPreview: Preview? = null
+    private var cameraPreviewView: PreviewView? = null
     private var cameraExecutor: ExecutorService? = null
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -121,6 +128,7 @@ class MainActivity : ComponentActivity() {
             var graphPanX by remember { mutableFloatStateOf(0f) }
             var graphPanY by remember { mutableFloatStateOf(0f) }
             var selectedTab by remember { mutableIntStateOf(0) }
+            var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
             val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос")
 
@@ -405,6 +413,11 @@ class MainActivity : ComponentActivity() {
                                 Switch(cameraEnabled, onCheckedChange = { if (it) requestCamera() else stopCamera() })
                             }
                             Text(cameraStatus, style = MaterialTheme.typography.bodySmall)
+                            if (cameraEnabled) {
+                                OutlinedButton(onClick = { showCameraWindow = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Открыть живое изображение камеры")
+                                }
+                            }
                             Text("При включённой камере NeuroCore автоматически запоминает редкие низкоуровневые зрительные образцы без названий. Позже можно подписать выбранную область вручную. Камера не записывает фото или видео.", style = MaterialTheme.typography.bodySmall)
                             Text("Выделенные визуальные области и треки", style = MaterialTheme.typography.titleMedium)
                             Text(visualRegionText, style = MaterialTheme.typography.bodySmall)
@@ -914,6 +927,51 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        if (showCameraWindow) {
+                            Dialog(
+                                onDismissRequest = { showCameraWindow = false },
+                                properties = DialogProperties(usePlatformDefaultWidth = false)
+                            ) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    shape = MaterialTheme.shapes.extraLarge,
+                                    tonalElevation = 8.dp
+                                ) {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                        ) {
+                                            Text("Что видит NeuroCore", style = MaterialTheme.typography.titleLarge)
+                                            TextButton(onClick = { showCameraWindow = false }) { Text("Закрыть") }
+                                        }
+                                        if (cameraEnabled) {
+                                            AndroidView(
+                                                factory = { context ->
+                                                    PreviewView(context).also { view ->
+                                                        view.scaleType = PreviewView.ScaleType.FILL_CENTER
+                                                        cameraPreviewView = view
+                                                        cameraPreview?.setSurfaceProvider(view.surfaceProvider)
+                                                    }
+                                                },
+                                                update = { view ->
+                                                    cameraPreviewView = view
+                                                    cameraPreview?.setSurfaceProvider(view.surfaceProvider)
+                                                },
+                                                modifier = Modifier.fillMaxWidth().height(420.dp)
+                                            )
+                                            Text("Это живое изображение с камеры. Параллельно NeuroCore анализирует уменьшенные кадры 96×96; фото и видео не записываются.", style = MaterialTheme.typography.bodySmall)
+                                        } else {
+                                            Text(cameraStatus)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Row(
                             Modifier.fillMaxWidth().padding(top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1004,6 +1062,9 @@ class MainActivity : ComponentActivity() {
                 if (!cameraEnabled || isFinishing || isDestroyed) return@addListener
                 cameraProvider = provider
                 val executor = cameraExecutor ?: Executors.newSingleThreadExecutor().also { cameraExecutor = it }
+                val preview = Preview.Builder().build()
+                cameraPreview = preview
+                cameraPreviewView?.let { preview.setSurfaceProvider(it.surfaceProvider) }
                 val analysis = ImageAnalysis.Builder()
                     .setTargetResolution(Size(96, 96))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -1035,8 +1096,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
-                cameraStatus = "Камера активна: анализирую кадры 96×96; файлы изображений не сохраняются."
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                cameraStatus = "Камера активна: изображение показывается в отдельном окне; анализирую кадры 96×96. Фото и видео не сохраняются."
             } catch (error: Exception) {
                 stopCamera()
                 cameraStatus = "Не удалось запустить камеру: ${error.message ?: "ошибка CameraX"}"
@@ -1048,6 +1109,8 @@ class MainActivity : ComponentActivity() {
         cameraEnabled = false
         try { cameraProvider?.unbindAll() } catch (_: Exception) { }
         cameraProvider = null
+        cameraPreview = null
+        cameraPreviewView = null
         cameraExecutor?.shutdownNow()
         cameraExecutor = null
         NeuroCoreBridge.resetVisual()
