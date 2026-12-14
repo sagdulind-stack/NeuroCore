@@ -447,10 +447,14 @@ class MainActivity : ComponentActivity() {
                             teachingMessage = if (saved) "Ход диалога №$id сохранён. Он стал текущим контекстом этой ветви." else "Не удалось создать ход: сначала обучи отдельные звуковые образцы, затем произнеси знакомый звук."
                         }, modifier = Modifier.fillMaxWidth()) { Text("Запомнить ход диалога") }
                         OutlinedButton(onClick = {
-                            val parts = NeuroCoreBridge.recallRecentDialogue().split("|", limit = 3)
+                            val textMatch = if (dialogueUserText.isNotBlank())
+                                NeuroCoreBridge.recallDialogueText(dialogueUserText.trim()) else "0|0|"
+                            val parts = (if (textMatch.substringBefore("|") != "0") textMatch
+                                else NeuroCoreBridge.recallRecentDialogue()).split("|", limit = 3)
                             val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
                             val response = parts.getOrNull(2).orEmpty()
-                            teachingMessage = if (id > 0L) "Ответ из контекста: $response" else "Для текущего контекста ответа пока нет."
+                            teachingMessage = if (id > 0L) "Ответ из контекста: $response"
+                                else "Для выбранной ветви нет точного текстового или звукового совпадения."
                         }, modifier = Modifier.fillMaxWidth()) { Text("Вспомнить следующий ответ") }
                         Text(teachingMessage, style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(
