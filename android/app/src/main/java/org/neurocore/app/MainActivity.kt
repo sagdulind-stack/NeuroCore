@@ -336,14 +336,14 @@ class MainActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = {
                                 val id = dialogueContextInput.toLongOrNull()
-                                val changed = id != null && NeuroCoreBridge.setDialogueContext(id)
+                                val changed = id != null && BrainStateStore.persistDialogueContext(this@MainActivity, id)
                                 if (changed) {
                                     dialogueContextDisplay = id!!
                                     teachingMessage = "Контекст переключён на ход №$id."
                                 } else teachingMessage = "Такого хода нет. Введи существующий ID или 0."
                             }, modifier = Modifier.weight(1f)) { Text("Выбрать ветку") }
                             OutlinedButton(onClick = {
-                                NeuroCoreBridge.resetDialogueContext()
+                                BrainStateStore.persistDialogueContext(this@MainActivity, 0L)
                                 dialogueContextDisplay = 0L
                                 dialogueContextInput = "0"
                                 teachingMessage = "Контекст сброшен к корню диалога."
