@@ -136,6 +136,36 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateVoice(JNIEnv* env, jobject,
     return result;
 }
 
+extern "C" JNIEXPORT jshortArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentSegment(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);
+ if(gRecentAcousticSegments.empty())return env->NewShortArray(0);
+ const auto match=gLearning.recognizeSoundSequence(gRecentAcousticSegments.back());
+ const auto* sound=gLearning.findSound(match.id);if(!sound)return env->NewShortArray(0);
+ const auto profile=gLearning.voiceProfile();
+ const auto pcm=gVoice.generateLearnedSound(sound->prototype.spectrum,sound->prototype.pitchHz,
+  sound->prototype.pitchConfidence,sound->prototype.onset,240,profile.pitchScale);
+ jshortArray result=env->NewShortArray(static_cast<jsize>(pcm.size()));
+ if(result&&!pcm.empty())env->SetShortArrayRegion(result,0,static_cast<jsize>(pcm.size()),reinterpret_cast<const jshort*>(pcm.data()));
+ return result;
+}
+extern "C" JNIEXPORT jshortArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentPhrase(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);std::vector<std::int16_t> output;
+ const auto profile=gLearning.voiceProfile();
+ for(const auto& cue:gRecentUtterances){
+  const auto match=gLearning.recognizeSound(acousticPattern(cue));
+  const auto* sound=gLearning.findSound(match.id);if(!sound)return env->NewShortArray(0);
+  auto unit=gVoice.generateLearnedSound(sound->prototype.spectrum,sound->prototype.pitchHz,
+   sound->prototype.pitchConfidence,sound->prototype.onset,220,profile.pitchScale);
+  output.insert(output.end(),unit.begin(),unit.end());
+  output.insert(output.end(),static_cast<std::size_t>(16000*45/1000),0);
+ }
+ if(output.empty()||output.size()>16000U*8U)return env->NewShortArray(0);
+ jshortArray result=env->NewShortArray(static_cast<jsize>(output.size()));
+ if(result)env->SetShortArrayRegion(result,0,static_cast<jsize>(output.size()),reinterpret_cast<const jshort*>(output.data()));
+ return result;
+}
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
