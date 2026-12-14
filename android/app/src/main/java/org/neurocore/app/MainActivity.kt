@@ -95,6 +95,10 @@ class MainActivity : ComponentActivity() {
             var cue by remember { mutableStateOf(intArrayOf()) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
             var memorySummary by remember { mutableStateOf("") }
+            var memoryEditId by remember { mutableStateOf("") }
+            var memoryEditLabel by remember { mutableStateOf("") }
+            var showForgetMemoryConfirm by remember { mutableStateOf(false) }
+            var memoryEditMessage by remember { mutableStateOf("") }
             var liveRecognition by remember { mutableStateOf("Ожидаю включения микрофона.") }
             var liveSequence by remember { mutableStateOf("") }
             var liveCueCount by remember { mutableIntStateOf(0) }
@@ -434,6 +438,48 @@ class MainActivity : ComponentActivity() {
                         if (memorySummary.isNotBlank()) {
                             Text("Нейронные воспоминания", style = MaterialTheme.typography.titleMedium)
                             Text(memorySummary)
+                        }
+                        Text("Редактирование отдельного энграма", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(value = memoryEditId, onValueChange = { memoryEditId = it.filter(Char::isDigit) },
+                            label = { Text("ID нейронного воспоминания") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = memoryEditLabel, onValueChange = { memoryEditLabel = it },
+                            label = { Text("Новая подпись") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                val id = memoryEditId.toLongOrNull() ?: 0L
+                                val changed = id > 0L && NeuroCoreBridge.relabelMemory(id, memoryEditLabel.trim())
+                                if (changed) {
+                                    BrainStateStore.save(this@MainActivity)
+                                    memorySummary = NeuroCoreBridge.memorySummary()
+                                    memoryEditMessage = "Подпись воспоминания обновлена."
+                                } else memoryEditMessage = "Не удалось изменить воспоминание: проверь ID и подпись."
+                            }, enabled = memoryEditId.isNotBlank() && memoryEditLabel.isNotBlank(),
+                                modifier = Modifier.weight(1f)) { Text("Переименовать") }
+                            OutlinedButton(onClick = { showForgetMemoryConfirm = true },
+                                enabled = memoryEditId.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Удалить") }
+                        }
+                        if (memoryEditMessage.isNotBlank()) Text(memoryEditMessage, style = MaterialTheme.typography.bodySmall)
+                        if (showForgetMemoryConfirm) {
+                            AlertDialog(
+                                onDismissRequest = { showForgetMemoryConfirm = false },
+                                title = { Text("Удалить нейронное воспоминание?") },
+                                text = { Text("Будет удалён выбранный энграм и его связанные синапсы. Отменить это действие можно только восстановлением резервной копии.") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        showForgetMemoryConfirm = false
+                                        val id = memoryEditId.toLongOrNull() ?: 0L
+                                        val removed = id > 0L && NeuroCoreBridge.forgetMemory(id)
+                                        if (removed) {
+                                            BrainStateStore.save(this@MainActivity)
+                                            memorySummary = NeuroCoreBridge.memorySummary()
+                                            memoryEditMessage = "Энграм удалён и новое состояние сохранено."
+                                        } else memoryEditMessage = "Воспоминание с таким ID не найдено."
+                                    }) { Text("Удалить окончательно") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showForgetMemoryConfirm = false }) { Text("Отмена") }
+                                }
+                            )
                         }
                         HorizontalDivider()
                         Text("Визуализатор нейронной сети", style = MaterialTheme.typography.titleLarge)
