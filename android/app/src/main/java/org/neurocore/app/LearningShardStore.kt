@@ -117,21 +117,28 @@ object LearningShardStore {
 
     @Synchronized
     fun verify(context: Context, id: String): Boolean {
-        val record = readRecords(context).firstOrNull { it.id == id } ?: return false
-        val digest = MessageDigest.getInstance("SHA-256")
-        var size = 0L
-        openRecord(context, id).use { stream ->
+        return try {
+            val record = readRecords(context).firstOrNull { it.id == id } ?: return false
+            val digest = MessageDigest.getInstance("SHA-256")
+            var size = 0L
             val bytes = ByteArray(1024 * 1024)
-            while (true) {
-                val n = stream.read(bytes)
-                if (n < 0) break
-                digest.update(bytes, 0, n)
-                size += n
+            try {
+                openRecord(context, id).use { stream ->
+                    while (true) {
+                        val n = stream.read(bytes)
+                        if (n < 0) break
+                        digest.update(bytes, 0, n)
+                        size += n
+                    }
+                }
+            } finally {
+                bytes.fill(0)
             }
-            bytes.fill(0)
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            size == record.size && hash == record.sha256
+        } catch (_: Exception) {
+            false
         }
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }
-        return size == record.size && hash == record.sha256
     }
 
     private fun readRecords(context: Context): List<Record> {
