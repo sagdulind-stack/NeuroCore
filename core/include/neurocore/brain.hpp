@@ -62,6 +62,8 @@ public:
     std::uint64_t teachMemory(const std::string& label, const std::vector<NeuronId>& cueNeurons);
     std::uint64_t findMemory(const std::vector<NeuronId>& cueNeurons) const;
     MemoryMatch matchMemory(const std::vector<NeuronId>& cueNeurons) const;
+    bool relabelMemory(std::uint64_t id, const std::string& label);
+    bool forgetMemory(std::uint64_t id);
     std::uint64_t teachAssociation(const std::string& response, const std::vector<NeuronId>& cueNeurons);
     AssociationMatch matchAssociation(const std::vector<NeuronId>& cueNeurons) const;
     std::uint64_t teachTemporalAssociation(const std::string& response, const std::vector<std::vector<NeuronId>>& frames);
