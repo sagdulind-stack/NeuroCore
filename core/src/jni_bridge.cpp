@@ -122,7 +122,7 @@ jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& valu
 extern "C" JNIEXPORT jshortArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateVoice(JNIEnv* env, jobject, jint durationMs) {
     std::lock_guard<std::mutex> lock(gMutex);
-    const auto pcm = gVoice.generateOpenVowel(durationMs);
+    const auto profile = gLearning.voiceProfile();\n    const auto pcm = gVoice.generateOpenVowel(durationMs, profile.pitchScale, profile.formantScale, profile.breathiness);
     jshortArray result = env->NewShortArray(static_cast<jsize>(pcm.size()));
     if (!result || pcm.empty()) return result;
     std::vector<jshort> converted(pcm.begin(), pcm.end());
