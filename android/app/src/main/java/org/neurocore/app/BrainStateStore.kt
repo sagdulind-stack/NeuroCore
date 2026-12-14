@@ -192,6 +192,28 @@ object BrainStateStore {
         }
     }
 
+    private fun primaryPairCommitted(context: Context, brain: File, learningFile: File?): Boolean {
+        val metadata = File(context.filesDir, STATE_FILE + ".meta")
+        if (!metadata.isFile) return true
+        return try {
+            val fields = metadata.readLines().mapNotNull {
+                val split = it.split("=", limit = 2)
+                if (split.size == 2) split[0] to split[1] else null
+            }.toMap()
+            val expectedBrain = fields["brain_sha256"]
+            val expectedLearning = fields["learning_sha256"]
+            if (expectedBrain == null && expectedLearning == null) return true
+            val actualBrain = sha256(brain)
+            val actualLearning = if (learningFile?.isFile == true) sha256(learningFile) else ""
+            if (actualBrain == expectedBrain && actualLearning == expectedLearning) return true
+            val pair = latestSnapshotPair(context)
+            pair != null && pair.neural.sha256 == actualBrain &&
+                pair.learning.sha256 == actualLearning
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun hasLearningShardData(context: Context): Boolean {
         return try {
             LearningShardStore.records(context).any { it.kind == "learning-cortex" } ||
@@ -242,6 +264,7 @@ object BrainStateStore {
             val sidecar = sidecars[index]
             if (hasLearningFiles && (!sidecar.isFile ||
                     !NeuroCoreBridge.validateLearning(sidecar.absolutePath))) continue
+            if (index == 0 && !primaryPairCommitted(context, candidate, if (hasLearningFiles) sidecar else null)) continue
             if (!NeuroCoreBridge.loadState(candidate.absolutePath)) continue
             if (hasLearningFiles && !NeuroCoreBridge.loadLearning(sidecar.absolutePath)) continue
 
@@ -249,7 +272,10 @@ object BrainStateStore {
                 val restoredBrain = copyAtomically(candidate, main)
                 val restoredLearning = !hasLearningFiles || copyAtomically(sidecar, learning(context))
                 val restored = restoredBrain && restoredLearning
-                if (restored) restoreDialogueContext(context)
+                if (restored) {
+                    restoreDialogueContext(context)
+                    try { writeMetadata(context) } catch (_: Exception) { }
+                }
                 activeStateLoaded = restored
                 setStatus(context, if (restored)
                     "Нейронная сеть и обучение восстановлены из резервного поколения №$index. Исходные копии сохранены."
@@ -258,6 +284,7 @@ object BrainStateStore {
                 return@synchronized LoadResult.RECOVERED
             }
             restoreDialogueContext(context)
+            try { writeMetadata(context) } catch (_: Exception) { }
             activeStateLoaded = true
             setStatus(context, if (hasLearningFiles)
                 "Нейронная сеть и обученные звуки, фразы и диалоги успешно загружены."
@@ -505,10 +532,15 @@ object BrainStateStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(STATUS_KEY, "").orEmpty()
 
     private fun writeMetadata(context: Context) {
-        val metadata = File(context.filesDir, "$STATE_FILE.meta")
-        val temp = File(context.filesDir, "$STATE_FILE.meta.tmp")
+        val metadata = File(context.filesDir, STATE_FILE + ".meta")
+        val temp = File(context.filesDir, STATE_FILE + ".meta.tmp")
+        val brainHash = if (primary(context).isFile) sha256(primary(context)) else ""
+        val learningFile = learning(context)
+        val learningHash = if (learningFile.isFile) sha256(learningFile) else ""
         FileOutputStream(temp).use { stream ->
-            stream.write("state_schema=$STATE_SCHEMA\napp_version=0.7.0-dev\nsaved_at_ms=${System.currentTimeMillis()}\n".toByteArray(Charsets.UTF_8))
+            val content = "state_schema=" + STATE_SCHEMA + "\napp_version=0.7.0-dev\nsaved_at_ms=" +
+                System.currentTimeMillis() + "\nbrain_sha256=" + brainHash + "\nlearning_sha256=" + learningHash + "\n"
+            stream.write(content.toByteArray(Charsets.UTF_8))
             stream.fd.sync()
         }
         Files.move(temp.toPath(), metadata.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
