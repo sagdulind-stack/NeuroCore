@@ -87,12 +87,12 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 ## User-taught learning cortex and large memory
 - [x] Add source prototype for user-supervised acoustic prototypes and sound-to-written-form associations (no built-in alphabet or phoneme dictionary)
 - [x] Add ordered user-taught phrase traces over learned sound IDs
-- [x] Add visual descriptor prototype learning API (requires a semantic descriptor producer before camera objects can be recognized)
+- [x] Add whole-frame and user-labelled 27-value visual-region descriptor learning; semantic category recognition remains outstanding
 - [x] Add bounded voice-profile adaptation statistics from user-provided samples
-- [x] Add separate Android append-only 90 GiB learning shard store with 64 MiB chunks, SHA-256 verification, free-space checks, content-hash deduplication for LearningCortex snapshots, recovery of a missing/corrupt sidecar and atomic versioned manifest publication
+- [x] Add separate Android append-only 90 GiB learning shard store with 64 MiB chunks, SHA-256 verification, free-space checks, content-hash deduplication, paired neural/learning snapshot records, primary pair hash commit markers and atomic versioned manifest publication
 - [x] Expose LearningCortex teaching/recall and sidecar persistence methods through JNI and the Kotlin bridge
 - [x] Add Android teaching controls for user-labelled acoustic segments, visual prototypes and multi-word phrase traces
-- [ ] Build a semantic visual descriptor producer; current 8x8 appearance descriptors and five-value region descriptors remain low-level
+- [ ] Build a semantic visual descriptor producer; current 8x8 appearance and 27-value region descriptors remain low-level
 - [x] Archive the existing native neural checkpoint as 64 MiB verified shard chunks and restore a verified snapshot if local copies fail; [ ] replace the 256 MiB native checkpoint format with a truly streaming/sharded graph serializer and transactional restore
 - [x] Add temporal acoustic sequence alignment, explicit user-taught grapheme mapping and branch-aware multi-turn retrieval; [ ] add validated phoneme/letter alignment, self-supervised learning and generative reasoning
 - [x] Add grayscale connected-component region segmentation, centroid/shape tracking and user-labelled 27-value region prototypes; [ ] add semantic object recognition and robust tracking across angle, lighting and occlusion
@@ -111,7 +111,7 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [x] Add approximate synthesis from a user-taught segment's spectral/pitch prototype and concatenation of recognized learned units; [ ] implement natural consonant articulation, coarticulation and general word-level TTS
 - [x] Add explicit dialogue parent-turn selection, branch continuation and reset-to-root controls; the selected branch pointer is persisted across app restarts and validated against the loaded dialogue graph
 - [x] Archive neural graph and LearningCortex snapshots in verified shards; [ ] persist and restore the active full neural graph incrementally without loading a monolithic checkpoint (the current native payload remains capped at 256 MiB)
-- [ ] Add robust object segmentation, invariance across camera angle/lighting and multi-object tracking
+- [ ] Improve region segmentation and track continuity under occlusion, camera motion, rotation and strong lighting changes
 
 ## Newly completed source work (not yet built or runtime-tested)
 - [x] Temporal acoustic prototypes now retain up to 64 per-frame feature vectors and use DTW-like matching; sidecar format v3 loads v1/v2.
