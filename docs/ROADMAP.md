@@ -89,9 +89,9 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [x] Add ordered user-taught phrase traces over learned sound IDs
 - [x] Add visual descriptor prototype learning API (requires a semantic descriptor producer before camera objects can be recognized)
 - [x] Add bounded voice-profile adaptation statistics from user-provided samples
-- [x] Add separate Android append-only 90 GiB learning shard store with 64 MiB chunks, SHA-256 verification, free-space checks and atomic manifest publication
+- [x] Add separate Android append-only 90 GiB learning shard store with 64 MiB chunks, SHA-256 verification, free-space checks, content-hash deduplication for LearningCortex snapshots, recovery of a missing/corrupt sidecar and atomic versioned manifest publication
 - [x] Expose LearningCortex teaching/recall and sidecar persistence methods through JNI and the Kotlin bridge
-- [ ] Add Android teaching screens and connect live segmented acoustic frames to sound prototypes
+- [x] Add Android teaching controls for user-labelled acoustic segments, visual prototypes and multi-word phrase traces
 - [ ] Connect visual feature extraction to a stable semantic descriptor producer
 - [ ] Replace the 256 MiB monolithic native checkpoint path with a streaming/sharded neural graph serializer and transactional restore
 - [ ] Add robust phoneme/letter alignment, self-supervised representation learning and multi-turn generative dialogue
@@ -109,6 +109,6 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [x] Use learned voice-profile pitch, formant and breathiness parameters in the procedural vowel generator
 - [ ] Replace the current coarse acoustic prototype with temporal feature-sequence alignment for robust phoneme/syllable recognition
 - [ ] Learn and synthesize user-taught consonants, coarticulation and arbitrary words; current synthesizer still generates only an open-vowel-like sound
-- [ ] Make dialogue context branching explicit and let the user reset/select conversation threads; current context follows the most recently stored turn
-- [ ] Persist and stream the full neural graph, learning cortex, dialogue graph and visual exemplars through the 90 GiB shard store; current core checkpoint remains capped at 256 MiB and shard store is not yet the graph serializer
+- [x] Add explicit dialogue parent-turn selection, branch continuation and reset-to-root controls; the active branch pointer is restored to the latest saved turn after app restart
+- [ ] Persist and stream the full neural graph, synapses, dialogue graph and visual exemplars through the 90 GiB shard store; LearningCortex snapshots are archived, but the native graph checkpoint remains capped at 256 MiB and is not yet sharded
 - [ ] Add robust object segmentation, invariance across camera angle/lighting and multi-object tracking
