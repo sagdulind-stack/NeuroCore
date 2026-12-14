@@ -53,6 +53,10 @@ Self-speech is independently opt-in. After a learned acoustic unit reaches three
 
 Camera input remains independently controlled and bound to the foreground Activity. The current app does not run camera capture in the background. Android background camera restrictions are respected; the camera stops when the Activity leaves the foreground. Audio capture can continue in the user-started microphone foreground service, subject to OS and vendor policies.
 
+## Temporal learned speech composition
+
+The voice synthesizer now accepts up to 64 stored acoustic frames and synthesizes each frame from its learned spectrum, pitch confidence, pitch and onset, with a short overlap crossfade between frames. JNI uses the stored temporal prototype when replaying a recognized learned unit and composes a recent utterance from its recognized units. An optional text composer performs longest-match lookup over written forms explicitly attached by the user, then concatenates the corresponding learned units. If any portion of the entered form is unknown, playback is rejected instead of guessed. This provides a first user-taught word-composition path without a pretrained alphabet or TTS model; it remains approximate and is not natural coarticulated speech.
+
 ## Procedural voice prototype
 
 The first voice milestone adds a native C++ source-filter synthesizer. It generates an open-vowel-like sound from a periodic excitation and three broad formant bands, then returns temporary PCM samples to Android AudioTrack for playback. No pretrained TTS model, recorded voice, cloud service or stored raw speech is used.
@@ -82,6 +86,12 @@ Newly taught auditory patterns may contain up to 256 sensory IDs: the original 2
 Each response association stores an ordered sequence of up to eight sparse acoustic frames. The JNI adapter reconstructs frame groups from the existing utterance-relative spectral, pitch and onset feature IDs and, when the camera is enabled, appends the current visual feature set as a separate ninth context frame. The core compares two sequences using dynamic time warping with per-frame Jaccard distance. This allows limited timing variation while retaining coarse order. The matcher also requires the visual modality to agree: a sequence taught with a visual context is not treated as an audio-only match. Teaching a sufficiently similar sequence updates the existing response and reinforcement count; a dissimilar sequence creates a separate record. This is temporal pattern matching, not phoneme recognition or a language model.
 
 The v5 state appends temporal response associations after the v4 association records. The v6 state appends user-taught temporal sound engrams after those. Loaders for v1-v5 remain supported; old states start with empty newer collections and are upgraded on their next save. Existing engrams and v4 response associations retain their data.
+
+## Temporal visual memory and cross-modal episodes
+
+The Android observer samples a normalized 256-value frame descriptor together with up to 16 tracked region position/size/area records. Eight sampled observations form a temporal visual sequence. LearningCortex v4 compares these sequences with a DTW-like cosine distance, reinforces similar sequences and persists them separately from static visual prototypes. This is a low-level temporal pattern representation, not semantic object recognition.
+
+When an utterance completes while the camera is enabled, the native observer links the most recent visual prototype ID with the recognized acoustic unit IDs. These cross-modal traces are persisted in the LearningCortex sidecar and can be reinforced by repeated co-occurrence. They represent temporal co-occurrence only; no causal or semantic meaning is inferred automatically.
 
 ## Visual perception input
 
@@ -123,6 +133,6 @@ A bounded C++ segmenter receives one acoustic feature frame per 20 ms audio chun
 - A user may label the latest segment as a sound/sub-word unit and separately enter the written letter/grapheme. The app can concatenate the graphemes from recognized units. The detected boundary is a signal-change candidate, not a guaranteed phoneme boundary.
 - Dialogue turns form a directed chain: previous learned turn ID, current recognized sound ID, user-provided text and user-provided response. Retrieval is conditioned on the previous turn.
 - The Android flow supports selecting a parent turn, creating branches, resetting to root, persisting the selected branch, and retrieving by recognized sound-unit sequence or exact user text. It still cannot perform free-form reasoning or generate a novel answer.
-- LearningCortex sidecar format v3 stores dialogue turns and temporal acoustic unit sequences, and continues to load v1/v2 sidecars.
+- LearningCortex sidecar format v4 stores dialogue turns, temporal acoustic unit sequences, temporal visual sequences and cross-modal audio/visual traces, and continues to load v1-v3 sidecars.
 - Visual exemplars now use a 256-value descriptor: 8x8 average luminance, 8x8 horizontal-gradient magnitude, 8x8 vertical-gradient magnitude and a 64-bin intensity histogram. This is a simple appearance descriptor, not semantic object understanding.
 - The procedural voice generator applies learned pitch/formant/breathiness controls and can synthesize approximate learned acoustic units from their spectral/pitch prototypes, then concatenate recent recognized units. It still cannot synthesize natural arbitrary words or coarticulated speech.
