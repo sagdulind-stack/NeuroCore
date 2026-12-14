@@ -35,6 +35,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
@@ -123,17 +125,19 @@ class MainActivity : ComponentActivity() {
 
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
-                    primary = Color(0xFFB7C7FF),
-                    secondary = Color(0xFF8DD9C8),
-                    background = Color(0xFF0B0D12),
-                    surface = Color(0xFF151922),
-                    surfaceVariant = Color(0xFF242A35)
+                    primary = Color(0xFF58BFFF),
+                    secondary = Color(0xFFB56CFF),
+                    tertiary = Color(0xFF18D7E8),
+                    background = Color(0xFF070B1B),
+                    surface = Color(0xFF10172B),
+                    surfaceVariant = Color(0xFF1B2540)
                 ) else lightColorScheme(
-                    primary = Color(0xFF4057C8),
-                    secondary = Color(0xFF087F70),
-                    background = Color(0xFFF4F6FB),
+                    primary = Color(0xFF176BDB),
+                    secondary = Color(0xFF7546D8),
+                    tertiary = Color(0xFF079DBB),
+                    background = Color(0xFFF3F6FF),
                     surface = Color(0xFFFFFFFF),
-                    surfaceVariant = Color(0xFFE9EDF5)
+                    surfaceVariant = Color(0xFFE8EEFF)
                 )
             ) {
                 LaunchedEffect(Unit) {
@@ -258,15 +262,22 @@ class MainActivity : ComponentActivity() {
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column {
-                                Text("NeuroCore", style = MaterialTheme.typography.headlineMedium)
-                                Text("Искусственный мозг · локальное обучение", style = MaterialTheme.typography.bodySmall,
+                            Image(
+                                painter = painterResource(id = org.neurocore.app.R.drawable.ic_neurocore_brain),
+                                contentDescription = "Логотип NeuroCore — светящийся нейронный мозг",
+                                modifier = Modifier.size(54.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text("NeuroCore", style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onBackground)
+                                Text("Твой виртуальный мозг", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-                                Text(if (darkTheme) "Тёмная тема" else "Светлая тема",
+                            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text(if (darkTheme) "Тёмная" else "Светлая",
                                     style = MaterialTheme.typography.labelSmall)
                                 Switch(checked = darkTheme, onCheckedChange = { enabled ->
                                     darkTheme = enabled
@@ -275,37 +286,98 @@ class MainActivity : ComponentActivity() {
                                 })
                             }
                         }
-                        ScrollableTabRow(
-                            selectedTabIndex = selectedTab,
-                            edgePadding = 0.dp,
-                            containerColor = MaterialTheme.colorScheme.background,
-                            contentColor = MaterialTheme.colorScheme.primary
-                        ) {
-                            tabTitles.forEachIndexed { index, title ->
-                                Tab(
-                                    selected = selectedTab == index,
-                                    onClick = { selectedTab = index },
-                                    text = { Text(title, maxLines = 1) }
-                                )
-                            }
-                        }
                         if (selectedTab == 0) {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = if (darkTheme) Color(0xFF101A3A) else Color(0xFFEAF1FF)),
+                                shape = MaterialTheme.shapes.extraLarge
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = org.neurocore.app.R.drawable.ic_neurocore_brain),
+                                        contentDescription = "Нейронный мозг NeuroCore",
+                                        modifier = Modifier.size(118.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text(if (brainRunning) "● Мозг активен" else "○ Мозг остановлен",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (brainRunning) Color(0xFF08B86A) else MaterialTheme.colorScheme.onSurface)
+                                        Text("Твой виртуальный мозг", style = MaterialTheme.typography.bodySmall)
+                                        Text(if (micEnabled) "Слуховой вход включён" else "Ожидает обучения",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
                             Card(Modifier.fillMaxWidth()) {
                                 Column(
                                     Modifier.fillMaxWidth().padding(18.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                            Text("Состояние мозга", style = MaterialTheme.typography.titleLarge)
-                            Text("Экспериментальный искусственный мозг")
-                            Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
-                            Text(engineStatus)
-                            Text("Первое обучение не требует текста: включи слух и оставь NeuroCore воспринимать звуки. После каждой завершённой фразы он автоматически сохраняет компактные акустические последовательности. Подпись, букву или слово можно добавить позже — это необязательная подсказка.")
-                            OutlinedButton(
-                                onClick = { requestMic() },
-                                enabled = !micEnabled,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (micEnabled) "Микрофон уже включён" else "Начать обучение — включить микрофон") }
-    
+                                    Text("Состояние мозга", style = MaterialTheme.typography.titleLarge)
+                                    Text("Экспериментальный искусственный мозг")
+                                    Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
+                                    Text(engineStatus)
+                                    Text("Первое обучение не требует текста: включи слух и оставь NeuroCore воспринимать звуки. После каждой завершённой фразы он автоматически сохраняет компактные акустические последовательности. Подпись, букву или слово можно добавить позже — это необязательная подсказка.")
+                                    OutlinedButton(
+                                        onClick = { requestMic() },
+                                        enabled = !micEnabled,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (micEnabled) "Микрофон уже включён" else "Начать обучение — включить микрофон") }
+                                }
+                            }
+                            Text("Возможности NeuroCore", style = MaterialTheme.typography.titleLarge)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Card(onClick = { selectedTab = 2 }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("🎓", style = MaterialTheme.typography.headlineSmall)
+                                        Text("Обучение", style = MaterialTheme.typography.titleSmall)
+                                        Text("Учись с нуля", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                Card(onClick = { selectedTab = 2 }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("♫", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("Слух", style = MaterialTheme.typography.titleSmall)
+                                        Text("Распознавание звука", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Card(onClick = { selectedTab = 3 }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("▤", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("Память", style = MaterialTheme.typography.titleSmall)
+                                        Text("Выученные знания", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                Card(onClick = { selectedTab = 4 }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("⌘", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
+                                        Text("Сеть", style = MaterialTheme.typography.titleSmall)
+                                        Text("Нейронные связи", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Card(onClick = { selectedTab = 5 }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("〰", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("Голос", style = MaterialTheme.typography.titleSmall)
+                                        Text("Синтез звука", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                Card(onClick = { selectedTab = 1 }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("⚙", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
+                                        Text("Настройки", style = MaterialTheme.typography.titleSmall)
+                                        Text("Параметры и защита", style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }
                         }
@@ -838,6 +910,41 @@ class MainActivity : ComponentActivity() {
                             HorizontalDivider()
                             Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
                             Text("Камера обрабатывает уменьшенные серые кадры и отслеживает до 16 визуальных областей между кадрами. Восьмикадровые временные образцы сохраняют изменения сцены и траектории областей; при одновременно включённых камере и микрофоне образцы связываются с совпавшими звуковыми единицами. Это низкоуровневое обучение движениям и совместным событиям, а не готовое семантическое распознавание объектов. Фото и видеофайлы не создаются. Камера работает только пока приложение открыто на экране.")
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val navItems = listOf(
+                                Triple("⌂", "Главная", 0),
+                                Triple("◇", "Возможности", 2),
+                                Triple("▤", "Журнал", 3),
+                                Triple("⚙", "Настройки", 1)
+                            )
+                            navItems.forEach { item ->
+                                val active = when (item.third) {
+                                    2 -> selectedTab == 2 || selectedTab == 4 || selectedTab == 5
+                                    else -> selectedTab == item.third
+                                }
+                                Card(
+                                    onClick = { selectedTab = item.third },
+                                    modifier = Modifier.weight(1f),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            else MaterialTheme.colorScheme.surface
+                                    )
+                                ) {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 3.dp),
+                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                                    ) {
+                                        Text(item.first, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.titleMedium)
+                                        Text(item.second, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    }
                                 }
                             }
                         }
