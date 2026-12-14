@@ -10,7 +10,7 @@ namespace neurocore {
 class VoiceSynth {
 public:
     explicit VoiceSynth(int sampleRate = 16000);
-    std::vector<std::int16_t> generateOpenVowel(int durationMs = 650) const;
+    std::vector<std::int16_t> generateOpenVowel(int durationMs = 650) const;\n    std::vector<std::int16_t> generateOpenVowel(int durationMs, float pitchScale, float formantScale, float breathiness) const;
 private:
     int sampleRate_;
 };
