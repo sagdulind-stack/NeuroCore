@@ -1,5 +1,6 @@
 #include "neurocore/learning_cortex.hpp"
 #include <cassert>
+#include <algorithm>
 #include <filesystem>
 int main(){
  neurocore::LearningCortex c; neurocore::AcousticPattern a{};a.spectrum[3]=1;a.spectrum[8]=.5F;a.pitchHz=220;a.pitchConfidence=.9F;
@@ -23,6 +24,12 @@ int main(){
  auto id2=c.teachSound("звук М","М",a);assert(id2==id); // close samples reinforce; user correction relabels prototype
  auto p=c.teachPhrase({id},"пользовательское значение");assert(p);assert(c.recognizePhrase({id}).id==p);
  auto v=c.teachVisual("чашка",{.1F,.9F,.2F});assert(v);assert(c.recognizeVisual({.1F,.9F,.2F}).id==v);
+ auto anonymousVisual=c.teachVisual("",{.7F,.1F,.4F});assert(anonymousVisual);
+ assert(c.teachVisual("",{.7F,.1F,.4F})==anonymousVisual);
+ assert(c.teachVisual("позже подписано",{.7F,.1F,.4F})==anonymousVisual);
+ assert(c.teachVisual("",{.7F,.1F,.4F})==anonymousVisual);
+ auto visualIt=std::find_if(c.visuals().begin(),c.visuals().end(),[&](const auto& item){return item.id==anonymousVisual;});
+ assert(visualIt!=c.visuals().end()&&visualIt->userLabel=="позже подписано");
  std::vector<float> regionDescriptor(27,0.0F);regionDescriptor[0]=.25F;regionDescriptor[7]=.8F;regionDescriptor[19]=.4F;
  auto region=c.teachVisual("обученная область",regionDescriptor);assert(region);
  assert(c.recognizeVisual(regionDescriptor).id==region);
