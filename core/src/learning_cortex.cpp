@@ -15,7 +15,29 @@ template<class T> void put(std::ostream& o,const T& v){o.write(reinterpret_cast<
 template<class T> bool get(std::istream& i,T& v){return static_cast<bool>(i.read(reinterpret_cast<char*>(&v),sizeof(T)));}
 bool putString(std::ostream& o,const std::string& s){if(s.size()>65536)return false;std::uint32_t n=static_cast<std::uint32_t>(s.size());put(o,n);o.write(s.data(),n);return static_cast<bool>(o);}
 bool getString(std::istream& i,std::string& s){std::uint32_t n{};if(!get(i,n)||n>65536)return false;s.resize(n);return static_cast<bool>(i.read(s.data(),n));}
-constexpr std::uint32_t kVersion=3;
+constexpr std::uint32_t kVersion=4;
+}
+
+float visualSequenceSimilarity(const std::vector<std::vector<float>>& a,const std::vector<std::vector<float>>& b) {
+ if(a.empty()||b.empty()||a.size()>32||b.size()>32||a.front().empty()||a.front().size()!=b.front().size())return 0.0F;
+ const auto similarity=[](const std::vector<float>& x,const std::vector<float>& y){
+  if(x.size()!=y.size()||x.empty())return 0.0F;
+  double dot=0,xx=0,yy=0;
+  for(std::size_t k=0;k<x.size();++k){dot+=x[k]*y[k];xx+=x[k]*x[k];yy+=y[k]*y[k];}
+  if(xx*yy<1e-12)return 0.0F;
+  return static_cast<float>(std::clamp(dot/std::sqrt(xx*yy),0.0,1.0));
+ };
+ for(const auto& frame:a)if(frame.size()!=a.front().size())return 0.0F;
+ for(const auto& frame:b)if(frame.size()!=a.front().size())return 0.0F;
+ std::vector<std::vector<float>> dp(a.size()+1,std::vector<float>(b.size()+1,1e6F));
+ dp[0][0]=0.0F;
+ for(std::size_t i=1;i<=a.size();++i)dp[i][0]=static_cast<float>(i)*0.25F;
+ for(std::size_t j=1;j<=b.size();++j)dp[0][j]=static_cast<float>(j)*0.25F;
+ for(std::size_t i=1;i<=a.size();++i)for(std::size_t j=1;j<=b.size();++j){
+  const float cost=1.0F-similarity(a[i-1],b[j-1]);
+  dp[i][j]=cost+std::min({dp[i-1][j],dp[i][j-1],dp[i-1][j-1]});
+ }
+ return std::clamp(1.0F-dp.back().back()/static_cast<float>(std::max(a.size(),b.size())),0.0F,1.0F);
 }
 float LearningCortex::acousticSimilarity(const AcousticPattern&a,const AcousticPattern&b) noexcept {
  double dot=0,aa=0,bb=0;
@@ -175,6 +197,54 @@ VisualMatch LearningCortex::recognizeVisual(const std::vector<float>&d)const{
  return out;
 }
 
+
+std::uint64_t LearningCortex::teachVisualSequence(const std::vector<std::vector<float>>& frames){
+ if(frames.empty()||frames.size()>32||frames.front().empty()||frames.front().size()>65536)return 0;
+ const auto dimensions=frames.front().size();
+ for(const auto& frame:frames){if(frame.size()!=dimensions)return 0;for(float value:frame)if(!std::isfinite(value))return 0;}
+ const auto match=recognizeVisualSequence(frames);
+ if(match.id&&match.confidence>=0.88F){
+  auto it=std::find_if(visualSequences_.begin(),visualSequences_.end(),[&](const auto& item){return item.id==match.id;});
+  if(it!=visualSequences_.end()){
+   const std::size_t length=std::max(it->frames.size(),frames.size());
+   std::vector<std::vector<float>> merged(length,std::vector<float>(dimensions,0.0F));
+   for(std::size_t i=0;i<length;i++){
+    const auto& oldFrame=it->frames[std::min(it->frames.size()-1,i*(it->frames.size()-1)/std::max<std::size_t>(1,length-1))];
+    const auto& newFrame=frames[std::min(frames.size()-1,i*(frames.size()-1)/std::max<std::size_t>(1,length-1))];
+    for(std::size_t k=0;k<dimensions;k++)merged[i][k]=(oldFrame[k]*it->repetitions+newFrame[k])/(it->repetitions+1.0F);
+   }
+   it->frames=std::move(merged);++it->repetitions;return it->id;
+  }
+ }
+ VisualSequenceTrace trace;trace.id=nextId_++;trace.frames=frames;visualSequences_.push_back(std::move(trace));return visualSequences_.back().id;
+}
+VisualSequenceMatch LearningCortex::recognizeVisualSequence(const std::vector<std::vector<float>>& frames)const{
+ VisualSequenceMatch best;float second=0.0F;
+ for(const auto& trace:visualSequences_){const float score=visualSequenceSimilarity(frames,trace.frames);if(score>best.confidence){second=best.confidence;best={trace.id,score};}else if(score>second)second=score;}
+ if(best.confidence<0.78F||best.confidence-second<0.025F)return {};
+ return best;
+}
+std::uint64_t LearningCortex::teachCrossModalAssociation(std::uint64_t visualId,const std::vector<std::uint64_t>& soundIds){
+ if(visualId==0||soundIds.empty()||soundIds.size()>32||
+    std::none_of(visuals_.begin(),visuals_.end(),[&](const auto& item){return item.id==visualId;}))return 0;
+ for(const auto id:soundIds)if(!findSound(id))return 0;
+ for(auto& trace:crossModalTraces_)if(trace.visualId==visualId&&trace.soundIds==soundIds){++trace.repetitions;return trace.id;}
+ CrossModalTrace trace;trace.id=nextId_++;trace.visualId=visualId;trace.soundIds=soundIds;crossModalTraces_.push_back(std::move(trace));return crossModalTraces_.back().id;
+}
+CrossModalMatch LearningCortex::recallCrossModalAssociation(std::uint64_t visualId,const std::vector<std::uint64_t>& soundIds)const{
+ CrossModalMatch best;
+ if(visualId==0||soundIds.empty())return best;
+ for(const auto& trace:crossModalTraces_){
+  const float visualScore=trace.visualId==visualId?1.0F:0.0F;
+  const std::size_t n=std::max(trace.soundIds.size(),soundIds.size());
+  std::size_t same=0;for(std::size_t i=0;i<std::min(trace.soundIds.size(),soundIds.size());++i)if(trace.soundIds[i]==soundIds[i])++same;
+  const float soundScore=n?static_cast<float>(same)/static_cast<float>(n):0.0F;
+  const float score=0.65F*visualScore+0.35F*soundScore;
+  if(score>best.confidence)best={trace.id,score,trace.soundIds};
+ }
+ if(best.confidence<0.75F)return {};
+ return best;
+}
 std::uint64_t LearningCortex::teachDialogueTurn(std::uint64_t previous,const std::vector<std::uint64_t>& ids,const std::string& userText,const std::string& response){
  if(ids.empty()||ids.size()>128||userText.empty()||userText.size()>4096||response.empty()||response.size()>8192)return 0;
  if(previous&&std::none_of(dialogueTurns_.begin(),dialogueTurns_.end(),[&](const auto&t){return t.id==previous;}))return 0;
@@ -217,7 +287,12 @@ bool LearningCortex::save(const std::filesystem::path&path)const{
  if(!count(phrases_.size()))return false;for(const auto&p:phrases_){put(o,p.id);put(o,p.repetitions);if(!putString(o,p.userMeaning))return false;put(o,static_cast<std::uint32_t>(p.soundIds.size()));for(auto id:p.soundIds)put(o,id);}
  if(!count(visuals_.size()))return false;for(const auto&v:visuals_){put(o,v.id);put(o,v.repetitions);if(!putString(o,v.userLabel))return false;put(o,static_cast<std::uint32_t>(v.descriptor.size()));for(float x:v.descriptor)put(o,x);}
  if(!count(dialogueTurns_.size()))return false;for(const auto&t:dialogueTurns_){put(o,t.id);put(o,t.previousTurnId);put(o,t.repetitions);if(!putString(o,t.userText)||!putString(o,t.learnedResponse))return false;put(o,static_cast<std::uint32_t>(t.recognizedSoundIds.size()));for(auto id:t.recognizedSoundIds)put(o,id);}
- put(o,voice_.pitchScale);put(o,voice_.formantScale);put(o,voice_.breathiness);put(o,voice_.samples);o.flush();if(!o)return false;o.close();std::error_code ec;auto previous=path;previous += ".previous";std::filesystem::remove(previous,ec);ec.clear();if(std::filesystem::exists(path,ec)){ec.clear();std::filesystem::rename(path,previous,ec);if(ec)return false;}ec.clear();std::filesystem::rename(tmp,path,ec);if(ec){std::error_code restore;if(std::filesystem::exists(previous,restore))std::filesystem::rename(previous,path,restore);return false;}std::filesystem::remove(previous,ec);return true;
+ put(o,voice_.pitchScale);put(o,voice_.formantScale);put(o,voice_.breathiness);put(o,voice_.samples);
+ if(!count(visualSequences_.size()))return false;
+ for(const auto& trace:visualSequences_){put(o,trace.id);put(o,trace.repetitions);put(o,static_cast<std::uint32_t>(trace.frames.size()));for(const auto& frame:trace.frames){put(o,static_cast<std::uint32_t>(frame.size()));for(float value:frame)put(o,value);}}
+ if(!count(crossModalTraces_.size()))return false;
+ for(const auto& trace:crossModalTraces_){put(o,trace.id);put(o,trace.visualId);put(o,trace.repetitions);put(o,static_cast<std::uint32_t>(trace.soundIds.size()));for(auto id:trace.soundIds)put(o,id);}
+ o.flush();if(!o)return false;o.close();std::error_code ec;auto previous=path;previous += ".previous";std::filesystem::remove(previous,ec);ec.clear();if(std::filesystem::exists(path,ec)){ec.clear();std::filesystem::rename(path,previous,ec);if(ec)return false;}ec.clear();std::filesystem::rename(tmp,path,ec);if(ec){std::error_code restore;if(std::filesystem::exists(previous,restore))std::filesystem::rename(previous,path,restore);return false;}std::filesystem::remove(previous,ec);return true;
 }
 bool LearningCortex::load(const std::filesystem::path&path){
  std::ifstream i(path,std::ios::binary);if(!i)return false;char magic[8]{};i.read(magic,8);const char expected[8]={'N','C','L','E','A','R','N','1'};std::uint32_t ver{};std::uint64_t next{};if(!i||std::memcmp(magic,expected,8)||!get(i,ver)||(ver<1||ver>kVersion)||!get(i,next))return false;
@@ -228,18 +303,34 @@ bool LearningCortex::load(const std::filesystem::path&path){
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){VisualPrototype v;uint32_t m{};if(!get(i,v.id)||!get(i,v.repetitions)||!getString(i,v.userLabel)||!get(i,m)||m==0||m>65536)return false;v.descriptor.resize(m);for(auto&f:v.descriptor)if(!get(i,f)||!std::isfinite(f))return false;visuals.push_back(std::move(v));}
  if(ver>=2){if(!count(n))return false;for(uint32_t x=0;x<n;x++){DialogueTurn t;uint32_t m{};if(!get(i,t.id)||!get(i,t.previousTurnId)||!get(i,t.repetitions)||!getString(i,t.userText)||!getString(i,t.learnedResponse)||!get(i,m)||m==0||m>128)return false;for(uint32_t z=0;z<m;z++){uint64_t id{};if(!get(i,id))return false;t.recognizedSoundIds.push_back(id);}dialogue.push_back(std::move(t));}}
  VoiceProfile voice{};
+ std::vector<VisualSequenceTrace> visualSequences;
+ std::vector<CrossModalTrace> crossModal;
  if(!get(i,voice.pitchScale)||!get(i,voice.formantScale)||!get(i,voice.breathiness)||!get(i,voice.samples)||
     !std::isfinite(voice.pitchScale)||!std::isfinite(voice.formantScale)||!std::isfinite(voice.breathiness)||
     voice.pitchScale<0.5F||voice.pitchScale>2.0F||voice.formantScale<0.75F||voice.formantScale>1.25F||
     voice.breathiness<0.0F||voice.breathiness>0.25F)return false;
+ if(ver>=4){
+  if(!count(n))return false;
+  for(std::uint32_t x=0;x<n;x++){
+   VisualSequenceTrace trace;std::uint32_t frames{};
+   if(!get(i,trace.id)||!get(i,trace.repetitions)||!get(i,frames)||frames==0||frames>32)return false;
+   trace.frames.resize(frames);std::size_t dimensions=0;
+   for(auto& frame:trace.frames){std::uint32_t size{};if(!get(i,size)||size==0||size>65536||(dimensions&&size!=dimensions))return false;dimensions=size;frame.resize(size);for(auto& value:frame)if(!get(i,value)||!std::isfinite(value))return false;}
+   visualSequences.push_back(std::move(trace));
+  }
+  if(!count(n))return false;
+  for(std::uint32_t x=0;x<n;x++){CrossModalTrace trace;std::uint32_t ids{};if(!get(i,trace.id)||!get(i,trace.visualId)||!get(i,trace.repetitions)||!get(i,ids)||ids==0||ids>32)return false;for(std::uint32_t j=0;j<ids;j++){std::uint64_t id{};if(!get(i,id))return false;trace.soundIds.push_back(id);}crossModal.push_back(std::move(trace));}
+ }
  char trailing{};if(i.read(&trailing,1))return false;
- std::unordered_set<std::uint64_t> allIds,soundIds,dialogueIds;
+ std::unordered_set<std::uint64_t> allIds,soundIds,visualIds,dialogueIds;
  std::unordered_map<std::uint64_t,std::uint64_t> dialogueParents;
  std::uint64_t maxId=0;
  const auto addId=[&](std::uint64_t id){if(id==0||!allIds.insert(id).second)return false;maxId=std::max(maxId,id);return true;};
  for(const auto& sound:sounds)if(!addId(sound.id))return false;else soundIds.insert(sound.id);
  for(const auto& phrase:phrases){if(!addId(phrase.id))return false;for(const auto id:phrase.soundIds)if(!soundIds.count(id))return false;}
- for(const auto& visual:visuals)if(!addId(visual.id))return false;
+ for(const auto& visual:visuals)if(!addId(visual.id))return false;else visualIds.insert(visual.id);
+ for(const auto& trace:visualSequences)if(!addId(trace.id))return false;
+ for(const auto& trace:crossModal){if(!addId(trace.id)||!visualIds.count(trace.visualId))return false;for(const auto id:trace.soundIds)if(!soundIds.count(id))return false;}
  for(const auto& turn:dialogue){if(!addId(turn.id))return false;dialogueIds.insert(turn.id);dialogueParents.emplace(turn.id,turn.previousTurnId);for(const auto id:turn.recognizedSoundIds)if(!soundIds.count(id))return false;}
  for(const auto& turn:dialogue)if(turn.previousTurnId!=0&&!dialogueIds.count(turn.previousTurnId))return false;
  std::unordered_map<std::uint64_t,std::uint8_t> visitState;
@@ -254,6 +345,6 @@ bool LearningCortex::load(const std::filesystem::path&path){
   for(const auto id:path)visitState[id]=2;
  }
  if(next==0||next<=maxId)return false;
- sounds_=std::move(sounds);phrases_=std::move(phrases);visuals_=std::move(visuals);dialogueTurns_=std::move(dialogue);voice_=voice;nextId_=next;return true;
+ sounds_=std::move(sounds);phrases_=std::move(phrases);visuals_=std::move(visuals);visualSequences_=std::move(visualSequences);crossModalTraces_=std::move(crossModal);dialogueTurns_=std::move(dialogue);voice_=voice;nextId_=next;return true;
 }
 } // namespace neurocore
