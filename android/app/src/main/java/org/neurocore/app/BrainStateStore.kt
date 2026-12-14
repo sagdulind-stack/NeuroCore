@@ -63,7 +63,7 @@ object BrainStateStore {
             } else {
                 val current = learning(context)
                 if (current.exists()) {
-                    val preserved = File(context.filesDir, "learning-cortex.corrupt-\${System.currentTimeMillis()}.bin")
+                    val preserved = File(context.filesDir, "learning-cortex.corrupt-" + System.currentTimeMillis() + ".bin")
                     if (!copyAtomically(current, preserved)) {
                         temp.delete()
                         return false
