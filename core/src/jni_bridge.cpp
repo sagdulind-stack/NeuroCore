@@ -46,6 +46,7 @@ std::vector<neurocore::NeuronId> gVisualCue;
 std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;
 std::deque<std::vector<neurocore::AcousticPattern>> gRecentAcousticSegments;
 std::vector<std::vector<neurocore::AcousticPattern>> gCurrentUtteranceSegments;
+std::deque<std::vector<std::vector<neurocore::AcousticPattern>>> gRecentUtteranceSegments;
 std::vector<neurocore::AcousticPattern> toAcousticSequence(const neurocore::AcousticSegment& segment);
 neurocore::AcousticPattern acousticPattern(const std::vector<neurocore::NeuronId>& cue);
 
@@ -115,6 +116,7 @@ void clearCue() {
     gRecentUtterances.clear();
     gRecentAcousticSegments.clear();
     gCurrentUtteranceSegments.clear();
+    gRecentUtteranceSegments.clear();
     gSubwordSegmenter.reset();
     gUtteranceSamples = 0;
     gSilenceSamples = 0;
@@ -329,6 +331,10 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                 if (!gLastUtteranceCue.empty()) {
                     gRecentUtterances.push_back(gLastUtteranceCue);
                     while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
+                }
+                if (!gCurrentUtteranceSegments.empty()) {
+                    gRecentUtteranceSegments.push_back(gCurrentUtteranceSegments);
+                    while (gRecentUtteranceSegments.size() > 8) gRecentUtteranceSegments.pop_front();
                 }
                 gSpeechActive = false;
                 gUtteranceSamples = 0;
@@ -709,14 +715,20 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentPhrase(JNIEnv* env,jobject,jstring meaning){
  auto text=toUtf8(env,meaning);if(text.empty())return 0;
  std::lock_guard<std::mutex> lock(gMutex);std::vector<std::uint64_t> ids;
- for(const auto& cue:gRecentUtterances){auto m=gLearning.recognizeSound(acousticPattern(cue));if(m.id==0)return 0;ids.push_back(m.id);}
+ if(gRecentUtteranceSegments.size()<2)return 0;
+ for(const auto& utterance:gRecentUtteranceSegments){
+  for(const auto& sequence:utterance){const auto match=gLearning.recognizeSoundSequence(sequence);if(!match.id)return 0;ids.push_back(match.id);}
+ }
  if(ids.size()<2)return 0;return static_cast<jlong>(gLearning.teachPhrase(ids,text));
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeRecentPhrase(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(gMutex);std::vector<std::uint64_t> ids;
- for(const auto& cue:gRecentUtterances){const auto match=gLearning.recognizeSound(acousticPattern(cue));if(!match.id)return env->NewStringUTF("0|0|");ids.push_back(match.id);}
+ if(gRecentUtteranceSegments.size()<2)return env->NewStringUTF("0|0|");
+ for(const auto& utterance:gRecentUtteranceSegments){
+  for(const auto& sequence:utterance){const auto match=gLearning.recognizeSoundSequence(sequence);if(!match.id)return env->NewStringUTF("0|0|");ids.push_back(match.id);}
+ }
  if(ids.size()<2)return env->NewStringUTF("0|0|");
  const auto match=gLearning.recognizePhrase(ids);
  std::ostringstream out;out<<match.id<<"|"<<std::fixed<<std::setprecision(3)<<match.confidence<<"|"<<match.userMeaning;
