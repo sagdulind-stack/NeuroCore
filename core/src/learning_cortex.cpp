@@ -142,12 +142,12 @@ SoundMatch LearningCortex::recognizeSoundSequence(const std::vector<AcousticPatt
  return best;
 }
 std::uint64_t LearningCortex::teachSoundSequence(const std::string& label,const std::string& written,const std::vector<AcousticPattern>& frames) {
- if(label.empty()||label.size()>256||written.size()>256||frames.empty()||frames.size()>64)return 0;
+ if(label.size()>256||written.size()>256||frames.empty()||frames.size()>64)return 0;
  for(const auto& frame:frames){for(float x:frame.spectrum)if(!std::isfinite(x)||x<0)return 0;if(!std::isfinite(frame.pitchHz)||!std::isfinite(frame.pitchConfidence)||!std::isfinite(frame.onset))return 0;}
  const auto match=recognizeSoundSequence(frames);
  if(match.id&&match.confidence>=0.84F){
   auto it=std::find_if(sounds_.begin(),sounds_.end(),[&](const auto& x){return x.id==match.id;});
-  if(it!=sounds_.end()){it->temporalPrototype=it->temporalPrototype.empty()?frames:reinforceSequence(it->temporalPrototype,frames);it->prototype=averageSequence(it->temporalPrototype);it->userLabel=label;it->writtenForm=written;++it->repetitions;return it->id;}
+  if(it!=sounds_.end()){it->temporalPrototype=it->temporalPrototype.empty()?frames:reinforceSequence(it->temporalPrototype,frames);it->prototype=averageSequence(it->temporalPrototype);if(!label.empty())it->userLabel=label;if(!written.empty())it->writtenForm=written;++it->repetitions;return it->id;}
  }
  LearnedSound sound;sound.id=nextId_++;sound.userLabel=label;sound.writtenForm=written;sound.temporalPrototype=frames;sound.prototype=averageSequence(frames);sounds_.push_back(std::move(sound));return sounds_.back().id;
 }
