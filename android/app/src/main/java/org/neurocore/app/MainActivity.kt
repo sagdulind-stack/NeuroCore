@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
             var cue by remember { mutableStateOf(intArrayOf()) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
             var memorySummary by remember { mutableStateOf("") }
+            var memorySearch by remember { mutableStateOf("") }
+            var memoryPage by remember { mutableIntStateOf(0) }
             var memoryEditId by remember { mutableStateOf("") }
             var memoryEditLabel by remember { mutableStateOf("") }
             var showForgetMemoryConfirm by remember { mutableStateOf(false) }
@@ -462,8 +464,36 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Показать выученные воспоминания") }
                         if (memorySummary.isNotBlank()) {
-                            Text("Нейронные воспоминания", style = MaterialTheme.typography.titleMedium)
-                            Text(memorySummary)
+                            Text("Браузер памяти", style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(
+                                value = memorySearch,
+                                onValueChange = { memorySearch = it; memoryPage = 0 },
+                                label = { Text("Поиск по ID, подписи или типу записи") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            val filteredEntries = memorySummary.lineSequence()
+                                .filter { memorySearch.isBlank() || it.contains(memorySearch, ignoreCase = true) }
+                                .toList()
+                            val pageSize = 50
+                            val pageCount = ((filteredEntries.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+                            memoryPage = memoryPage.coerceIn(0, pageCount - 1)
+                            Text("Записей: ${filteredEntries.size} · страница ${memoryPage + 1} из $pageCount")
+                            filteredEntries.drop(memoryPage * pageSize).take(pageSize).forEach { entry ->
+                                Text(entry, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { memoryPage = (memoryPage - 1).coerceAtLeast(0) },
+                                    enabled = memoryPage > 0,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Назад") }
+                                OutlinedButton(
+                                    onClick = { memoryPage = (memoryPage + 1).coerceAtMost(pageCount - 1) },
+                                    enabled = memoryPage + 1 < pageCount,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Далее") }
+                            }
                         }
                         Text("Редактирование отдельного энграма", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(value = memoryEditId, onValueChange = { memoryEditId = it.filter(Char::isDigit) },
