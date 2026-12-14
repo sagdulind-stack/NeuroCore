@@ -20,6 +20,7 @@ object NeuroCoreBridge {
     external fun nativeTeachVoiceSample(measuredPitch: Float, targetPitch: Float, measuredTilt: Float, targetTilt: Float)
     external fun nativeSaveLearning(path: String): Boolean
     external fun nativeLoadLearning(path: String): Boolean
+    external fun nativeValidateLearning(path: String): Boolean
     external fun nativeStatus(): String
     external fun nativeGenerateVoice(durationMs: Int): ShortArray
     external fun nativeStep(deltaSeconds: Double)
@@ -57,6 +58,7 @@ object NeuroCoreBridge {
     fun teachVoiceSample(measuredPitch: Float, targetPitch: Float, measuredTilt: Float, targetTilt: Float) { if (loaded) synchronized(stateLock) { nativeTeachVoiceSample(measuredPitch, targetPitch, measuredTilt, targetTilt) } }
     fun saveLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeSaveLearning(path) }
     fun loadLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeLoadLearning(path) }
+    fun validateLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeValidateLearning(path) }
     fun generateVoice(durationMs: Int = 650): ShortArray =
         if (loaded) synchronized(stateLock) { nativeGenerateVoice(durationMs.coerceIn(150, 1500)) } else shortArrayOf()
     fun status(): String = if (loaded) synchronized(stateLock) { nativeStatus() }
