@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <deque>
 #include <cmath>
+#include <chrono>
 #include <memory>
 #include <sstream>
 #include <iomanip>
@@ -19,6 +20,8 @@
 
 namespace {
 std::mutex gMutex;
+double gAudioMsTotal=0.0,gVisualMsTotal=0.0,gStepMsTotal=0.0;
+std::uint64_t gAudioCalls=0,gVisualCalls=0,gStepCalls=0;
 std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(512);
 neurocore::AuditoryEncoder gAuditory(16000);
 neurocore::VoiceSynth gVoice(16000);
@@ -201,13 +204,26 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGraphSnapshot(JNIEnv* env,jobject){
  if(result&&!values.empty())env->SetFloatArrayRegion(result,0,static_cast<jsize>(values.size()),values.data());
  return result;
 }
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTimingSnapshot(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);std::ostringstream out;
+ out<<std::fixed<<std::setprecision(3)
+    <<"native step avg="<<(gStepCalls?gStepMsTotal/gStepCalls:0.0)<<"ms ("<<gStepCalls<<")"
+    <<" · audio avg="<<(gAudioCalls?gAudioMsTotal/gAudioCalls:0.0)<<"ms ("<<gAudioCalls<<")"
+    <<" · vision avg="<<(gVisualCalls?gVisualMsTotal/gVisualCalls:0.0)<<"ms ("<<gVisualCalls<<")";
+ return env->NewStringUTF(out.str().c_str());
+}
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeStep(JNIEnv*, jobject, jdouble dt) {
+    const auto started=std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(gMutex);
     gBrain->step(dt);
+    gStepMsTotal+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+    ++gStepCalls;
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobject, jfloatArray samples, jint count) {
+    const auto started=std::chrono::steady_clock::now();
     if (!samples || count <= 0) return;
     const jsize safeCount = std::min<jsize>(env->GetArrayLength(samples), count);
     if (safeCount <= 0) return;
@@ -327,10 +343,13 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
         }
         offset += chunk;
     }
+    gAudioMsTotal+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+    ++gAudioCalls;
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     JNIEnv* env, jobject, jbyteArray pixels, jint width, jint height) {
+    const auto started=std::chrono::steady_clock::now();
     if (!pixels || width < 3 || height < 3 ||
         static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) > 16ULL * 1024ULL * 1024ULL) return;
     const jsize length = env->GetArrayLength(pixels);
@@ -356,6 +375,8 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     }
     std::sort(gVisualCue.begin(), gVisualCue.end());
     gVisualCue.erase(std::unique(gVisualCue.begin(), gVisualCue.end()), gVisualCue.end());
+    gVisualMsTotal+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+    ++gVisualCalls;
 }
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachVisualRegion(JNIEnv* env,jobject,jstring label,jlong trackId){
