@@ -291,7 +291,7 @@ class MainActivity : ComponentActivity() {
                                     Modifier.fillMaxWidth().padding(18.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                            Text("NeuroCore", style = MaterialTheme.typography.headlineLarge)
+                            Text("Состояние мозга", style = MaterialTheme.typography.titleLarge)
                             Text("Экспериментальный искусственный мозг")
                             Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
                             Text(engineStatus)
