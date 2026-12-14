@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         engineStatus = NeuroCoreBridge.status()
         setContent {
             var teachingLabel by remember { mutableStateOf("") }
+            var writtenForm by remember { mutableStateOf("") }
             var phraseMeaning by remember { mutableStateOf("") }
             var visualTrackInput by remember { mutableStateOf("") }
             var visualRegionLabel by remember { mutableStateOf("") }
@@ -289,6 +290,11 @@ class MainActivity : ComponentActivity() {
                             maxLines = 3,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        if (!teachingResponseMode) {
+                            OutlinedTextField(value = writtenForm, onValueChange = { writtenForm = it },
+                                label = { Text("Какая буква или буквосочетание соответствует этому звуку?") },
+                                singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
                         Button(
                             onClick = {
                                 val label = teachingLabel.trim()
@@ -333,7 +339,7 @@ class MainActivity : ComponentActivity() {
                         Text("Автоматически выделенных акустических фрагментов: ${NeuroCoreBridge.recentSegmentStatus()}")
                         OutlinedButton(onClick = {
                             val label = teachingLabel.trim()
-                            val id = if (label.isNotEmpty()) NeuroCoreBridge.teachRecentSegment(label, label) else 0L
+                            val id = if (label.isNotEmpty()) NeuroCoreBridge.teachRecentSegment(label, writtenForm.trim().ifBlank { label }) else 0L
                             val saved = id > 0L && BrainStateStore.save(this@MainActivity)
                             storageMessage = BrainStateStore.status(this@MainActivity)
                             teachingMessage = if (saved) "Выделенный фрагмент обучен как «$label» (№$id). Граница найдена по изменению акустических признаков, а не гарантированно по фонеме."
