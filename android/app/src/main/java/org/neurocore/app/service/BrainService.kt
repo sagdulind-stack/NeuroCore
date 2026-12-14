@@ -239,6 +239,9 @@ class BrainService : Service() {
             } catch (_: SecurityException) {
                 micRequested = false
                 currentMicEnabled = false
+            } catch (_: IllegalStateException) {
+                micRequested = false
+                currentMicEnabled = false
             } finally {
                 try { recorder.stop() } catch (_: IllegalStateException) {}
                 recorder.release()
@@ -306,11 +309,8 @@ class BrainService : Service() {
         const val SELF_SPEECH_ON = "org.neurocore.SELF_SPEECH_ON"
         const val SELF_SPEECH_OFF = "org.neurocore.SELF_SPEECH_OFF"
         @Volatile var currentMicEnabled: Boolean = false
-            private set
         @Volatile var currentSelfSpeechEnabled: Boolean = false
-            private set
         @Volatile var currentBrainRunning: Boolean = false
-            private set
         private const val CHANNEL = "neurocore_brain"
         private const val NOTIFICATION_ID = 4101
     }
