@@ -501,6 +501,17 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecentSequence(JNIEnv* env, jobject
     }
     return env->NewStringUTF(sequence.c_str());
 }
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRelabelMemory(JNIEnv* env,jobject,jlong id,jstring label){
+ const auto text=toUtf8(env,label);if(id<=0||text.empty())return JNI_FALSE;
+ std::lock_guard<std::mutex> lock(gMutex);
+ return gBrain->relabelMemory(static_cast<std::uint64_t>(id),text)?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeForgetMemory(JNIEnv*,jobject,jlong id){
+ if(id<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(gMutex);
+ return gBrain->forgetMemory(static_cast<std::uint64_t>(id))?JNI_TRUE:JNI_FALSE;
+}
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
