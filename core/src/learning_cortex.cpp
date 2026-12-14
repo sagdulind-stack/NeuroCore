@@ -229,6 +229,7 @@ std::uint64_t LearningCortex::teachCrossModalAssociation(std::uint64_t visualId,
     std::none_of(visuals_.begin(),visuals_.end(),[&](const auto& item){return item.id==visualId;}))return 0;
  for(const auto id:soundIds)if(!findSound(id))return 0;
  for(auto& trace:crossModalTraces_)if(trace.visualId==visualId&&trace.soundIds==soundIds){++trace.repetitions;return trace.id;}
+ if(crossModalTraces_.size()>=16384)return 0;
  CrossModalTrace trace;trace.id=nextId_++;trace.visualId=visualId;trace.soundIds=soundIds;crossModalTraces_.push_back(std::move(trace));return crossModalTraces_.back().id;
 }
 CrossModalMatch LearningCortex::recallCrossModalAssociation(std::uint64_t visualId,const std::vector<std::uint64_t>& soundIds)const{
