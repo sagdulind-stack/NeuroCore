@@ -835,6 +835,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveLatestUtterance(JNIEnv* env,
  }
  std::vector<std::uint64_t> learnedIds;
  for(const auto& sequence:utterance){const auto match=gLearning.recognizeSoundSequence(sequence);if(match.id)learnedIds.push_back(match.id);}
+ if(learnedIds.size()>32)learnedIds.resize(32);
  if(gCurrentVisualMemoryId&&!learnedIds.empty())(void)gLearning.teachCrossModalAssociation(gCurrentVisualMemoryId,learnedIds);
  return env->NewStringUTF(out.str().c_str());
 }
@@ -926,7 +927,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveVisualFrame(JNIEnv*,jobject)
   if(gLearning.visualSequences().size()<2048||(sequenceMatch.id&&sequenceMatch.confidence>=0.88F))
    gCurrentVisualSequenceId=gLearning.teachVisualSequence(frames);
   else gCurrentVisualSequenceId=0;
-  gCurrentVisualSequenceConfidence=sequenceMatch.confidence;
+  gCurrentVisualSequenceConfidence=gCurrentVisualSequenceId?(sequenceMatch.id?sequenceMatch.confidence:1.0F):0.0F;
  }
  return static_cast<jlong>(gCurrentVisualMemoryId);
 }
