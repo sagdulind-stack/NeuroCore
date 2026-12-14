@@ -7,6 +7,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -31,6 +32,45 @@ object BrainStateStore {
     private fun learning(context: Context) = File(context.filesDir, "learning-cortex.bin")
     private fun learningBackup(context: Context, index: Int) = File(context.filesDir, "learning-cortex.bin.bak$index")
 
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+            buffer.fill(0)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun restoreLatestLearningShard(context: Context): Boolean {
+        val record = LearningShardStore.latestRecord(context, "learning-cortex") ?: return false
+        if (!LearningShardStore.verify(context, record.id)) return false
+        val temp = File(context.filesDir, "learning-cortex.shard-restore.tmp")
+        return try {
+            LearningShardStore.openRecord(context, record.id).use { input ->
+                FileOutputStream(temp).use { output ->
+                    input.copyTo(output, 1024 * 1024)
+                    output.fd.sync()
+                }
+            }
+            if (!NeuroCoreBridge.validateLearning(temp.absolutePath)) {
+                temp.delete()
+                false
+            } else {
+                val restored = copyAtomically(temp, learning(context))
+                temp.delete()
+                restored
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
     private fun backup(context: Context, index: Int) = File(context.filesDir, "$STATE_FILE.bak$index")
     private fun learningCandidates(context: Context) =
         listOf(learning(context)) + (1..BACKUP_COUNT).map { learningBackup(context, it) }
@@ -44,6 +84,12 @@ object BrainStateStore {
         val candidates = listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) }
         val sidecars = learningCandidates(context)
         val hasNeuralFiles = candidates.any { it.exists() }
+        if (main.isFile && NeuroCoreBridge.validateState(main.absolutePath) &&
+            sidecars.none { it.exists() }) {
+            // Recover the latest cortex snapshot only when the primary neural
+            // checkpoint is valid; otherwise use generation-matched backups.
+            restoreLatestLearningShard(context)
+        }
         val hasLearningFiles = sidecars.any { it.exists() }
         if (!hasNeuralFiles && !hasLearningFiles) {
             activeStateLoaded = true
@@ -122,6 +168,16 @@ object BrainStateStore {
                 return@synchronized false
             }
             FileOutputStream(learn, true).use { it.fd.sync() }
+            val learningHash = sha256(learn)
+            val latestShard = LearningShardStore.latestRecord(context, "learning-cortex")
+            if (latestShard?.sha256 != learningHash) {
+                try {
+                    LearningShardStore.append(context, FileInputStream(learn), "learning-cortex")
+                } catch (_: Exception) {
+                    setStatus(context, "Основная память и резервные копии сохранены, но архив 90 ГиБ не обновлён. Проверь свободное место и манифест.")
+                    return@synchronized true
+                }
+            }
             try {
                 writeMetadata(context)
                 setStatus(context, "Память сохранена. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT.")
