@@ -31,7 +31,6 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.SecureRandom;
-import java.security.Security;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.Date;
@@ -133,10 +132,17 @@ public class MainActivity extends Activity {
                         copy.setEnabled(true);
                         save.setEnabled(true);
                     });
-                } catch (Exception e) {
+                } catch (Throwable e) {
+                    String message = e.getMessage();
+                    if (message == null || message.trim().isEmpty()) {
+                        message = "Нет дополнительного описания. Проверь совместимость криптографического провайдера.";
+                    }
+                    final String errorText = e.getClass().getSimpleName() + ": " + message;
                     runOnUiThread(() -> {
-                        status.setText("Ошибка создания ключа: " + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
+                        status.setText("Не удалось создать ключ. Причина: " + errorText);
                         generate.setEnabled(true);
+                        copy.setEnabled(false);
+                        save.setEnabled(false);
                     });
                 }
             }, "NeuroCore-KeyGen").start();
@@ -163,9 +169,8 @@ public class MainActivity extends Activity {
     }
 
     private byte[] createPkcs12(String alias, char[] password) throws Exception {
-        if (Security.getProvider("BC") == null) {
-            Security.addProvider(new BouncyCastleProvider());
-        }
+        // Use the bundled provider directly. Android may already register an incompatible provider named BC.
+        BouncyCastleProvider bcProvider = new BouncyCastleProvider();
 
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048, new SecureRandom());
@@ -180,15 +185,15 @@ public class MainActivity extends Activity {
         JcaX509v3CertificateBuilder certificateBuilder =
                 new JcaX509v3CertificateBuilder(subject, serial, notBefore, notAfter, subject, pair.getPublic());
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
-                .setProvider("BC")
+                .setProvider(bcProvider)
                 .build(pair.getPrivate());
         X509CertificateHolder holder = certificateBuilder.build(signer);
         X509Certificate certificate = new JcaX509CertificateConverter()
-                .setProvider("BC")
+                .setProvider(bcProvider)
                 .getCertificate(holder);
         certificate.verify(pair.getPublic());
 
-        KeyStore store = KeyStore.getInstance("PKCS12");
+        KeyStore store = KeyStore.getInstance("PKCS12", bcProvider);
         store.load(null, password);
         store.setKeyEntry(alias, pair.getPrivate(), password, new java.security.cert.Certificate[]{certificate});
 
