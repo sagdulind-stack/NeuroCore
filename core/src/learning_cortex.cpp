@@ -78,6 +78,51 @@ float sequenceSimilarity(const std::vector<AcousticPattern>& a,const std::vector
  }
  return std::clamp(1.0F-dp.back().back()/static_cast<float>(std::max(a.size(),b.size())),0.0F,1.0F);
 }
+std::vector<AcousticPattern> reinforceSequence(const std::vector<AcousticPattern>& oldFrames,
+                                                    const std::vector<AcousticPattern>& newFrames) {
+ if(oldFrames.empty())return newFrames;
+ if(newFrames.empty())return oldFrames;
+ const std::size_t n=oldFrames.size(),m=newFrames.size();
+ std::vector<std::vector<float>> cost(n+1,std::vector<float>(m+1,1e9F));
+ std::vector<std::vector<std::uint8_t>> direction(n+1,std::vector<std::uint8_t>(m+1,0));
+ cost[0][0]=0.0F;
+ for(std::size_t i=1;i<=n;i++){cost[i][0]=static_cast<float>(i);direction[i][0]=1;}
+ for(std::size_t j=1;j<=m;j++){cost[0][j]=static_cast<float>(j);direction[0][j]=2;}
+ for(std::size_t i=1;i<=n;i++)for(std::size_t j=1;j<=m;j++){
+  const float diagonal=cost[i-1][j-1],up=cost[i-1][j],left=cost[i][j-1];
+  float best=diagonal;std::uint8_t dir=0;
+  if(up<best){best=up;dir=1;}
+  if(left<best){best=left;dir=2;}
+  cost[i][j]=best+1.0F-sequenceFrameSimilarity(oldFrames[i-1],newFrames[j-1]);
+  direction[i][j]=dir;
+ }
+ std::vector<std::pair<std::size_t,std::size_t>> path;
+ std::size_t i=n,j=m;
+ while(i>0||j>0){
+  if(i>0&&j>0&&direction[i][j]==0){path.emplace_back(i-1,j-1);--i;--j;}
+  else if(i>0&&(j==0||direction[i][j]==1)){path.emplace_back(i-1,j?j-1:0);--i;}
+  else {path.emplace_back(i?i-1:0,j-1);--j;}
+ }
+ std::reverse(path.begin(),path.end());
+ std::vector<AcousticPattern> merged;merged.reserve(path.size());
+ for(const auto& pair:path){
+  const auto& a=oldFrames[pair.first];const auto& b=newFrames[pair.second];
+  AcousticPattern frame{};
+  for(std::size_t band=0;band<24;band++)frame.spectrum[band]=(a.spectrum[band]+b.spectrum[band])*0.5F;
+  const float confidenceSum=a.pitchConfidence+b.pitchConfidence;
+  if(confidenceSum>1e-5F)frame.pitchHz=(a.pitchHz*a.pitchConfidence+b.pitchHz*b.pitchConfidence)/confidenceSum;
+  else frame.pitchHz=(a.pitchHz+b.pitchHz)*0.5F;
+  frame.pitchConfidence=std::clamp(confidenceSum*0.5F,0.0F,1.0F);
+  frame.onset=(a.onset+b.onset)*0.5F;
+  merged.push_back(frame);
+ }
+ if(merged.size()>64){
+  std::vector<AcousticPattern> bounded;bounded.reserve(64);
+  for(std::size_t k=0;k<64;k++)bounded.push_back(merged[k*(merged.size()-1)/63]);
+  return bounded;
+ }
+ return merged;
+}
 AcousticPattern averageSequence(const std::vector<AcousticPattern>& frames) {
  AcousticPattern out{};if(frames.empty())return out;
  for(const auto& f:frames){for(size_t i=0;i<24;i++)out.spectrum[i]+=f.spectrum[i];if(f.pitchConfidence>out.pitchConfidence){out.pitchHz=f.pitchHz;out.pitchConfidence=f.pitchConfidence;}out.onset=std::max(out.onset,f.onset);}
@@ -101,7 +146,7 @@ std::uint64_t LearningCortex::teachSoundSequence(const std::string& label,const 
  const auto match=recognizeSoundSequence(frames);
  if(match.id&&match.confidence>=0.84F){
   auto it=std::find_if(sounds_.begin(),sounds_.end(),[&](const auto& x){return x.id==match.id;});
-  if(it!=sounds_.end()){it->temporalPrototype=frames;it->prototype=averageSequence(frames);it->userLabel=label;it->writtenForm=written;++it->repetitions;return it->id;}
+  if(it!=sounds_.end()){it->temporalPrototype=it->temporalPrototype.empty()?frames:reinforceSequence(it->temporalPrototype,frames);it->prototype=averageSequence(it->temporalPrototype);it->userLabel=label;it->writtenForm=written;++it->repetitions;return it->id;}
  }
  LearnedSound sound;sound.id=nextId_++;sound.userLabel=label;sound.writtenForm=written;sound.temporalPrototype=frames;sound.prototype=averageSequence(frames);sounds_.push_back(std::move(sound));return sounds_.back().id;
 }
