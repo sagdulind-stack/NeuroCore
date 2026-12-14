@@ -44,5 +44,72 @@ std::vector<float> VisualEncoder::describeGrayFrame(const std::uint8_t* p,std::s
     return d;
 }
 
-void VisualEncoder::reset() noexcept { previousFrame_.clear(); previousWidth_=0; previousHeight_=0; }
+
+std::vector<VisualRegion> VisualEncoder::detectAndTrackRegions(const std::uint8_t* p,std::size_t w,std::size_t h) {
+    std::vector<VisualRegion> found;
+    if(!p||w<8||h<8||w>(16U*1024U*1024U)/h){regions_.clear();return found;}
+    const std::size_t area=w*h;
+    double mean=0.0;for(std::size_t i=0;i<area;i++)mean+=p[i];mean/=static_cast<double>(area);
+    std::vector<std::uint8_t> mask(area,0),visited(area,0);
+    const double threshold=std::max(18.0, std::sqrt(std::max(0.0,mean*(255.0-mean)))*0.22);
+    for(std::size_t y=1;y+1<h;y++)for(std::size_t x=1;x+1<w;x++){
+        const std::size_t i=y*w+x;
+        const double contrast=std::abs(static_cast<double>(p[i])-mean);
+        const int gx=static_cast<int>(p[i+1])-static_cast<int>(p[i-1]);
+        const int gy=static_cast<int>(p[i+w])-static_cast<int>(p[i-w]);
+        const double edge=std::sqrt(static_cast<double>(gx*gx+gy*gy));
+        mask[i]=(contrast>threshold||edge>52.0)?1:0;
+    }
+    constexpr int dx[8]={-1,0,1,-1,1,-1,0,1};
+    constexpr int dy[8]={-1,-1,-1,0,0,1,1,1};
+    std::vector<std::size_t> queue;queue.reserve(area/8);
+    for(std::size_t start=0;start<area;start++){
+        if(!mask[start]||visited[start])continue;
+        queue.clear();queue.push_back(start);visited[start]=1;
+        std::size_t minX=w,minY=h,maxX=0,maxY=0;double lum=0,edgeSum=0;
+        for(std::size_t q=0;q<queue.size();q++){
+            const std::size_t i=queue[q],x=i%w,y=i/w;
+            minX=std::min(minX,x);maxX=std::max(maxX,x);minY=std::min(minY,y);maxY=std::max(maxY,y);
+            lum+=p[i];
+            const int gx=static_cast<int>(p[std::min(w-1,x+1)+y*w])-static_cast<int>(p[(x?x-1:x)+y*w]);
+            const int gy=static_cast<int>(p[x+std::min(h-1,y+1)*w])-static_cast<int>(p[x+(y?y-1:y)*w]);
+            edgeSum+=std::sqrt(static_cast<double>(gx*gx+gy*gy));
+            for(int k=0;k<8;k++){
+                const int nx=static_cast<int>(x)+dx[k],ny=static_cast<int>(y)+dy[k];
+                if(nx<0||ny<0||nx>=static_cast<int>(w)||ny>=static_cast<int>(h))continue;
+                const std::size_t ni=static_cast<std::size_t>(ny)*w+static_cast<std::size_t>(nx);
+                if(mask[ni]&&!visited[ni]){visited[ni]=1;queue.push_back(ni);}
+            }
+        }
+        if(queue.size()<std::max<std::size_t>(6,area/1200))continue;
+        VisualRegion r;
+        r.centerX=(static_cast<float>(minX+maxX)*0.5F)/static_cast<float>(w);
+        r.centerY=(static_cast<float>(minY+maxY)*0.5F)/static_cast<float>(h);
+        r.width=static_cast<float>(maxX-minX+1)/static_cast<float>(w);
+        r.height=static_cast<float>(maxY-minY+1)/static_cast<float>(h);
+        r.areaFraction=static_cast<float>(queue.size())/static_cast<float>(area);
+        r.meanLuminance=static_cast<float>(lum/(255.0*queue.size()));
+        r.edgeStrength=static_cast<float>(std::min(1.0,edgeSum/(255.0*queue.size())));
+        found.push_back(r);
+    }
+    std::sort(found.begin(),found.end(),[](const auto&a,const auto&b){return a.areaFraction>b.areaFraction;});
+    if(found.size()>16)found.resize(16);
+    std::vector<bool> used(regions_.size(),false);
+    for(auto& region:found){
+        float best=0.18F;std::size_t bestIndex=regions_.size();
+        for(std::size_t i=0;i<regions_.size();i++)if(!used[i]){
+            const float dx=region.centerX-regions_[i].centerX,dy=region.centerY-regions_[i].centerY;
+            const float distance=std::sqrt(dx*dx+dy*dy);
+            const float sizeDelta=std::abs(region.width-regions_[i].width)+std::abs(region.height-regions_[i].height);
+            const float score=distance+sizeDelta*0.2F;
+            if(score<best){best=score;bestIndex=i;}
+        }
+        if(bestIndex<regions_.size()){region.trackId=regions_[bestIndex].trackId;used[bestIndex]=true;}
+        else region.trackId=nextTrackId_++;
+    }
+    regions_=found;
+    return found;
+}
+
+void VisualEncoder::reset() noexcept { previousFrame_.clear(); previousWidth_=0; previousHeight_=0; regions_.clear(); nextTrackId_=1; }
 }
