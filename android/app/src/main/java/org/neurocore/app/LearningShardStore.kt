@@ -37,6 +37,10 @@ object LearningShardStore {
     fun records(context: Context): List<Record> = readRecords(context)
 
     @Synchronized
+    fun hasAnyShardFiles(context: Context): Boolean =
+        root(context).listFiles { _, name -> name.endsWith(".shard") }?.isNotEmpty() == true
+
+    @Synchronized
     fun latestRecord(context: Context, kind: String): Record? = readRecords(context).lastOrNull { it.kind == kind }
 
     @Synchronized
