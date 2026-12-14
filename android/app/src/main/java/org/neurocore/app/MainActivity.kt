@@ -23,6 +23,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -94,6 +100,10 @@ class MainActivity : ComponentActivity() {
             var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
             var performanceText by remember { mutableStateOf("Собираю показатели устройства…") }
+            var graphSnapshot by remember { mutableStateOf(floatArrayOf()) }
+            var graphScale by remember { mutableFloatStateOf(1f) }
+            var graphPanX by remember { mutableFloatStateOf(0f) }
+            var graphPanY by remember { mutableFloatStateOf(0f) }
 
             MaterialTheme {
                 LaunchedEffect(Unit) {
@@ -104,6 +114,7 @@ class MainActivity : ComponentActivity() {
                         dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
                         if (!dialogueContextTouched) dialogueContextInput = dialogueContextDisplay.toString()
                         if (cameraEnabled) visualRegionText = NeuroCoreBridge.visualRegionSummary().ifBlank { "Выделенных регионов пока нет." }
+                        if (brainRunning) graphSnapshot = NeuroCoreBridge.graphSnapshot()
                         val wall = SystemClock.elapsedRealtime()
                         val cpu = Process.getElapsedCpuTime()
                         val cpuPercent = if (wall > previousWall)
@@ -418,6 +429,74 @@ class MainActivity : ComponentActivity() {
                             Text("Нейронные воспоминания", style = MaterialTheme.typography.titleMedium)
                             Text(memorySummary)
                         }
+                        HorizontalDivider()
+                        Text("Визуализатор нейронной сети", style = MaterialTheme.typography.titleLarge)
+                        Text("Точки — нейроны; линии — синапсы. Цвет показывает мембранный потенциал, размер — относительную историю импульсов. Это снимок текущего состояния, не биологическая реконструкция.")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                graphScale = (graphScale * 1.25f).coerceIn(0.5f, 4f)
+                            }, modifier = Modifier.weight(1f)) { Text("Приблизить") }
+                            OutlinedButton(onClick = {
+                                graphScale = (graphScale / 1.25f).coerceIn(0.5f, 4f)
+                            }, modifier = Modifier.weight(1f)) { Text("Отдалить") }
+                            OutlinedButton(onClick = {
+                                graphScale = 1f; graphPanX = 0f; graphPanY = 0f
+                            }, modifier = Modifier.weight(1f)) { Text("Сброс") }
+                        }
+                        Canvas(
+                            modifier = Modifier.fillMaxWidth().height(300.dp)
+                                .pointerInput(Unit) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        graphScale = (graphScale * zoom).coerceIn(0.5f, 4f)
+                                        graphPanX += pan.x
+                                        graphPanY += pan.y
+                                    }
+                                }
+                                .graphicsLayer {
+                                    scaleX = graphScale; scaleY = graphScale
+                                    translationX = graphPanX; translationY = graphPanY
+                                }
+                        ) {
+                            val data = graphSnapshot
+                            if (data.size >= 2) {
+                                val nodes = data[0].toInt().coerceIn(0, 2048)
+                                val edges = data[1].toInt().coerceIn(0, 4096)
+                                val edgeStart = 2 + nodes * 2
+                                val cols = 32
+                                fun point(index: Int): Offset {
+                                    val x = ((index % cols) + 0.5f) * size.width / cols
+                                    val rows = ((nodes + cols - 1) / cols).coerceAtLeast(1)
+                                    val y = ((index / cols) + 0.5f) * size.height / rows
+                                    return Offset(x, y)
+                                }
+                                for (i in 0 until edges) {
+                                    val base = edgeStart + i * 3
+                                    if (base + 2 >= data.size) break
+                                    val source = data[base].toInt()
+                                    val target = data[base + 1].toInt()
+                                    if (source in 0 until nodes && target in 0 until nodes) {
+                                        val weight = data[base + 2]
+                                        drawLine(
+                                            color = if (weight < 0f) Color(0.85f, 0.35f, 0.35f, 0.22f) else Color(0.35f, 0.65f, 0.9f, 0.18f),
+                                            start = point(source), end = point(target),
+                                            strokeWidth = (0.4f + kotlin.math.abs(weight) * 0.7f).coerceAtMost(2f)
+                                        )
+                                    }
+                                }
+                                for (i in 0 until nodes) {
+                                    val potential = data[2 + i].coerceIn(0f, 1f)
+                                    val spike = data[2 + nodes + i].coerceIn(0f, 1f)
+                                    drawCircle(
+                                        color = Color(1f - potential, 0.25f + potential * 0.65f, 0.35f, 0.9f),
+                                        radius = 2.0f + spike * 4.0f,
+                                        center = point(i)
+                                    )
+                                }
+                            }
+                        }
+                        Text("Нейронов и синапсов в снимке: " +
+                            (if (graphSnapshot.size >= 2) graphSnapshot[0].toInt().toString() + " / " + graphSnapshot[1].toInt() else "ожидание ядра"),
+                            style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Производительность", style = MaterialTheme.typography.titleLarge)
                         Text(performanceText, style = MaterialTheme.typography.bodySmall)
