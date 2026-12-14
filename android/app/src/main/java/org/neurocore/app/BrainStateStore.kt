@@ -51,21 +51,25 @@ object BrainStateStore {
     private fun restoreLatestLearningShard(context: Context): Boolean {
         val temp = File(context.filesDir, "learning-cortex.shard-restore.tmp")
         return try {
-            val record = LearningShardStore.latestRecord(context, "learning-cortex") ?: return false
-            if (!LearningShardStore.verify(context, record.id)) return false
-            LearningShardStore.openRecord(context, record.id).use { input ->
-                FileOutputStream(temp).use { output ->
-                    input.copyTo(output, 1024 * 1024)
-                    output.fd.sync()
+            val records = LearningShardStore.records(context)
+                .filter { it.kind == "learning-cortex" }
+                .asReversed()
+            for (record in records) {
+                if (!LearningShardStore.verify(context, record.id)) continue
+                LearningShardStore.openRecord(context, record.id).use { input ->
+                    FileOutputStream(temp).use { output ->
+                        input.copyTo(output, 1024 * 1024)
+                        output.fd.sync()
+                    }
                 }
-            }
-            if (!NeuroCoreBridge.validateLearning(temp.absolutePath)) {
-                temp.delete()
-                false
-            } else {
+                if (!NeuroCoreBridge.validateLearning(temp.absolutePath)) {
+                    temp.delete()
+                    continue
+                }
                 val current = learning(context)
                 if (current.exists()) {
-                    val preserved = File(context.filesDir, "learning-cortex.corrupt-" + System.currentTimeMillis() + ".bin")
+                    val preserved = File(context.filesDir,
+                        "learning-cortex.corrupt-" + System.currentTimeMillis() + ".bin")
                     if (!copyAtomically(current, preserved)) {
                         temp.delete()
                         return false
@@ -73,8 +77,9 @@ object BrainStateStore {
                 }
                 val restored = copyAtomically(temp, current)
                 temp.delete()
-                restored
+                if (restored) return true
             }
+            false
         } catch (_: Exception) {
             temp.delete()
             false
