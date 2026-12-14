@@ -71,8 +71,8 @@ float sequenceSimilarity(const std::vector<AcousticPattern>& a,const std::vector
  if(a.empty()||b.empty()||a.size()>64||b.size()>64)return 0.0F;
  std::vector<std::vector<float>> dp(a.size()+1,std::vector<float>(b.size()+1,1.0F));
  dp[0][0]=0.0F;
- for(size_t i=1;i<=a.size();++i)dp[i][0]=static_cast<float>(i);
- for(size_t j=1;j<=b.size();++j)dp[0][j]=static_cast<float>(j);
+ for(size_t i=1;i<=a.size();++i)dp[i][0]=static_cast<float>(i)*0.35F;
+ for(size_t j=1;j<=b.size();++j)dp[0][j]=static_cast<float>(j)*0.35F;
  for(size_t i=1;i<=a.size();++i)for(size_t j=1;j<=b.size();++j){
   const float cost=1.0F-sequenceFrameSimilarity(a[i-1],b[j-1]);
   dp[i][j]=cost+std::min({dp[i-1][j],dp[i][j-1],dp[i-1][j-1]});
@@ -87,8 +87,8 @@ std::vector<AcousticPattern> reinforceSequence(const std::vector<AcousticPattern
  std::vector<std::vector<float>> cost(n+1,std::vector<float>(m+1,1e9F));
  std::vector<std::vector<std::uint8_t>> direction(n+1,std::vector<std::uint8_t>(m+1,0));
  cost[0][0]=0.0F;
- for(std::size_t i=1;i<=n;i++){cost[i][0]=static_cast<float>(i);direction[i][0]=1;}
- for(std::size_t j=1;j<=m;j++){cost[0][j]=static_cast<float>(j);direction[0][j]=2;}
+ for(std::size_t i=1;i<=n;i++){cost[i][0]=static_cast<float>(i)*0.35F;direction[i][0]=1;}
+ for(std::size_t j=1;j<=m;j++){cost[0][j]=static_cast<float>(j)*0.35F;direction[0][j]=2;}
  for(std::size_t i=1;i<=n;i++)for(std::size_t j=1;j<=m;j++){
   const float diagonal=cost[i-1][j-1],up=cost[i-1][j],left=cost[i][j-1];
   float best=diagonal;std::uint8_t dir=0;
