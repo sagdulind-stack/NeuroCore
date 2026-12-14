@@ -5,6 +5,16 @@ int main(){
  neurocore::LearningCortex c; neurocore::AcousticPattern a{};a.spectrum[3]=1;a.spectrum[8]=.5F;a.pitchHz=220;a.pitchConfidence=.9F;
  neurocore::AcousticPattern b=a;b.spectrum[3]=.1F;b.spectrum[8]=1.0F;b.pitchHz=180;b.onset=.8F;
  auto temporalId=c.teachSoundSequence("слог МА","МА",{a,b,a});assert(temporalId);
+ neurocore::AcousticPattern anonA{};anonA.spectrum[14]=1.0F;anonA.pitchHz=145;anonA.pitchConfidence=.8F;
+ neurocore::AcousticPattern anonB{};anonB.spectrum[17]=.9F;anonB.pitchHz=155;anonB.onset=.5F;
+ auto anonymousId=c.teachSoundSequence("","",{anonA,anonB});assert(anonymousId);
+ assert(c.findSound(anonymousId)->userLabel.empty()&&c.findSound(anonymousId)->writtenForm.empty());
+ assert(c.teachSoundSequence("","",{anonA,anonB})==anonymousId);
+ assert(c.findSound(anonymousId)->repetitions==2);
+ assert(c.teachSoundSequence("user label","",{anonA,anonB})==anonymousId);
+ assert(c.findSound(anonymousId)->userLabel=="user label");
+ assert(c.teachSoundSequence("","",{anonA,anonB})==anonymousId);
+ assert(c.findSound(anonymousId)->userLabel=="user label");
  auto temporalMatch=c.recognizeSoundSequence({a,b,a});assert(temporalMatch.id==temporalId&&temporalMatch.confidence>.99F);
  auto reinforcedTemporalId=c.teachSoundSequence("слог МА","МА",{a,a,b,a});assert(reinforcedTemporalId==temporalId);
  assert(c.sounds().front().repetitions==2);
