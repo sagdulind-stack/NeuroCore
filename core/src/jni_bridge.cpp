@@ -133,12 +133,6 @@ void clearCue() {
     gSpeechActive = false;
     gNoiseFloorRms = 0.001F;
     gAuditory.reset();
-    gVisual.reset();
-    gCurrentVisualMemoryId=0;
-    gCurrentVisualSequenceId=0;
-    gCurrentVisualSequenceConfidence=0.0F;
-    gVisualSequenceObservationCount=0;
-    gRecentVisualFrames.clear();
 }
 jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& values) {
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
@@ -478,6 +472,8 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeResetVisual(JNIEnv*, jobject) {
     gCurrentVisualSequenceId=0;
     gCurrentVisualSequenceConfidence=0.0F;
     gVisualSequenceObservationCount=0;
+    gLastVisualObservationMs=0;
+    gLastObservedVisualFrameRevision=gVisualFrameRevision;
     gRecentVisualFrames.clear();
 }
 extern "C" JNIEXPORT jintArray JNICALL
