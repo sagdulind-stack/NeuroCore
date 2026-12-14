@@ -23,6 +23,7 @@ std::unique_ptr<neurocore::Brain> gBrain = std::make_unique<neurocore::Brain>(51
 neurocore::AuditoryEncoder gAuditory(16000);
 neurocore::VoiceSynth gVoice(16000);
 neurocore::VisualEncoder gVisual;
+std::vector<float> gCurrentVisualDescriptor;
 neurocore::LearningCortex gLearning;
 neurocore::SubwordSegmenter gSubwordSegmenter;
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
@@ -521,12 +522,12 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizePhrase(JNIEnv* env,jobject
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachVisual(JNIEnv* env,jobject,jstring label,jintArray cueArray){
  auto name=toUtf8(env,label);auto cue=toCue(env,cueArray);if(name.empty()||cue.empty())return 0;
- auto d=visualDescriptor(cue);std::lock_guard<std::mutex> lock(gMutex);return static_cast<jlong>(gLearning.teachVisual(name,d));
+ std::lock_guard<std::mutex> lock(gMutex);const auto d=gCurrentVisualDescriptor.empty()?visualDescriptor(cue):gCurrentVisualDescriptor;return static_cast<jlong>(gLearning.teachVisual(name,d));
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeVisual(JNIEnv* env,jobject,jintArray cueArray){
  auto cue=toCue(env,cueArray);if(cue.empty())return env->NewStringUTF("0|0|");
- auto d=visualDescriptor(cue);std::lock_guard<std::mutex> lock(gMutex);auto m=gLearning.recognizeVisual(d);
+ std::lock_guard<std::mutex> lock(gMutex);const auto d=gCurrentVisualDescriptor.empty()?visualDescriptor(cue):gCurrentVisualDescriptor;auto m=gLearning.recognizeVisual(d);
  std::ostringstream s;s<<m.id<<"|"<<std::fixed<<std::setprecision(3)<<m.confidence<<"|"<<m.userLabel;return env->NewStringUTF(s.str().c_str());
 }
 extern "C" JNIEXPORT void JNICALL
