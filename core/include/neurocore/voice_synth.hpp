@@ -5,8 +5,9 @@
 
 namespace neurocore {
 /**
- * Small procedural source-filter voice prototype.
- * It generates a voiced vowel-like sound; it is not a pretrained TTS model.
+ * Small procedural voice prototype.
+ * It generates an open-vowel demonstration and approximate user-trained acoustic units;
+ * it is not a natural or pretrained text-to-speech model.
  */
 class VoiceSynth {
 public:
