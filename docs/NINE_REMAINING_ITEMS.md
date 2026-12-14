@@ -33,9 +33,9 @@ This document separates source work from claims that require data, training, a b
 **Status:** low-level user-labelled appearance matching only; not complete.
 
 ## 7. Full memory browser
-**Current state:** the UI can show a text summary and edit/delete a neural engram by ID. Temporal sound, phrase, visual and dialogue collections do not yet share one searchable, paginated browser.
-**Required for completion:** unified typed memory index, search/filter, pagination, source/modality and confidence metadata, safe edit/delete actions, undo/recovery path, and clear separation between neural engrams and LearningCortex sidecar records.
-**Status:** partial editor; not complete.
+**Current state:** the UI now has search and 50-row pagination over the native neural-memory summary (neural engrams, temporal sound engrams, temporal responses and direct associations). Individual neural engrams can be relabelled/deleted. LearningCortex sound, phrase, visual and dialogue sidecar collections are not yet included in that browser.
+**Required for completion:** unified typed memory index spanning both native and LearningCortex stores, source/modality and confidence metadata, safe edit/delete actions for each supported type, undo/recovery path, and bounded-memory paging rather than materializing every summary line at once.
+**Status:** searchable paginated native-memory browser implemented in source; unified all-store browser remains incomplete.
 
 ## 8. Controlled performance and energy benchmarks
 **Current state:** live CPU/RAM/thermal/battery telemetry and native stage timing counters exist. A host benchmark harness is provided in `tests/neurocore_benchmark.cpp`.
