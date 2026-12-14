@@ -28,12 +28,14 @@ neurocore::LearningCortex gLearning;
 std::uint64_t gDialogueContextId = 0;
 neurocore::SubwordSegmenter gSubwordSegmenter;
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
+constexpr std::uint64_t kMaxUtteranceSamples = kSamplesPerBin * 8ULL;
 constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
 float gNoiseFloorRms = 0.001F;
 constexpr float kMinimumSpeechStartRms = 0.006F;
 constexpr float kMinimumSpeechStopRms = 0.004F;
 std::uint64_t gUtteranceSamples = 0;
 std::uint64_t gSilenceSamples = 0;
+std::uint32_t gSpeechStartStreak = 0;
 bool gSpeechActive = false;
 std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
 std::vector<neurocore::NeuronId> gLastUtteranceCue;
@@ -113,6 +115,7 @@ void clearCue() {
     gSubwordSegmenter.reset();
     gUtteranceSamples = 0;
     gSilenceSamples = 0;
+    gSpeechStartStreak = 0;
     gSpeechActive = false;
     gNoiseFloorRms = 0.001F;
     gAuditory.reset();
@@ -228,11 +231,16 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
         const float startThreshold = std::clamp(gNoiseFloorRms * 3.5F, kMinimumSpeechStartRms, 0.014F);
         const float stopThreshold = std::clamp(gNoiseFloorRms * 2.0F, kMinimumSpeechStopRms, 0.008F);
         const bool speechFrame = rms >= (gSpeechActive ? stopThreshold : startThreshold);
-        if (!gSpeechActive && !speechFrame)
+        if (!gSpeechActive && !speechFrame) {
+            gSpeechStartStreak = 0;
             gNoiseFloorRms = std::clamp(gNoiseFloorRms * 0.995F + rms * 0.005F, 0.0002F, 0.004F);
+        } else if (!gSpeechActive && speechFrame) {
+            ++gSpeechStartStreak;
+        }
 
-        if (speechFrame && !gSpeechActive) {
+        if (!gSpeechActive && gSpeechStartStreak >= 2) {
             gSpeechActive = true;
+            gSpeechStartStreak = 0;
             gUtteranceSamples = 0;
             gSilenceSamples = 0;
             for (auto& bin : gUtteranceCue) bin.clear();
@@ -287,28 +295,30 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                 const auto onsetId = static_cast<neurocore::NeuronId>(224 + binIndex * 4 + onsetBand);
                 if (std::find(bin.begin(), bin.end(), onsetId) == bin.end()) bin.push_back(onsetId);
             }
-            if (speechFrame) {
-                gSilenceSamples = 0;
-            } else {
-                gSilenceSamples += chunk;
-                if (gSilenceSamples >= kSilenceToFinalize) {
-                    gLastUtteranceCue.clear();
-                    for (const auto& bin : gUtteranceCue)
-                        gLastUtteranceCue.insert(gLastUtteranceCue.end(), bin.begin(), bin.end());
-                    std::sort(gLastUtteranceCue.begin(), gLastUtteranceCue.end());
-                    gLastUtteranceCue.erase(
-                        std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),
-                        gLastUtteranceCue.end());
-                    neurocore::AcousticSegment trailing; if(gSubwordSegmenter.flush(trailing)&&!trailing.frames.empty()){gRecentAcousticSegments.push_back(toAcousticSequence(trailing));gCurrentUtteranceSegments.push_back(toAcousticSequence(trailing));while(gRecentAcousticSegments.size()>32)gRecentAcousticSegments.pop_front();}
-                    if (!gLastUtteranceCue.empty()) {
-                        gRecentUtterances.push_back(gLastUtteranceCue);
-                        while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
-                    }
-                    gSpeechActive = false;
-                    gUtteranceSamples = 0;
-                    gSilenceSamples = 0;
-                    for (auto& bin : gUtteranceCue) bin.clear();
+            if (speechFrame) gSilenceSamples = 0;
+            else gSilenceSamples += chunk;
+            if (gSilenceSamples >= kSilenceToFinalize || gUtteranceSamples >= kMaxUtteranceSamples) {
+                gLastUtteranceCue.clear();
+                for (const auto& bin : gUtteranceCue)
+                    gLastUtteranceCue.insert(gLastUtteranceCue.end(), bin.begin(), bin.end());
+                std::sort(gLastUtteranceCue.begin(), gLastUtteranceCue.end());
+                gLastUtteranceCue.erase(std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),gLastUtteranceCue.end());
+                neurocore::AcousticSegment trailing;
+                if(gSubwordSegmenter.flush(trailing)&&!trailing.frames.empty()){
+                    auto sequence=toAcousticSequence(trailing);
+                    gRecentAcousticSegments.push_back(sequence);
+                    gCurrentUtteranceSegments.push_back(std::move(sequence));
+                    while(gRecentAcousticSegments.size()>32)gRecentAcousticSegments.pop_front();
                 }
+                if (!gLastUtteranceCue.empty()) {
+                    gRecentUtterances.push_back(gLastUtteranceCue);
+                    while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
+                }
+                gSpeechActive = false;
+                gUtteranceSamples = 0;
+                gSilenceSamples = 0;
+                gSpeechStartStreak = 0;
+                for (auto& bin : gUtteranceCue) bin.clear();
             }
             if (gSpeechActive) gUtteranceSamples += chunk;
         } else {
