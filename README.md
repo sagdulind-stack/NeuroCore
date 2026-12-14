@@ -38,20 +38,22 @@ The Android source now includes:
 - user-taught temporal sound/word engrams, plus a LearningCortex acoustic sequence prototype;
 - user-entered written-form mapping attached to a learned acoustic sequence when a segment is available;
 - exact user-taught dialogue retrieval and phrase associations;
-- low-level visual frame features, 27-value region descriptors and user-labelled region matching;
+- low-level visual frame features, 27-value region descriptors, tracked regions and eight-frame temporal visual prototypes;
+- automatic cross-modal associations between the current visual prototype and sound units observed at the same time;
+- temporal acoustic-unit synthesis with overlap smoothing, multi-unit utterance composition, and optional written-form composition using only user-taught grapheme-to-sound mappings;
 - local neural and LearningCortex checkpoints, rotating backups, integrity metadata, snapshot archives and manual export/import;
 - a searchable, paginated memory summary that includes neural and LearningCortex records;
 - a procedural voice prototype and approximate replay of learned acoustic units.
 
-These are source-level capabilities, not proof of recognition quality or runtime stability. There is no pretrained ASR, vocabulary, TTS or language model. Acoustic segments are not guaranteed phonemes, written forms are supervised by the user, dialogue is retrieval rather than free-form reasoning, and visual labels are learned from low-level examples rather than semantic object detection.
+These are source-level capabilities, not proof of recognition quality or runtime stability. There is no pretrained ASR, vocabulary, TTS or language model. Acoustic segments are not guaranteed phonemes; written-form speech uses a longest-match composition of units explicitly taught by the user. The temporal video memory learns changes in low-level frame/region descriptors, not semantic object identities or scene meaning. Cross-modal links associate coincident learned visual and acoustic patterns; they do not prove causal understanding. Dialogue remains retrieval rather than free-form reasoning.
 
 ## Start the first learning session
 
 1. Open NeuroCore and enable the microphone. Grant permission when Android asks. The foreground service can continue listening with its persistent notification, subject to Android and device-vendor policies.
 2. NeuroCore automatically groups each completed utterance into compact acoustic feature sequences. You do not need to type a word, letter or label; similar examples reinforce an anonymous sound prototype.
 3. If you want to teach a written form later, open the learning section, refresh the current cue, enter an optional sound label and/or optional written form, then press **Обучить нейронную память**. A written form is an extra supervised association, not a prerequisite for perception.
-4. Enable **Самостоятельное произнесение** separately if you want NeuroCore to attempt playback. After an acoustic unit has been observed at least three times, the service may synthesize it once from its learned spectral/pitch prototype. This is an approximate sound attempt, not natural speech or proof of word understanding. The microphone pauses during playback to avoid echo feedback.
-5. The camera has its own independent switch. It processes reduced grayscale frames only while the app is visible in the foreground; Android background-camera restrictions mean it stops when the Activity leaves the foreground. Camera frames are not saved as photos or videos.
+4. Enable **Самостоятельное произнесение** separately if you want NeuroCore to attempt playback. After acoustic units have each been observed at least three times, the service may attempt to pronounce the latest utterance by synthesizing their stored time-varying acoustic prototypes. This is still approximate speech, not natural TTS. The microphone pauses during playback to avoid echo feedback.
+5. The camera has its own independent switch. It processes reduced grayscale frames and tracked regions while the app is visible in the foreground, forms eight-frame temporal patterns, and links concurrent audio/visual examples when both sensors are enabled. Android background-camera restrictions mean it stops when the Activity leaves the foreground. Camera frames are not saved as photos or videos.
 6. Turning off the microphone, camera or self-speech control does not delete learned knowledge. Export a backup regularly before reinstalling, changing devices or experimenting with updates. Never uninstall or clear app data as an update workaround.
 
 The initial learning phase uses compact local checkpoints. The 90 GiB setting is an archive quota, not a guarantee that a 90 GiB active neural graph can be loaded into RAM. The current native checkpoint remains bounded and monolithic.
