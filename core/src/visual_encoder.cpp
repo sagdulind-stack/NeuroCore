@@ -1,6 +1,8 @@
 #include "neurocore/visual_encoder.hpp"
 #include <algorithm>
-#include <cstdlib>\n#include <array>\n#include <cmath>
+#include <cstdlib>
+#include <array>
+#include <cmath>
 namespace neurocore {
 std::vector<SensorySpike> VisualEncoder::processGrayFrame(const std::uint8_t* p, std::size_t w, std::size_t h) {
     std::vector<SensorySpike> out;
@@ -41,5 +43,6 @@ std::vector<float> VisualEncoder::describeGrayFrame(const std::uint8_t* p,std::s
     const double total=static_cast<double>(w)*h;for(std::size_t i=0;i<hist.size();i++)d[192+i]=static_cast<float>(hist[i]/total);
     return d;
 }
-\nvoid VisualEncoder::reset() noexcept { previousFrame_.clear(); previousWidth_=0; previousHeight_=0; }
+
+void VisualEncoder::reset() noexcept { previousFrame_.clear(); previousWidth_=0; previousHeight_=0; }
 }
