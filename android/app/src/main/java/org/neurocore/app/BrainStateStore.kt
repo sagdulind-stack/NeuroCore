@@ -170,9 +170,8 @@ object BrainStateStore {
 
     fun persistDialogueContext(context: Context, id: Long): Boolean {
         if (!NeuroCoreBridge.setDialogueContext(id)) return false
-        context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
-            .edit().putLong(DIALOGUE_CONTEXT_KEY, id).apply()
-        return true
+        return context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
+            .edit().putLong(DIALOGUE_CONTEXT_KEY, id).commit()
     }
 
     private fun restoreDialogueContext(context: Context) {
@@ -180,7 +179,7 @@ object BrainStateStore {
         if (!prefs.contains(DIALOGUE_CONTEXT_KEY)) return
         val id = prefs.getLong(DIALOGUE_CONTEXT_KEY, 0L)
         if (!NeuroCoreBridge.setDialogueContext(id)) {
-            prefs.edit().remove(DIALOGUE_CONTEXT_KEY).apply()
+            prefs.edit().remove(DIALOGUE_CONTEXT_KEY).commit()
         }
     }
 
@@ -350,7 +349,7 @@ object BrainStateStore {
             }
             FileOutputStream(learn, true).use { it.fd.sync() }
             context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
-                .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).apply()
+                .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).commit()
             val graphArchived = archiveSnapshot(context, main, "neural-graph")
             val learningArchived = archiveSnapshot(context, learn, "learning-cortex")
             val pairArchived = graphArchived && learningArchived && archiveSnapshotPair(context)
