@@ -120,7 +120,13 @@ std::uint64_t LearningCortex::teachVisual(const std::string&label,const std::vec
  VisualPrototype v;v.id=nextId_++;v.userLabel=label;v.descriptor=d;visuals_.push_back(std::move(v));return visuals_.back().id;
 }
 VisualMatch LearningCortex::recognizeVisual(const std::vector<float>&d)const{
- VisualMatch out;for(const auto&v:visuals_){float s=vectorSimilarity(d,v.descriptor);if(s>out.confidence)out={v.id,s,v.userLabel};}if(out.confidence<.85F)return {};return out;
+ VisualMatch out;float second=0.0F;
+ for(const auto&v:visuals_){float s=vectorSimilarity(d,v.descriptor);
+  if(s>out.confidence){second=out.confidence;out={v.id,s,v.userLabel};}
+  else if(s>second)second=s;
+ }
+ if(out.confidence<.85F||out.confidence-second<.03F)return {};
+ return out;
 }
 
 std::uint64_t LearningCortex::teachDialogueTurn(std::uint64_t previous,const std::vector<std::uint64_t>& ids,const std::string& userText,const std::string& response){
