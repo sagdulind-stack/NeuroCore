@@ -382,6 +382,11 @@ object BrainStateStore {
                 if (archivedLearning != null && (!learn.isFile || !NeuroCoreBridge.validateLearning(learn.absolutePath)))
                     return@synchronized false
                 if (learn.exists() && !NeuroCoreBridge.validateLearning(learn.absolutePath)) return@synchronized false
+                val uncompressedBytes = main.length() + if (learn.isFile) learn.length() else 0L
+                if (uncompressedBytes > 511L * 1024L * 1024L) {
+                    setStatus(context, "Резервная копия превышает текущий лимит импорта 512 МиБ. Исходные данные сохранены.")
+                    return@synchronized false
+                }
                 val raw = context.contentResolver.openOutputStream(uri, "wt") ?: return@synchronized false
                 ZipOutputStream(raw.buffered()).use { zip ->
                     zip.putNextEntry(ZipEntry("state.bin"))
