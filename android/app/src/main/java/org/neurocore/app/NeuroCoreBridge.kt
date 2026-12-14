@@ -13,6 +13,7 @@ object NeuroCoreBridge {
     external fun nativeRecognizeSound(cue: IntArray): String
     external fun nativeTeachRecentDialogue(userText: String, response: String): Long
     external fun nativeRecallRecentDialogue(): String
+    external fun nativeRecallDialogueText(userText: String): String
     external fun nativeGetDialogueContext(): Long
     external fun nativeSetDialogueContext(id: Long): Boolean
     external fun nativeResetDialogueContext()
@@ -66,6 +67,7 @@ object NeuroCoreBridge {
     fun recognizeSound(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecognizeSound(cue) } else "0|0||"
     fun teachRecentDialogue(userText: String, response: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentDialogue(userText, response) } else 0L
     fun recallRecentDialogue(): String = if (loaded) synchronized(stateLock) { nativeRecallRecentDialogue() } else "0|0|"
+    fun recallDialogueText(userText: String): String = if (loaded) synchronized(stateLock) { nativeRecallDialogueText(userText) } else "0|0|"
     fun dialogueContext(): Long = if (loaded) synchronized(stateLock) { nativeGetDialogueContext() } else 0L
     fun setDialogueContext(id: Long): Boolean = loaded && synchronized(stateLock) { nativeSetDialogueContext(id) }
     fun resetDialogueContext() { if (loaded) synchronized(stateLock) { nativeResetDialogueContext() } }
