@@ -41,6 +41,7 @@ std::vector<neurocore::NeuronId> gVisualCue;
 std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;
 std::deque<std::vector<neurocore::AcousticPattern>> gRecentAcousticSegments;
 std::vector<neurocore::AcousticPattern> toAcousticSequence(const neurocore::AcousticSegment& segment);
+neurocore::AcousticPattern acousticPattern(const std::vector<neurocore::NeuronId>& cue);
 
 std::string toUtf8(JNIEnv* env, jstring value) {
     if (!value) return {};
