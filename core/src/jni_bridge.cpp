@@ -197,6 +197,37 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentPhrase(JNIEnv* env,jo
  if(result)env->SetShortArrayRegion(result,0,static_cast<jsize>(output.size()),reinterpret_cast<const jshort*>(output.data()));
  return result;
 }
+extern "C" JNIEXPORT jshortArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateWrittenForm(JNIEnv* env,jobject,jstring textValue){
+ const auto text=toUtf8(env,textValue);
+ if(text.empty()||text.size()>256)return env->NewShortArray(0);
+ std::lock_guard<std::mutex> lock(gMutex);
+ std::vector<std::int16_t> output;
+ std::size_t position=0;
+ const auto profile=gLearning.voiceProfile();
+ while(position<text.size()){
+  const neurocore::LearnedSound* best=nullptr;
+  for(const auto& sound:gLearning.sounds()){
+   const auto& form=sound.writtenForm;
+   if(form.empty()||form.size()>text.size()-position)continue;
+   if(text.compare(position,form.size(),form)!=0)continue;
+   if(!best||form.size()>best->writtenForm.size()||
+      (form.size()==best->writtenForm.size()&&sound.repetitions>best->repetitions))best=&sound;
+  }
+  if(!best)return env->NewShortArray(0);
+  const std::vector<neurocore::AcousticPattern> fallback{best->prototype};
+  const auto& frames=best->temporalPrototype.empty()?fallback:best->temporalPrototype;
+  auto unit=gVoice.generateLearnedSequence(frames,32,profile.pitchScale);
+  if(unit.empty())return env->NewShortArray(0);
+  if(output.size()+unit.size()+16000U*35U/1000U>16000U*8U)return env->NewShortArray(0);
+  output.insert(output.end(),unit.begin(),unit.end());
+  position+=best->writtenForm.size();
+  if(position<text.size())output.insert(output.end(),16000U*35U/1000U,0);
+ }
+ jshortArray result=env->NewShortArray(static_cast<jsize>(output.size()));
+ if(result&&!output.empty())env->SetShortArrayRegion(result,0,static_cast<jsize>(output.size()),reinterpret_cast<const jshort*>(output.data()));
+ return result;
+}
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
