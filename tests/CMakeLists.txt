@@ -60,3 +60,13 @@ target_compile_features(neurocore_voice_synth_tests PRIVATE cxx_std_20)
 target_compile_options(neurocore_voice_synth_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME neurocore_voice_synthesis COMMAND neurocore_voice_synth_tests)
 
+
+# Manual benchmark target; deliberately not registered with CTest.
+add_executable(neurocore_benchmark
+    neurocore_benchmark.cpp
+    ../core/src/brain.cpp
+    ../core/src/visual_encoder.cpp
+)
+target_include_directories(neurocore_benchmark PRIVATE ../core/include)
+target_compile_features(neurocore_benchmark PRIVATE cxx_std_20)
+target_compile_options(neurocore_benchmark PRIVATE -Wall -Wextra -Wpedantic)
