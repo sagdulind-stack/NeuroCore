@@ -6,6 +6,9 @@ int main(){
  neurocore::AcousticPattern b=a;b.spectrum[3]=.1F;b.spectrum[8]=1.0F;b.pitchHz=180;b.onset=.8F;
  auto temporalId=c.teachSoundSequence("слог МА","МА",{a,b,a});assert(temporalId);
  auto temporalMatch=c.recognizeSoundSequence({a,b,a});assert(temporalMatch.id==temporalId&&temporalMatch.confidence>.99F);
+ auto reinforcedTemporalId=c.teachSoundSequence("слог МА","МА",{a,a,b,a});assert(reinforcedTemporalId==temporalId);
+ assert(c.sounds().front().repetitions==2);
+ assert(c.recognizeSoundSequence({a,b,a}).id==temporalId);
  auto id=c.teachSound("звук А","А",a);assert(id);assert(c.recognizeSound(a).writtenForm=="А");
  auto id2=c.teachSound("звук М","М",a);assert(id2==id); // close samples reinforce; user correction relabels prototype
  auto p=c.teachPhrase({id},"пользовательское значение");assert(p);assert(c.recognizePhrase({id}).id==p);
