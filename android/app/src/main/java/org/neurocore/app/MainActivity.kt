@@ -475,9 +475,10 @@ class MainActivity : ComponentActivity() {
                                 val id = memoryEditId.toLongOrNull() ?: 0L
                                 val changed = id > 0L && NeuroCoreBridge.relabelMemory(id, memoryEditLabel.trim())
                                 if (changed) {
-                                    BrainStateStore.save(this@MainActivity)
+                                    val saved = BrainStateStore.save(this@MainActivity)
                                     memorySummary = NeuroCoreBridge.memorySummary()
-                                    memoryEditMessage = "Подпись воспоминания обновлена."
+                                    memoryEditMessage = if (saved) "Подпись воспоминания обновлена и сохранена."
+                                        else "Подпись изменилась в памяти процесса, но контрольное сохранение не подтвердилось. Не закрывай приложение."
                                 } else memoryEditMessage = "Не удалось изменить воспоминание: проверь ID и подпись."
                             }, enabled = memoryEditId.isNotBlank() && memoryEditLabel.isNotBlank(),
                                 modifier = Modifier.weight(1f)) { Text("Переименовать") }
@@ -496,9 +497,10 @@ class MainActivity : ComponentActivity() {
                                         val id = memoryEditId.toLongOrNull() ?: 0L
                                         val removed = id > 0L && NeuroCoreBridge.forgetMemory(id)
                                         if (removed) {
-                                            BrainStateStore.save(this@MainActivity)
+                                            val saved = BrainStateStore.save(this@MainActivity)
                                             memorySummary = NeuroCoreBridge.memorySummary()
-                                            memoryEditMessage = "Энграм удалён и новое состояние сохранено."
+                                            memoryEditMessage = if (saved) "Энграм удалён и новое состояние сохранено."
+                                                else "Энграм удалён в памяти процесса, но сохранение не подтвердилось. Не закрывай приложение."
                                         } else memoryEditMessage = "Воспоминание с таким ID не найдено."
                                     }) { Text("Удалить окончательно") }
                                 },
