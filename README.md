@@ -47,16 +47,14 @@ These are source-level capabilities, not proof of recognition quality or runtime
 
 ## Start the first learning session
 
-1. Open NeuroCore and choose **Запустить мозг** or enable the microphone switch. Grant microphone permission when Android asks.
-2. Wait until the microphone indicator says the stream is active. Speak one isolated sound, syllable or short word; then pause for at least half a second so the current sample is finalized.
-3. Press **Обновить слуховой образ**. Check that the feature count is non-zero.
-4. Enter a label in the sound/word field. If you want to teach its written form, enter the matching letter or spelling in the written-form field.
-5. Press **Обучить нейронную память**. When the acoustic segmenter has a candidate segment, this stores both the neural temporal engram and the acoustic sequence/grapheme prototype. If no segment was detected, the neural engram may still be stored; the UI will say that the separate sound-unit mapping needs another sample.
-6. Repeat the same sound several times to reinforce the prototype. Then use **Проверить знакомую память** and speak it again to see whether it is recalled.
-7. For visual learning, enable the camera while the app is open, wait for a region track to appear, enter its track ID and a label, and teach that region. Camera frames are processed in memory and are not saved as photos.
-8. Export a backup regularly before reinstalling, changing devices or experimenting with updates. Never uninstall or clear app data as an update workaround.
+1. Open NeuroCore and enable the microphone. Grant permission when Android asks. The foreground service can continue listening with its persistent notification, subject to Android and device-vendor policies.
+2. NeuroCore automatically groups each completed utterance into compact acoustic feature sequences. You do not need to type a word, letter or label; similar examples reinforce an anonymous sound prototype.
+3. If you want to teach a written form later, open the learning section, refresh the current cue, enter an optional sound label and/or optional written form, then press **Обучить нейронную память**. A written form is an extra supervised association, not a prerequisite for perception.
+4. Enable **Самостоятельное произнесение** separately if you want NeuroCore to attempt playback. After an acoustic unit has been observed at least three times, the service may synthesize it once from its learned spectral/pitch prototype. This is an approximate sound attempt, not natural speech or proof of word understanding. The microphone pauses during playback to avoid echo feedback.
+5. The camera has its own independent switch. It processes reduced grayscale frames only while the app is visible in the foreground; Android background-camera restrictions mean it stops when the Activity leaves the foreground. Camera frames are not saved as photos or videos.
+6. Turning off the microphone, camera or self-speech control does not delete learned knowledge. Export a backup regularly before reinstalling, changing devices or experimenting with updates. Never uninstall or clear app data as an update workaround.
 
-The initial learning phase can begin with small local checkpoints. The 90 GiB setting is an archive quota, not a guarantee that a 90 GiB active neural graph can be loaded into RAM. The current native checkpoint remains bounded and monolithic.
+The initial learning phase uses compact local checkpoints. The 90 GiB setting is an archive quota, not a guarantee that a 90 GiB active neural graph can be loaded into RAM. The current native checkpoint remains bounded and monolithic.
 
 ## Build policy
 
