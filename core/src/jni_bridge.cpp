@@ -393,7 +393,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeTeachVisualRegion(JNIEnv* env,jobje
  const auto name=toUtf8(env,label);if(name.empty()||trackId<=0)return 0;
  std::lock_guard<std::mutex> lock(gMutex);
  for(const auto& r:gVisual.regions())if(r.trackId==static_cast<std::uint64_t>(trackId)){
-  const std::vector<float> descriptor={r.width,r.height,r.areaFraction,r.meanLuminance,r.edgeStrength};
+  const std::vector<float> descriptor(r.descriptor.begin(),r.descriptor.end());
   return static_cast<jlong>(gLearning.teachVisual(name,descriptor));
  }
  return 0;
