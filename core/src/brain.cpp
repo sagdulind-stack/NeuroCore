@@ -178,6 +178,25 @@ std::uint64_t Brain::findMemory(const std::vector<NeuronId>& input) const {
     return matchMemory(input).id;
 }
 
+bool Brain::relabelMemory(std::uint64_t id,const std::string& label) {
+    if(label.empty()||label.size()>4096)return false;
+    auto it=std::find_if(memories_.begin(),memories_.end(),[&](const auto& memory){return memory.id==id;});
+    if(it==memories_.end())return false;
+    it->label=label;return true;
+}
+bool Brain::forgetMemory(std::uint64_t id) {
+    auto it=std::find_if(memories_.begin(),memories_.end(),[&](const auto& memory){return memory.id==id;});
+    if(it==memories_.end())return false;
+    const auto assembly=it->assemblyNeurons;
+    synapses_.erase(std::remove_if(synapses_.begin(),synapses_.end(),[&](const Synapse& s){
+        return std::binary_search(assembly.begin(),assembly.end(),s.source)||
+               std::binary_search(assembly.begin(),assembly.end(),s.target);
+    }),synapses_.end());
+    memories_.erase(it);
+    rebuildSynapseIndex();
+    return true;
+}
+
 std::uint64_t Brain::teachAssociation(const std::string& response, const std::vector<NeuronId>& input) {
     if (response.empty() || response.size() > 8192 || input.empty()) return 0;
     std::vector<NeuronId> cue = input;
