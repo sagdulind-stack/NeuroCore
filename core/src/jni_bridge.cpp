@@ -51,6 +51,11 @@ std::uint64_t gUtteranceRevision = 0;
 std::int64_t gLastVisualObservationMs = 0;
 std::uint64_t gVisualFrameRevision = 0;
 std::uint64_t gLastObservedVisualFrameRevision = 0;
+std::uint64_t gCurrentVisualMemoryId = 0;
+std::uint64_t gCurrentVisualSequenceId = 0;
+float gCurrentVisualSequenceConfidence = 0.0F;
+std::uint32_t gVisualSequenceObservationCount = 0;
+std::deque<std::vector<float>> gRecentVisualFrames;
 std::vector<neurocore::AcousticPattern> toAcousticSequence(const neurocore::AcousticSegment& segment);
 neurocore::AcousticPattern acousticPattern(const std::vector<neurocore::NeuronId>& cue);
 
@@ -129,6 +134,11 @@ void clearCue() {
     gNoiseFloorRms = 0.001F;
     gAuditory.reset();
     gVisual.reset();
+    gCurrentVisualMemoryId=0;
+    gCurrentVisualSequenceId=0;
+    gCurrentVisualSequenceConfidence=0.0F;
+    gVisualSequenceObservationCount=0;
+    gRecentVisualFrames.clear();
 }
 jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& values) {
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
@@ -433,6 +443,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeVisualRegionSummary(JNIEnv* env,job
      <<",y="<<r.centerY<<",w="<<r.width<<",h="<<r.height
      <<",area="<<r.areaFraction;
  }
+ if(gCurrentVisualSequenceId)out<<" ; temporal-pattern="<<gCurrentVisualSequenceId<<"|"<<std::fixed<<std::setprecision(3)<<gCurrentVisualSequenceConfidence;
  return env->NewStringUTF(out.str().c_str());
 }
 extern "C" JNIEXPORT void JNICALL
@@ -441,6 +452,11 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeResetVisual(JNIEnv*, jobject) {
     gVisual.reset();
     gVisualCue.clear();
     gCurrentVisualDescriptor.clear();
+    gCurrentVisualMemoryId=0;
+    gCurrentVisualSequenceId=0;
+    gCurrentVisualSequenceConfidence=0.0F;
+    gVisualSequenceObservationCount=0;
+    gRecentVisualFrames.clear();
 }
 extern "C" JNIEXPORT jintArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecentCue(JNIEnv* env, jobject) {
@@ -597,6 +613,16 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject)
         if (!summary.empty()) summary += "\n";
         summary += "A" + std::to_string(association.id) + " | response: " + association.response +
             " | repeats=" + std::to_string(association.repetitions);
+    }
+    for (const auto& trace : gLearning.visualSequences()) {
+        if (!summary.empty()) summary += "\n";
+        summary += "VS" + std::to_string(trace.id) + " | visual temporal pattern | repeats=" +
+            std::to_string(trace.repetitions) + " | frames=" + std::to_string(trace.frames.size());
+    }
+    for (const auto& trace : gLearning.crossModalTraces()) {
+        if (!summary.empty()) summary += "\n";
+        summary += "XM" + std::to_string(trace.id) + " | visual #" + std::to_string(trace.visualId) +
+            " ↔ sound units=" + std::to_string(trace.soundIds.size()) + " | repeats=" + std::to_string(trace.repetitions);
     }
     for (const auto& sound : gLearning.sounds()) {
         if (!summary.empty()) summary += "\n";
@@ -774,6 +800,9 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveLatestUtterance(JNIEnv* env,
   const auto* sound=gLearning.findSound(id);
   if(id&&sound){if(!first)out<<";";first=false;out<<id<<"|"<<sound->repetitions;}
  }
+ std::vector<std::uint64_t> learnedIds;
+ for(const auto& sequence:utterance){const auto match=gLearning.recognizeSoundSequence(sequence);if(match.id)learnedIds.push_back(match.id);}
+ if(gCurrentVisualMemoryId&&!learnedIds.empty())(void)gLearning.teachCrossModalAssociation(gCurrentVisualMemoryId,learnedIds);
  return env->NewStringUTF(out.str().c_str());
 }
 extern "C" JNIEXPORT jshortArray JNICALL
@@ -851,7 +880,19 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveVisualFrame(JNIEnv*,jobject)
  if(energy<1e-8)return 0;
  const auto match=gLearning.recognizeVisual(gCurrentVisualDescriptor);
  if(gLearning.visuals().size()>=4096&&(!match.id||match.confidence<0.90F))return 0;
- return static_cast<jlong>(gLearning.teachVisual("",gCurrentVisualDescriptor));
+ gCurrentVisualMemoryId=static_cast<std::uint64_t>(gLearning.teachVisual("",gCurrentVisualDescriptor));
+ if(gCurrentVisualMemoryId==0)return 0;
+ gRecentVisualFrames.push_back(gCurrentVisualDescriptor);
+ while(gRecentVisualFrames.size()>8)gRecentVisualFrames.pop_front();
+ ++gVisualSequenceObservationCount;
+ if(gRecentVisualFrames.size()==8&&gVisualSequenceObservationCount%4==0){
+  const std::vector<std::vector<float>> frames(gRecentVisualFrames.begin(),gRecentVisualFrames.end());
+  const auto sequenceMatch=gLearning.recognizeVisualSequence(frames);
+  if(gLearning.visualSequences().size()<2048||(sequenceMatch.id&&sequenceMatch.confidence>=0.88F))
+   gCurrentVisualSequenceId=gLearning.teachVisualSequence(frames);
+  gCurrentVisualSequenceConfidence=sequenceMatch.confidence;
+ }
+ return static_cast<jlong>(gCurrentVisualMemoryId);
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeVisual(JNIEnv* env,jobject,jintArray cueArray){
