@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
             var dialogueUserText by remember { mutableStateOf("") }
             var dialogueResponse by remember { mutableStateOf("") }
             var dialogueContextInput by remember { mutableStateOf("0") }
+            var dialogueContextTouched by remember { mutableStateOf(false) }
             var dialogueContextDisplay by remember { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
@@ -97,6 +98,8 @@ class MainActivity : ComponentActivity() {
                     var previousCpu = Process.getElapsedCpuTime()
                     while (true) {
                         delay(1000)
+                        dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
+                        if (!dialogueContextTouched) dialogueContextInput = dialogueContextDisplay.toString()
                         val wall = SystemClock.elapsedRealtime()
                         val cpu = Process.getElapsedCpuTime()
                         val cpuPercent = if (wall > previousWall)
@@ -331,7 +334,7 @@ class MainActivity : ComponentActivity() {
                         Text("Обучение многоходовому диалогу", style = MaterialTheme.typography.titleLarge)
                         Text("Каждый ход связан с выбранным родительским ходом. Можно продолжать разные ветви или вернуться к корню (0). Это память контекста, а не свободное рассуждение.")
                         Text("Текущий родительский ход: ${dialogueContextDisplay}")
-                        OutlinedTextField(value = dialogueContextInput, onValueChange = { dialogueContextInput = it.filter(Char::isDigit) },
+                        OutlinedTextField(value = dialogueContextInput, onValueChange = { dialogueContextTouched = true; dialogueContextInput = it.filter(Char::isDigit) },
                             label = { Text("ID родительского хода (0 — корень)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = {
@@ -339,6 +342,7 @@ class MainActivity : ComponentActivity() {
                                 val changed = id != null && BrainStateStore.persistDialogueContext(this@MainActivity, id)
                                 if (changed) {
                                     dialogueContextDisplay = id!!
+                                    dialogueContextTouched = false
                                     teachingMessage = "Контекст переключён на ход №$id."
                                 } else teachingMessage = "Такого хода нет. Введи существующий ID или 0."
                             }, modifier = Modifier.weight(1f)) { Text("Выбрать ветку") }
@@ -346,6 +350,7 @@ class MainActivity : ComponentActivity() {
                                 BrainStateStore.persistDialogueContext(this@MainActivity, 0L)
                                 dialogueContextDisplay = 0L
                                 dialogueContextInput = "0"
+                                dialogueContextTouched = false
                                 teachingMessage = "Контекст сброшен к корню диалога."
                             }, modifier = Modifier.weight(1f)) { Text("Сбросить") }
                         }
