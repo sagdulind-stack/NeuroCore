@@ -170,7 +170,7 @@ object BrainStateStore {
 
     /** Import either a legacy raw neural checkpoint or a complete NeuroCore ZIP backup. */
     fun importFrom(context: Context, uri: Uri): Boolean {
-        val stagingRoot = File(context.filesDir, "$STATE_FILE.import").apply { mkdirs() }
+        val stagingRoot = File(context.filesDir, "$STATE_FILE.import").apply { deleteRecursively(); mkdirs() }
         val stagedBrain = File(stagingRoot, "state.bin")
         val stagedLearning = File(stagingRoot, "learning-cortex.bin")
         val source = try { context.contentResolver.openInputStream(uri) } catch (_: Exception) { null } ?: return false
@@ -246,7 +246,7 @@ object BrainStateStore {
                 setStatus(context, "Обучающая часть резервной копии повреждена. Текущая память сохранена.")
                 return false
             }
-            if (!stagedLearning.exists() && learning(context).exists()) {
+            if (!stagedLearning.exists() && learningCandidates(context).any { it.exists() }) {
                 stagingRoot.deleteRecursively()
                 setStatus(context, "Это старая копия без LearningCortex. Импорт отменён, чтобы не смешать разные поколения обучения.")
                 return false
