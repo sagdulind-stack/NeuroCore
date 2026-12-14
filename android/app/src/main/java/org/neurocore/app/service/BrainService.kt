@@ -54,6 +54,7 @@ class BrainService : Service() {
                     startObservationLoop()
                 } else {
                     micRequested = false
+                    currentMicEnabled = false
                     enterForeground("Память не загружена · данные сохранены, требуется восстановление")
                 }
             }
@@ -212,6 +213,7 @@ class BrainService : Service() {
                 return@Thread
             } catch (_: IllegalArgumentException) {
                 micRequested = false
+                currentMicEnabled = false
                 return@Thread
             }
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
@@ -236,6 +238,7 @@ class BrainService : Service() {
                 }
             } catch (_: SecurityException) {
                 micRequested = false
+                currentMicEnabled = false
             } finally {
                 try { recorder.stop() } catch (_: IllegalStateException) {}
                 recorder.release()
