@@ -81,6 +81,14 @@
 - [x] Archive both neural-graph checkpoints and LearningCortex snapshots in the append-only 90 GiB shard store with verification, paired-generation manifests and recovery; [ ] replace the 256 MiB native whole-payload checkpoint with a true streaming/sharded graph serializer and transactional restore
 - [ ] Cross-platform state-format tests and later desktop front ends
 
+## First user-learning phase
+
+The current source is prepared for an initial supervised learning session. The main word-learning action stores a neural temporal engram and, when an acoustic candidate segment is available, also stores the temporal acoustic sequence with the user's written form in LearningCortex. Visual-region recognition now uses the same 27-value descriptor during teaching and recall. The memory summary includes native and LearningCortex records, and the README contains the phone-side first-session instructions.
+
+This is a deliberately limited first phase: teach isolated sounds/short words, repeat examples, provide written forms, teach simple visual regions, and collect phrase/dialogue associations. It does not require the deferred 90 GiB active-graph pager, natural TTS, semantic vision or generative reasoning.
+
+**The source has not been built or tested.** Do not install an update until a signed build using the original production signing key is explicitly authorized and verified. Preserve the existing app data and export a backup before any update experiment.
+
 ## Completion tracking for the nine remaining areas
 See [NINE_REMAINING_ITEMS.md](NINE_REMAINING_ITEMS.md) for the exact acceptance criteria and honest status of active graph paging, phoneme discovery, grapheme generalization, natural TTS, generative reasoning, semantic vision, unified memory browsing, controlled benchmarks, and build/device verification. A manual host benchmark source target is now available in `tests/neurocore_benchmark.cpp`; it has not been built or run. Protocol: [BENCHMARK_PROTOCOL.md](BENCHMARK_PROTOCOL.md).
 
