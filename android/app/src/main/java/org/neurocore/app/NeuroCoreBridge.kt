@@ -33,6 +33,9 @@ object NeuroCoreBridge {
     external fun nativeGenerateVoice(durationMs: Int): ShortArray
     external fun nativeGenerateRecentSegment(): ShortArray
     external fun nativeGenerateRecentPhrase(): ShortArray
+    external fun nativeGenerateLatestUtterance(): ShortArray
+    external fun nativeLatestUtteranceRevision(): Long
+    external fun nativeObserveLatestUtterance(): String
     external fun nativeStep(deltaSeconds: Double)
     external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
     external fun nativeProcessVisualFrame(pixels: ByteArray, width: Int, height: Int)
@@ -85,6 +88,9 @@ object NeuroCoreBridge {
         if (loaded) synchronized(stateLock) { nativeGenerateVoice(durationMs.coerceIn(150, 1500)) } else shortArrayOf()
     fun generateRecentSegment(): ShortArray = if (loaded) synchronized(stateLock) { nativeGenerateRecentSegment() } else shortArrayOf()
     fun generateRecentPhrase(): ShortArray = if (loaded) synchronized(stateLock) { nativeGenerateRecentPhrase() } else shortArrayOf()
+    fun generateLatestUtterance(): ShortArray = if (loaded) synchronized(stateLock) { nativeGenerateLatestUtterance() } else shortArrayOf()
+    fun latestUtteranceRevision(): Long = if (loaded) synchronized(stateLock) { nativeLatestUtteranceRevision() } else 0L
+    fun observeLatestUtterance(): String = if (loaded) synchronized(stateLock) { nativeObserveLatestUtterance() } else ""
     fun graphSnapshot(): FloatArray = if (loaded) synchronized(stateLock) { nativeGraphSnapshot() } else floatArrayOf()
     fun timingSummary(): String = if (loaded) synchronized(stateLock) { nativeTimingSnapshot() } else "native timings unavailable"
     fun status(): String = if (loaded) synchronized(stateLock) { nativeStatus() }
