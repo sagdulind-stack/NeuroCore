@@ -19,7 +19,7 @@ android {
         applicationId = "org.neurocore.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
+        versionCode = 9 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.9.0-dev"
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++20", "-fexceptions", "-frtti") } }
     }
