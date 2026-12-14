@@ -164,7 +164,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentSegment(JNIEnv* env,j
  const auto profile=gLearning.voiceProfile();
  const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
  const auto& learnedFrames=sound->temporalPrototype.empty()?fallback:sound->temporalPrototype;
- const auto pcm=gVoice.generateLearnedSequence(learnedFrames,32,profile.pitchScale);
+ const auto pcm=gVoice.generateLearnedSequence(learnedFrames,learnedFrames.size()==1?120:20,profile.pitchScale);
  jshortArray result=env->NewShortArray(static_cast<jsize>(pcm.size()));
  if(result&&!pcm.empty())env->SetShortArrayRegion(result,0,static_cast<jsize>(pcm.size()),reinterpret_cast<const jshort*>(pcm.data()));
  return result;
@@ -180,7 +180,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentPhrase(JNIEnv* env,jo
    const auto* sound=gLearning.findSound(match.id);if(!sound)return env->NewShortArray(0);
    const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
    const auto& learnedFrames=sound->temporalPrototype.empty()?fallback:sound->temporalPrototype;
-   auto unit=gVoice.generateLearnedSequence(learnedFrames,32,profile.pitchScale);
+   auto unit=gVoice.generateLearnedSequence(learnedFrames,learnedFrames.size()==1?120:20,profile.pitchScale);
    output.insert(output.end(),unit.begin(),unit.end());
    output.insert(output.end(),static_cast<std::size_t>(16000*35/1000),0);
   }
@@ -203,7 +203,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateWrittenForm(JNIEnv* env,job
   const auto* sound=gLearning.findSound(soundIds[i]);if(!sound)return env->NewShortArray(0);
   const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
   const auto& frames=sound->temporalPrototype.empty()?fallback:sound->temporalPrototype;
-  auto unit=gVoice.generateLearnedSequence(frames,32,profile.pitchScale);
+  auto unit=gVoice.generateLearnedSequence(frames,frames.size()==1?120:20,profile.pitchScale);
   if(unit.empty()||output.size()+unit.size()+16000U*35U/1000U>16000U*8U)return env->NewShortArray(0);
   output.insert(output.end(),unit.begin(),unit.end());
   if(i+1<soundIds.size())output.insert(output.end(),16000U*35U/1000U,0);
@@ -851,7 +851,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateLatestUtterance(JNIEnv* env
   if(!sound)return env->NewShortArray(0);
   const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
   const auto& learnedFrames=sound->temporalPrototype.empty()?fallback:sound->temporalPrototype;
-  auto unit=gVoice.generateLearnedSequence(learnedFrames,32,profile.pitchScale);
+  auto unit=gVoice.generateLearnedSequence(learnedFrames,learnedFrames.size()==1?120:20,profile.pitchScale);
   output.insert(output.end(),unit.begin(),unit.end());
   output.insert(output.end(),static_cast<std::size_t>(16000*55/1000),0);
  }
