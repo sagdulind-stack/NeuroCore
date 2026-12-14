@@ -8,6 +8,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -133,30 +135,55 @@ object LearningShardStore {
     }
 
     private fun readRecords(context: Context): List<Record> {
-        val file = manifest(context)
-        if (!file.exists()) return emptyList()
-        DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
-            require(input.readInt() == MAGIC) { "Повреждён манифест обучения." }
-            val version = input.readInt()
-            require(version in 1..VERSION) { "Неподдерживаемая версия манифеста обучения." }
-            val count = input.readInt()
-            require(count in 0..1_000_000) { "Некорректное число записей обучения." }
-            val result = ArrayList<Record>(count)
-            repeat(count) {
-                val id = input.readUTF()
-                val size = input.readLong()
-                val chunks = input.readInt()
-                val hash = input.readUTF()
-                val kind = if (version >= 2) input.readUTF() else "blob"
-                require(id.matches(Regex("[0-9a-fA-F-]{36}")) && size > 0 &&
-                    chunks in 1..2048 && hash.matches(Regex("[0-9a-f]{64}")) &&
-                    kind.matches(Regex("[a-z0-9._-]{1,48}"))) {
-                    "Некорректная запись манифеста."
+        val primary = manifest(context)
+        val previous = File(root(context), "manifest.previous")
+        val candidates = listOf(primary, previous).filter { it.isFile }
+        if (candidates.isEmpty()) return emptyList()
+        var lastFailure: Exception? = null
+        for (file in candidates) {
+            try {
+                return DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
+                    require(input.readInt() == MAGIC) { "Повреждён манифест обучения." }
+                    val version = input.readInt()
+                    require(version in 1..VERSION) { "Неподдерживаемая версия манифеста обучения." }
+                    val count = input.readInt()
+                    require(count in 0..1_000_000) { "Некорректное число записей обучения." }
+                    val result = ArrayList<Record>(count)
+                    repeat(count) {
+                        val id = input.readUTF()
+                        val size = input.readLong()
+                        val chunks = input.readInt()
+                        val hash = input.readUTF()
+                        val kind = if (version >= 2) input.readUTF() else "blob"
+                        require(id.matches(Regex("[0-9a-fA-F-]{36}")) && size in 1..MAX_BYTES &&
+                            chunks in 1..2048 && size > (chunks - 1).toLong() * SHARD_BYTES &&
+                            size <= chunks.toLong() * SHARD_BYTES &&
+                            hash.matches(Regex("[0-9a-f]{64}")) &&
+                            kind.matches(Regex("[a-z0-9._-]{1,48}"))) {
+                            "Некорректная запись манифеста."
+                        }
+                        result += Record(id, size, chunks, hash, kind)
+                    }
+                    require(input.read() == -1) { "В манифесте есть лишние данные." }
+                    result
                 }
-                result += Record(id, size, chunks, hash, kind)
+            } catch (failure: Exception) {
+                lastFailure = failure
             }
-            return result
         }
+        throw IllegalStateException("Основной и резервный манифесты обучения повреждены.", lastFailure)
+    }
+
+    private fun atomicCopy(source: File, destination: File) {
+        val temp = File(destination.parentFile, destination.name + ".tmp")
+        FileInputStream(source).use { input ->
+            FileOutputStream(temp).use { output ->
+                input.copyTo(output)
+                output.fd.sync()
+            }
+        }
+        Files.move(temp.toPath(), destination.toPath(),
+            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
     private fun writeRecords(context: Context, records: List<Record>) {
@@ -175,16 +202,12 @@ object LearningShardStore {
             }
             output.flush()
         }
-        // Force manifest contents to stable storage before publishing the name.
         FileOutputStream(temp, true).use { it.fd.sync() }
         val target = manifest(context)
         val backup = File(dir, "manifest.previous")
-        if (target.exists() && !target.renameTo(backup))
-            throw IllegalStateException("Не удалось сохранить предыдущий манифест.")
-        if (!temp.renameTo(target)) {
-            if (backup.exists()) backup.renameTo(target)
-            throw IllegalStateException("Не удалось опубликовать манифест обучения.")
-        }
-        backup.delete()
+        if (target.isFile) atomicCopy(target, backup)
+        // The old primary remains valid until the new, fsynced manifest is
+        // atomically moved into place. The previous generation remains available.
+        Files.move(temp.toPath(), target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
-}
