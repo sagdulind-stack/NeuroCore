@@ -95,3 +95,18 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [ ] Add robust phoneme/letter alignment, self-supervised representation learning and multi-turn generative dialogue
 - [ ] Add semantic visual descriptor extraction and user-guided object segmentation/tracking
 - [ ] Implement a full trainable neural vocoder/TTS; current voice profile is only adaptation metadata
+
+
+## Additional learning systems added in source
+- [x] Add an ordered dialogue-context graph: each learned turn links to the previous learned turn and stores user-provided text, sound-unit IDs and response
+- [x] Add context-sensitive response retrieval over the current recognized sound unit
+- [x] Upgrade LearningCortex sidecar format to v2 while retaining v1 loading
+- [x] Expose dialogue-turn teaching and recall in JNI, Kotlin and Android UI
+- [x] Keep transient acoustic feature segments discovered by change-point detection and allow user-labelled learning of the most recent segment
+- [x] Add spatial visual descriptors from 8x8 luminance, horizontal/vertical edge maps and a global intensity histogram
+- [x] Use learned voice-profile pitch, formant and breathiness parameters in the procedural vowel generator
+- [ ] Replace the current coarse acoustic prototype with temporal feature-sequence alignment for robust phoneme/syllable recognition
+- [ ] Learn and synthesize user-taught consonants, coarticulation and arbitrary words; current synthesizer still generates only an open-vowel-like sound
+- [ ] Make dialogue context branching explicit and let the user reset/select conversation threads; current context follows the most recently stored turn
+- [ ] Persist and stream the full neural graph, learning cortex, dialogue graph and visual exemplars through the 90 GiB shard store; current core checkpoint remains capped at 256 MiB and shard store is not yet the graph serializer
+- [ ] Add robust object segmentation, invariance across camera angle/lighting and multi-object tracking
