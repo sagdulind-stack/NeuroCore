@@ -117,8 +117,25 @@ class MainActivity : ComponentActivity() {
             var graphScale by remember { mutableFloatStateOf(1f) }
             var graphPanX by remember { mutableFloatStateOf(0f) }
             var graphPanY by remember { mutableFloatStateOf(0f) }
+            var selectedTab by remember { mutableIntStateOf(0) }
+            var darkTheme by remember { mutableStateOf(false) }
+            val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос")
 
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = if (darkTheme) darkColorScheme(
+                    primary = Color(0xFFB7C7FF),
+                    secondary = Color(0xFF8DD9C8),
+                    background = Color(0xFF0B0D12),
+                    surface = Color(0xFF151922),
+                    surfaceVariant = Color(0xFF242A35)
+                ) else lightColorScheme(
+                    primary = Color(0xFF4057C8),
+                    secondary = Color(0xFF087F70),
+                    background = Color(0xFFF4F6FB),
+                    surface = Color(0xFFFFFFFF),
+                    surfaceVariant = Color(0xFFE9EDF5)
+                )
+            ) {
                 LaunchedEffect(Unit) {
                     var previousWall = SystemClock.elapsedRealtime()
                     var previousCpu = Process.getElapsedCpuTime()
@@ -238,499 +255,588 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text("NeuroCore", style = MaterialTheme.typography.headlineLarge)
-                        Text("Экспериментальный искусственный мозг")
-                        Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
-                        Text(engineStatus)
-                        Text("Первое обучение не требует текста: включи слух и оставь NeuroCore воспринимать звуки. После каждой завершённой фразы он автоматически сохраняет компактные акустические последовательности. Подпись, букву или слово можно добавить позже — это необязательная подсказка.")
-                        OutlinedButton(
-                            onClick = { requestMic() },
-                            enabled = !micEnabled,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (micEnabled) "Микрофон уже включён" else "Начать обучение — включить микрофон") }
-                        if (storageMessage.isNotBlank()) Text(storageMessage, style = MaterialTheme.typography.bodySmall)
-                        Text("Защита обученной памяти", style = MaterialTheme.typography.titleMedium)
-                        Text("Обновление поверх установленного приложения сохраняет внутренние данные. На случай переустановки периодически экспортируй копию обучения в выбранное место.")
-                        OutlinedButton(
-                            onClick = { exportBrainBackup.launch("NeuroCore-backup.ncr") },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Экспортировать резервную копию") }
-                        OutlinedButton(
-                            onClick = { importBrainBackup.launch(arrayOf("*/*")) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Восстановить резервную копию") }
-                        if (backupStatus.isNotBlank()) Text(backupStatus, style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Зрительный вход — камера")
-                            Switch(cameraEnabled, onCheckedChange = { if (it) requestCamera() else stopCamera() })
-                        }
-                        Text(cameraStatus, style = MaterialTheme.typography.bodySmall)
-                        Text("При включённой камере NeuroCore автоматически запоминает редкие низкоуровневые зрительные образцы без названий. Позже можно подписать выбранную область вручную. Камера не записывает фото или видео.", style = MaterialTheme.typography.bodySmall)
-                        Text("Выделенные визуальные области и треки", style = MaterialTheme.typography.titleMedium)
-                        Text(visualRegionText, style = MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(value = visualTrackInput, onValueChange = { visualTrackInput = it.filter(Char::isDigit) },
-                            label = { Text("ID визуального трека") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = visualRegionLabel, onValueChange = { visualRegionLabel = it },
-                            label = { Text("Название выделенной области") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedButton(onClick = {
-                            val track = visualTrackInput.toLongOrNull() ?: 0L
-                            val id = if (visualRegionLabel.isNotBlank()) NeuroCoreBridge.teachVisualRegion(visualRegionLabel.trim(), track) else 0L
-                            val saved = id > 0L && BrainStateStore.save(this@MainActivity)
-                            storageMessage = BrainStateStore.status(this@MainActivity)
-                            teachingMessage = if (saved) "Визуальная область обучена как «" + visualRegionLabel.trim() + "» (№" + id + ")."
-                                else "Не удалось обучить область: проверь ID активного трека и подпись."
-                        }, enabled = cameraEnabled && visualTrackInput.isNotBlank() && visualRegionLabel.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth()) { Text("Обучить выделенную визуальную область") }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Слуховой вход — микрофон")
-                            Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Самостоятельное произнесение")
-                            Switch(selfSpeechEnabled, onCheckedChange = { enabled ->
-                                selfSpeechEnabled = enabled
-                                val action = if (enabled) BrainService.SELF_SPEECH_ON else BrainService.SELF_SPEECH_OFF
-                                ContextCompat.startForegroundService(this@MainActivity,
-                                    Intent(this@MainActivity, BrainService::class.java).setAction(action))
-                            })
-                        }
-                        Text("Когда самостоятельная речь включена, NeuroCore может впервые попробовать воспроизвести акустическую единицу после трёх похожих наблюдений. Во время воспроизведения микрофон кратко приостанавливается, чтобы не заучивать собственное эхо.", style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
-                        }
-                        HorizontalDivider()
-                        Text("NeuroChat · живое восприятие", style = MaterialTheme.typography.titleLarge)
-                        Text("Это не готовый разговорный ИИ. Пока мозг сопоставляет текущий звуковой образ с тем, чему ты его обучил. Неизвестные звуки не превращаются в выдуманные слова.")
-                        Text(if (micEnabled && brainRunning) "Слуховой поток активен" else "Слуховой поток остановлен",
-                            style = MaterialTheme.typography.labelMedium)
-                        Text(liveRecognition, style = MaterialTheme.typography.bodyLarge)
-                        if (liveSequence.isNotBlank()) Text("Последовательность выученных слов: $liveSequence", style = MaterialTheme.typography.bodyLarge)
-                        if (liveSpelling.isNotBlank()) Text("Сборка выученных букв/знаков: $liveSpelling", style = MaterialTheme.typography.bodyLarge)
-                        Text("Говори слова по одному с паузой не менее 450 мс — мозг пока соединяет только отдельно зафиксированные знакомые слова.")
-                        Text("Активных слуховых и зрительных признаков: $liveCueCount (до 512)",
-                            style = MaterialTheme.typography.bodySmall)
-                        HorizontalDivider()
-                        Text("Обучение слуховой памяти", style = MaterialTheme.typography.titleLarge)
-                        Text("NeuroCore автоматически собирает безымянные акустические единицы после пауз и укрепляет похожие образцы при повторении. Ничего вводить не обязательно. Если захочешь, введи подпись звука и отдельно его письменную форму, чтобы связать услышанное с буквами или словом.")
-                        OutlinedButton(
-                            onClick = {
-                                cue = NeuroCoreBridge.recentCue()
-                                teachingMessage = if (cue.isEmpty()) "Пока нет выраженного слухового образа. Проверь микрофон и произнеси слово ещё раз."
-                                    else "Собрано признаков отдельного произнесения: ${cue.size}. Если слово было произнесено вместе с другими, повтори его отдельно."
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Обновить слуховой образ") }
-                        Text("Признаков в образе: ${cue.size}")
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { teachingResponseMode = false }) {
-                                Text(if (!teachingResponseMode) "✓ Учить слово" else "Учить слово")
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text("NeuroCore", style = MaterialTheme.typography.headlineMedium)
+                                Text("Искусственный мозг · локальное обучение", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            OutlinedButton(onClick = { teachingResponseMode = true }) {
-                                Text(if (teachingResponseMode) "✓ Учить ответ" else "Учить ответ")
+                            Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                                Text(if (darkTheme) "Тёмная тема" else "Светлая тема",
+                                    style = MaterialTheme.typography.labelSmall)
+                                Switch(checked = darkTheme, onCheckedChange = { darkTheme = it })
                             }
                         }
-                        Text(
-                            if (teachingResponseMode)
-                                "Режим ассоциации: произнеси фразу-вопрос или сигнал, а в поле ниже введи ответ, которому ты обучаешь мозг. Ответ сохраняется как пользовательское знание, а не берётся из готового словаря. Если камера включена, к звуковой последовательности добавляется текущий зрительный образ."
-                            else
-                                "Режим обучения с нуля: произнеси отдельный звук, слог или слово и введи его подпись. Никаких заранее загруженных слов нет. Временной порядок звуковых кадров сохраняется. Автоматического деления непрерывной речи на фонемы пока нет. При включённой камере к образу добавляются визуальные признаки."
-                        )
-                        OutlinedTextField(
-                            value = teachingLabel,
-                            onValueChange = { teachingLabel = it },
-                            label = { Text(if (teachingResponseMode) "Как NeuroCore должен ответить?" else "Подпись звука (необязательно)") },
-                            singleLine = false,
-                            maxLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (!teachingResponseMode) {
-                            OutlinedTextField(value = writtenForm, onValueChange = { writtenForm = it },
-                                label = { Text("Письменная форма (необязательно)") },
-                                singleLine = true, modifier = Modifier.fillMaxWidth())
+                        ScrollableTabRow(
+                            selectedTabIndex = selectedTab,
+                            edgePadding = 0.dp,
+                            containerColor = MaterialTheme.colorScheme.background,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ) {
+                            tabTitles.forEachIndexed { index, title ->
+                                Tab(
+                                    selected = selectedTab == index,
+                                    onClick = { selectedTab = index },
+                                    text = { Text(title, maxLines = 1) }
+                                )
+                            }
                         }
-                        Button(
-                            onClick = {
-                                val label = teachingLabel.trim()
-                                if (teachingResponseMode && label.isEmpty()) {
-                                    teachingMessage = "Для обучения ответа введи сам ответ. Обычное слуховое обучение текста не требует."
-                                } else if (teachingResponseMode && cue.isEmpty()) {
-                                    teachingMessage = "Для ассоциации ответа сначала произнеси сигнал или фразу."
-                                } else if (!teachingResponseMode && label.isEmpty() && writtenForm.isBlank()) {
-                                    val observed = NeuroCoreBridge.observeLatestUtterance()
-                                    val saved = observed.isNotBlank() && BrainStateStore.save(this@MainActivity)
-                                    storageMessage = BrainStateStore.status(this@MainActivity)
-                                    teachingMessage = if (saved) "Безымянные звуковые единицы дополнительно укреплены. Письменная форма не задавалась — обучение продолжается без текста."
-                                        else "Звуки собираются автоматически во время включённого слуха. Произнеси звук, сделай паузу и при желании добавь подпись."
-                                } else if (cue.isEmpty()) {
-                                    teachingMessage = "Сначала обнови слуховой образ после произнесения звука."
-                                } else {
-                                    val effectiveLabel = label.ifBlank { writtenForm.trim() }
-                                    // A written form is optional and is never substituted for an acoustic sample.
-                                    val soundId = if (teachingResponseMode) 0L else
-                                        NeuroCoreBridge.teachRecentSegment(effectiveLabel, writtenForm.trim())
-                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(effectiveLabel, cue)
-                                        else NeuroCoreBridge.teachTemporalMemory(effectiveLabel, cue)
-                                    teachingMessage = if (id > 0L || soundId > 0L) {
-                                        cue = intArrayOf()
-                                        memorySummary = NeuroCoreBridge.memorySummary()
-                                        val persisted = BrainStateStore.save(this@MainActivity)
-                                        storageMessage = BrainStateStore.status(this@MainActivity)
-                                        if (!persisted) {
-                                            "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
-                                        } else if (teachingResponseMode) {
-                                            "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №" + id + ". Повтори исходную фразу для проверки."
-                                        } else if (id > 0L && soundId > 0L) {
-                                            "Сохранены нейронный энграм №" + id + ", акустическая последовательность №" + soundId +
-                                                " и письменная форма «" + writtenForm.trim().ifBlank { "не задана" } + "». Повтори звук для укрепления."
-                                        } else if (id > 0L) {
-                                            "Нейронный образ №" + id + " сохранён. Акустический фрагмент не выделился — повтори произнесение и обучи последний фрагмент отдельно."
-                                        } else {
-                                            "Акустический образ №" + soundId + " сохранён; письменная форма " + (if (writtenForm.isBlank()) "не задавалась" else "сохранена") + ", но нейронный энграм не создался."
-                                        }
-                                    } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
+                        if (selectedTab == 0) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                            Text("NeuroCore", style = MaterialTheme.typography.headlineLarge)
+                            Text("Экспериментальный искусственный мозг")
+                            Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
+                            Text(engineStatus)
+                            Text("Первое обучение не требует текста: включи слух и оставь NeuroCore воспринимать звуки. После каждой завершённой фразы он автоматически сохраняет компактные акустические последовательности. Подпись, букву или слово можно добавить позже — это необязательная подсказка.")
+                            OutlinedButton(
+                                onClick = { requestMic() },
+                                enabled = !micEnabled,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (micEnabled) "Микрофон уже включён" else "Начать обучение — включить микрофон") }
+    
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (teachingResponseMode) "Запомнить фразу и ответ" else "Обучить нейронную память") }
-                        OutlinedButton(
-                            onClick = {
-                                val parts = (if (teachingResponseMode) NeuroCoreBridge.recallTemporalAssociation(cue) else NeuroCoreBridge.recallTemporalMemory(cue)).split("|", limit = 3)
-                                val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                                val confidence = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
-                                val label = parts.getOrNull(2).orEmpty()
-                                teachingMessage = if (found > 0L) "Возможное совпадение: «$label» (память №$found), сходство ${if (teachingResponseMode) "временной последовательности" else "признаков"} $confidence%. Это экспериментальная оценка, а не понимание слова."
-                                    else "Уверенного совпадения нет. Лучшее сходство: $confidence%. NeuroCore пока не знает этот образ — можно обучить его."
-                            },
-                            enabled = cue.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Проверить знакомую память") }
-                        OutlinedButton(
-                            onClick = {
-                                NeuroCoreBridge.clearCue()
-                                cue = intArrayOf()
-                                teachingMessage = "Окно слухового образа очищено. Произнеси новый пример."
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Очистить слуховой образ") }
-                        Text("Автоматически выделенных акустических фрагментов: ${NeuroCoreBridge.recentSegmentStatus()}")
-                        OutlinedButton(onClick = {
-                            val label = teachingLabel.trim()
-                            val id = if (label.isNotEmpty()) NeuroCoreBridge.teachRecentSegment(label, writtenForm.trim().ifBlank { label }) else 0L
-                            val saved = id > 0L && BrainStateStore.save(this@MainActivity)
-                            storageMessage = BrainStateStore.status(this@MainActivity)
-                            teachingMessage = if (saved) "Выделенный фрагмент обучен как «$label» (№$id). Граница найдена по изменению акустических признаков, а не гарантированно по фонеме."
-                                else "Нет готового фрагмента. Включи микрофон, произнеси звук и сделай паузу."
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Обучить последний выделенный фрагмент") }
-                        HorizontalDivider()
-                        if (cameraEnabled) {
+                            }
+                        }
+                        if (selectedTab == 1) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                            if (storageMessage.isNotBlank()) Text(storageMessage, style = MaterialTheme.typography.bodySmall)
+                            Text("Защита обученной памяти", style = MaterialTheme.typography.titleMedium)
+                            Text("Обновление поверх установленного приложения сохраняет внутренние данные. На случай переустановки периодически экспортируй копию обучения в выбранное место.")
+                            OutlinedButton(
+                                onClick = { exportBrainBackup.launch("NeuroCore-backup.ncr") },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Экспортировать резервную копию") }
+                            OutlinedButton(
+                                onClick = { importBrainBackup.launch(arrayOf("*/*")) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Восстановить резервную копию") }
+                            if (backupStatus.isNotBlank()) Text(backupStatus, style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Зрительный вход — камера")
+                                Switch(cameraEnabled, onCheckedChange = { if (it) requestCamera() else stopCamera() })
+                            }
+                            Text(cameraStatus, style = MaterialTheme.typography.bodySmall)
+                            Text("При включённой камере NeuroCore автоматически запоминает редкие низкоуровневые зрительные образцы без названий. Позже можно подписать выбранную область вручную. Камера не записывает фото или видео.", style = MaterialTheme.typography.bodySmall)
+                            Text("Выделенные визуальные области и треки", style = MaterialTheme.typography.titleMedium)
+                            Text(visualRegionText, style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(value = visualTrackInput, onValueChange = { visualTrackInput = it.filter(Char::isDigit) },
+                                label = { Text("ID визуального трека") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = visualRegionLabel, onValueChange = { visualRegionLabel = it },
+                                label = { Text("Название выделенной области") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedButton(onClick = {
-                                val label = teachingLabel.trim()
-                                val id = if (label.isNotEmpty() && cue.isNotEmpty()) NeuroCoreBridge.teachVisual(label, cue) else 0L
+                                val track = visualTrackInput.toLongOrNull() ?: 0L
+                                val id = if (visualRegionLabel.isNotBlank()) NeuroCoreBridge.teachVisualRegion(visualRegionLabel.trim(), track) else 0L
                                 val saved = id > 0L && BrainStateStore.save(this@MainActivity)
                                 storageMessage = BrainStateStore.status(this@MainActivity)
-                                teachingMessage = if (saved) "Текущий визуальный дескриптор сохранён как «$label» (№$id). Это низкоуровневый образ, не распознавание объекта."
-                                    else "Не удалось обучить визуальный образ: включи камеру, обнови слуховой образ и введи подпись."
-                            }, enabled = cue.isNotEmpty() && teachingLabel.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                                Text("Обучить текущий визуальный образ")
+                                teachingMessage = if (saved) "Визуальная область обучена как «" + visualRegionLabel.trim() + "» (№" + id + ")."
+                                    else "Не удалось обучить область: проверь ID активного трека и подпись."
+                            }, enabled = cameraEnabled && visualTrackInput.isNotBlank() && visualRegionLabel.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()) { Text("Обучить выделенную визуальную область") }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Слуховой вход — микрофон")
+                                Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Самостоятельное произнесение")
+                                Switch(selfSpeechEnabled, onCheckedChange = { enabled ->
+                                    selfSpeechEnabled = enabled
+                                    val action = if (enabled) BrainService.SELF_SPEECH_ON else BrainService.SELF_SPEECH_OFF
+                                    ContextCompat.startForegroundService(this@MainActivity,
+                                        Intent(this@MainActivity, BrainService::class.java).setAction(action))
+                                })
+                            }
+                            Text("Когда самостоятельная речь включена, NeuroCore может впервые попробовать воспроизвести акустическую единицу после трёх похожих наблюдений. Во время воспроизведения микрофон кратко приостанавливается, чтобы не заучивать собственное эхо.", style = MaterialTheme.typography.bodySmall)
+                            Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
+                            }
+                            HorizontalDivider()
+    
+                                }
                             }
                         }
-                        Text("Обучение последовательностям знакомых слов", style = MaterialTheme.typography.titleLarge)
-                        Text("Произнеси минимум два уже обученных звука/слова по очереди с паузами, затем задай смысл всей последовательности.")
-                        OutlinedTextField(value = phraseMeaning, onValueChange = { phraseMeaning = it },
-                            label = { Text("Значение последовательности") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedButton(onClick = {
-                            val id = if (phraseMeaning.isNotBlank()) NeuroCoreBridge.teachRecentPhrase(phraseMeaning.trim()) else 0L
-                            val saved = id > 0L && BrainStateStore.save(this@MainActivity)
-                            storageMessage = BrainStateStore.status(this@MainActivity)
-                            teachingMessage = if (saved) "Последовательность сохранена как пользовательская фраза №$id."
-                                else "Не удалось обучить фразу: нужны минимум два уже знакомых слова и их отдельные произнесения."
-                        }, enabled = phraseMeaning.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                            Text("Обучить последовательность последних слов")
-                        }
-                        OutlinedButton(onClick = {
-                            val parts = NeuroCoreBridge.recognizeRecentPhrase().split("|", limit = 3)
-                            val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                            val score = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
-                            val meaning = parts.getOrNull(2).orEmpty()
-                            teachingMessage = if (id > 0L) "Выученная последовательность: «$meaning» (№$id), сходство $score%."
-                                else "Текущая последовательность ещё не совпадает с обученной фразой."
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Проверить последние слова как фразу")
-                        }
-                        HorizontalDivider()
-                        Text("Обучение многоходовому диалогу", style = MaterialTheme.typography.titleLarge)
-                        Text("Каждый ход связан с выбранным родительским ходом. Можно продолжать разные ветви или вернуться к корню (0). Это память контекста, а не свободное рассуждение.")
-                        Text("Текущий родительский ход: ${dialogueContextDisplay}")
-                        OutlinedTextField(value = dialogueContextInput, onValueChange = { dialogueContextTouched = true; dialogueContextInput = it.filter(Char::isDigit) },
-                            label = { Text("ID родительского хода (0 — корень)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                val id = dialogueContextInput.toLongOrNull()
-                                val changed = id != null && BrainStateStore.persistDialogueContext(this@MainActivity, id)
-                                if (changed) {
-                                    dialogueContextDisplay = id!!
-                                    dialogueContextTouched = false
-                                    teachingMessage = "Контекст переключён на ход №$id."
-                                } else teachingMessage = "Такого хода нет. Введи существующий ID или 0."
-                            }, modifier = Modifier.weight(1f)) { Text("Выбрать ветку") }
-                            OutlinedButton(onClick = {
-                                BrainStateStore.persistDialogueContext(this@MainActivity, 0L)
-                                dialogueContextDisplay = 0L
-                                dialogueContextInput = "0"
-                                dialogueContextTouched = false
-                                teachingMessage = "Контекст сброшен к корню диалога."
-                            }, modifier = Modifier.weight(1f)) { Text("Сбросить") }
-                        }
-                        Text("Текущий звук ищется только среди ответов, привязанных к выбранному родительскому ходу. Для нового ответвления выбери другой ID.")
-                        OutlinedTextField(value = dialogueUserText, onValueChange = { dialogueUserText = it },
-                            label = { Text("Текст текущего хода пользователя") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = dialogueResponse, onValueChange = { dialogueResponse = it },
-                            label = { Text("Ответ, которому нужно обучить") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedButton(onClick = {
-                            val id = NeuroCoreBridge.teachRecentDialogue(dialogueUserText.trim(), dialogueResponse.trim())
-                            val saved = id > 0L && BrainStateStore.save(this@MainActivity)
-                            storageMessage = BrainStateStore.status(this@MainActivity)
-                            if (id > 0L) {
-                                dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
-                                dialogueContextInput = dialogueContextDisplay.toString()
+                        if (selectedTab == 2) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                            Text("NeuroChat · живое восприятие", style = MaterialTheme.typography.titleLarge)
+                            Text("Это не готовый разговорный ИИ. Пока мозг сопоставляет текущий звуковой образ с тем, чему ты его обучил. Неизвестные звуки не превращаются в выдуманные слова.")
+                            Text(if (micEnabled && brainRunning) "Слуховой поток активен" else "Слуховой поток остановлен",
+                                style = MaterialTheme.typography.labelMedium)
+                            Text(liveRecognition, style = MaterialTheme.typography.bodyLarge)
+                            if (liveSequence.isNotBlank()) Text("Последовательность выученных слов: $liveSequence", style = MaterialTheme.typography.bodyLarge)
+                            if (liveSpelling.isNotBlank()) Text("Сборка выученных букв/знаков: $liveSpelling", style = MaterialTheme.typography.bodyLarge)
+                            Text("Говори слова по одному с паузой не менее 450 мс — мозг пока соединяет только отдельно зафиксированные знакомые слова.")
+                            Text("Активных слуховых и зрительных признаков: $liveCueCount (до 512)",
+                                style = MaterialTheme.typography.bodySmall)
+                            HorizontalDivider()
+                            Text("Обучение слуховой памяти", style = MaterialTheme.typography.titleLarge)
+                            Text("NeuroCore автоматически собирает безымянные акустические единицы после пауз и укрепляет похожие образцы при повторении. Ничего вводить не обязательно. Если захочешь, введи подпись звука и отдельно его письменную форму, чтобы связать услышанное с буквами или словом.")
+                            OutlinedButton(
+                                onClick = {
+                                    cue = NeuroCoreBridge.recentCue()
+                                    teachingMessage = if (cue.isEmpty()) "Пока нет выраженного слухового образа. Проверь микрофон и произнеси слово ещё раз."
+                                        else "Собрано признаков отдельного произнесения: ${cue.size}. Если слово было произнесено вместе с другими, повтори его отдельно."
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Обновить слуховой образ") }
+                            Text("Признаков в образе: ${cue.size}")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { teachingResponseMode = false }) {
+                                    Text(if (!teachingResponseMode) "✓ Учить слово" else "Учить слово")
+                                }
+                                OutlinedButton(onClick = { teachingResponseMode = true }) {
+                                    Text(if (teachingResponseMode) "✓ Учить ответ" else "Учить ответ")
+                                }
                             }
-                            teachingMessage = if (saved) "Ход диалога №$id сохранён. Он стал текущим контекстом этой ветви." else "Не удалось создать ход: сначала обучи отдельные звуковые образцы, затем произнеси знакомый звук."
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Запомнить ход диалога") }
-                        OutlinedButton(onClick = {
-                            val textMatch = if (dialogueUserText.isNotBlank())
-                                NeuroCoreBridge.recallDialogueText(dialogueUserText.trim()) else "0|0|"
-                            val parts = (if (textMatch.substringBefore("|") != "0") textMatch
-                                else NeuroCoreBridge.recallRecentDialogue()).split("|", limit = 3)
-                            val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                            val response = parts.getOrNull(2).orEmpty()
-                            teachingMessage = if (id > 0L) "Ответ из контекста: $response"
-                                else "Для выбранной ветви нет точного текстового или звукового совпадения."
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Вспомнить следующий ответ") }
-                        Text(teachingMessage, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(
-                            onClick = { memorySummary = NeuroCoreBridge.memorySummary() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Показать выученные воспоминания") }
-                        if (memorySummary.isNotBlank()) {
-                            Text("Браузер памяти", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (teachingResponseMode)
+                                    "Режим ассоциации: произнеси фразу-вопрос или сигнал, а в поле ниже введи ответ, которому ты обучаешь мозг. Ответ сохраняется как пользовательское знание, а не берётся из готового словаря. Если камера включена, к звуковой последовательности добавляется текущий зрительный образ."
+                                else
+                                    "Режим обучения с нуля: произнеси отдельный звук, слог или слово и введи его подпись. Никаких заранее загруженных слов нет. Временной порядок звуковых кадров сохраняется. Автоматического деления непрерывной речи на фонемы пока нет. При включённой камере к образу добавляются визуальные признаки."
+                            )
                             OutlinedTextField(
-                                value = memorySearch,
-                                onValueChange = { memorySearch = it; memoryPage = 0 },
-                                label = { Text("Поиск по ID, подписи или типу записи") },
-                                singleLine = true,
+                                value = teachingLabel,
+                                onValueChange = { teachingLabel = it },
+                                label = { Text(if (teachingResponseMode) "Как NeuroCore должен ответить?" else "Подпись звука (необязательно)") },
+                                singleLine = false,
+                                maxLines = 3,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            val filteredEntries = memorySummary.lineSequence()
-                                .filter { memorySearch.isBlank() || it.contains(memorySearch, ignoreCase = true) }
-                                .toList()
-                            val pageSize = 50
-                            val pageCount = ((filteredEntries.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-                            val safeMemoryPage = memoryPage.coerceIn(0, pageCount - 1)
-                            Text("Записей: ${filteredEntries.size} · страница ${safeMemoryPage + 1} из $pageCount")
-                            filteredEntries.drop(safeMemoryPage * pageSize).take(pageSize).forEach { entry ->
-                                Text(entry, style = MaterialTheme.typography.bodySmall)
+                            if (!teachingResponseMode) {
+                                OutlinedTextField(value = writtenForm, onValueChange = { writtenForm = it },
+                                    label = { Text("Письменная форма (необязательно)") },
+                                    singleLine = true, modifier = Modifier.fillMaxWidth())
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { memoryPage = (safeMemoryPage - 1).coerceAtLeast(0) },
-                                    enabled = safeMemoryPage > 0,
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Назад") }
-                                OutlinedButton(
-                                    onClick = { memoryPage = (safeMemoryPage + 1).coerceAtMost(pageCount - 1) },
-                                    enabled = safeMemoryPage + 1 < pageCount,
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Далее") }
-                            }
-                        }
-                        Text("Редактирование отдельного энграма", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(value = memoryEditId, onValueChange = { memoryEditId = it.filter(Char::isDigit) },
-                            label = { Text("ID нейронного воспоминания") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = memoryEditLabel, onValueChange = { memoryEditLabel = it },
-                            label = { Text("Новая подпись") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                val id = memoryEditId.toLongOrNull() ?: 0L
-                                val changed = id > 0L && NeuroCoreBridge.relabelMemory(id, memoryEditLabel.trim())
-                                if (changed) {
-                                    val saved = BrainStateStore.save(this@MainActivity)
-                                    memorySummary = NeuroCoreBridge.memorySummary()
-                                    memoryEditMessage = if (saved) "Подпись воспоминания обновлена и сохранена."
-                                        else "Подпись изменилась в памяти процесса, но контрольное сохранение не подтвердилось. Не закрывай приложение."
-                                } else memoryEditMessage = "Не удалось изменить воспоминание: проверь ID и подпись."
-                            }, enabled = memoryEditId.isNotBlank() && memoryEditLabel.isNotBlank(),
-                                modifier = Modifier.weight(1f)) { Text("Переименовать") }
-                            OutlinedButton(onClick = { showForgetMemoryConfirm = true },
-                                enabled = memoryEditId.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Удалить") }
-                        }
-                        if (memoryEditMessage.isNotBlank()) Text(memoryEditMessage, style = MaterialTheme.typography.bodySmall)
-                        if (showForgetMemoryConfirm) {
-                            AlertDialog(
-                                onDismissRequest = { showForgetMemoryConfirm = false },
-                                title = { Text("Удалить нейронное воспоминание?") },
-                                text = { Text("Будет удалён выбранный энграм и его связанные синапсы. Отменить это действие можно только восстановлением резервной копии.") },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        showForgetMemoryConfirm = false
-                                        val id = memoryEditId.toLongOrNull() ?: 0L
-                                        val removed = id > 0L && NeuroCoreBridge.forgetMemory(id)
-                                        if (removed) {
-                                            val saved = BrainStateStore.save(this@MainActivity)
+                            Button(
+                                onClick = {
+                                    val label = teachingLabel.trim()
+                                    if (teachingResponseMode && label.isEmpty()) {
+                                        teachingMessage = "Для обучения ответа введи сам ответ. Обычное слуховое обучение текста не требует."
+                                    } else if (teachingResponseMode && cue.isEmpty()) {
+                                        teachingMessage = "Для ассоциации ответа сначала произнеси сигнал или фразу."
+                                    } else if (!teachingResponseMode && label.isEmpty() && writtenForm.isBlank()) {
+                                        val observed = NeuroCoreBridge.observeLatestUtterance()
+                                        val saved = observed.isNotBlank() && BrainStateStore.save(this@MainActivity)
+                                        storageMessage = BrainStateStore.status(this@MainActivity)
+                                        teachingMessage = if (saved) "Безымянные звуковые единицы дополнительно укреплены. Письменная форма не задавалась — обучение продолжается без текста."
+                                            else "Звуки собираются автоматически во время включённого слуха. Произнеси звук, сделай паузу и при желании добавь подпись."
+                                    } else if (cue.isEmpty()) {
+                                        teachingMessage = "Сначала обнови слуховой образ после произнесения звука."
+                                    } else {
+                                        val effectiveLabel = label.ifBlank { writtenForm.trim() }
+                                        // A written form is optional and is never substituted for an acoustic sample.
+                                        val soundId = if (teachingResponseMode) 0L else
+                                            NeuroCoreBridge.teachRecentSegment(effectiveLabel, writtenForm.trim())
+                                        val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(effectiveLabel, cue)
+                                            else NeuroCoreBridge.teachTemporalMemory(effectiveLabel, cue)
+                                        teachingMessage = if (id > 0L || soundId > 0L) {
+                                            cue = intArrayOf()
                                             memorySummary = NeuroCoreBridge.memorySummary()
-                                            memoryEditMessage = if (saved) "Энграм удалён и новое состояние сохранено."
-                                                else "Энграм удалён в памяти процесса, но сохранение не подтвердилось. Не закрывай приложение."
-                                        } else memoryEditMessage = "Воспоминание с таким ID не найдено."
-                                    }) { Text("Удалить окончательно") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { showForgetMemoryConfirm = false }) { Text("Отмена") }
-                                }
-                            )
-                        }
-                        HorizontalDivider()
-                        Text("Визуализатор нейронной сети", style = MaterialTheme.typography.titleLarge)
-                        Text("Точки — нейроны; линии — синапсы. Цвет показывает мембранный потенциал, размер — относительную историю импульсов. Это снимок текущего состояния, не биологическая реконструкция.")
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                graphScale = (graphScale * 1.25f).coerceIn(0.5f, 4f)
-                            }, modifier = Modifier.weight(1f)) { Text("Приблизить") }
-                            OutlinedButton(onClick = {
-                                graphScale = (graphScale / 1.25f).coerceIn(0.5f, 4f)
-                            }, modifier = Modifier.weight(1f)) { Text("Отдалить") }
-                            OutlinedButton(onClick = {
-                                graphScale = 1f; graphPanX = 0f; graphPanY = 0f
-                            }, modifier = Modifier.weight(1f)) { Text("Сброс") }
-                        }
-                        Canvas(
-                            modifier = Modifier.fillMaxWidth().height(300.dp)
-                                .pointerInput(Unit) {
-                                    detectTransformGestures { _, pan, zoom, _ ->
-                                        graphScale = (graphScale * zoom).coerceIn(0.5f, 4f)
-                                        graphPanX += pan.x
-                                        graphPanY += pan.y
+                                            val persisted = BrainStateStore.save(this@MainActivity)
+                                            storageMessage = BrainStateStore.status(this@MainActivity)
+                                            if (!persisted) {
+                                                "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
+                                            } else if (teachingResponseMode) {
+                                                "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №" + id + ". Повтори исходную фразу для проверки."
+                                            } else if (id > 0L && soundId > 0L) {
+                                                "Сохранены нейронный энграм №" + id + ", акустическая последовательность №" + soundId +
+                                                    " и письменная форма «" + writtenForm.trim().ifBlank { "не задана" } + "». Повтори звук для укрепления."
+                                            } else if (id > 0L) {
+                                                "Нейронный образ №" + id + " сохранён. Акустический фрагмент не выделился — повтори произнесение и обучи последний фрагмент отдельно."
+                                            } else {
+                                                "Акустический образ №" + soundId + " сохранён; письменная форма " + (if (writtenForm.isBlank()) "не задавалась" else "сохранена") + ", но нейронный энграм не создался."
+                                            }
+                                        } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                     }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (teachingResponseMode) "Запомнить фразу и ответ" else "Обучить нейронную память") }
+                            OutlinedButton(
+                                onClick = {
+                                    val parts = (if (teachingResponseMode) NeuroCoreBridge.recallTemporalAssociation(cue) else NeuroCoreBridge.recallTemporalMemory(cue)).split("|", limit = 3)
+                                    val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                    val confidence = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
+                                    val label = parts.getOrNull(2).orEmpty()
+                                    teachingMessage = if (found > 0L) "Возможное совпадение: «$label» (память №$found), сходство ${if (teachingResponseMode) "временной последовательности" else "признаков"} $confidence%. Это экспериментальная оценка, а не понимание слова."
+                                        else "Уверенного совпадения нет. Лучшее сходство: $confidence%. NeuroCore пока не знает этот образ — можно обучить его."
+                                },
+                                enabled = cue.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Проверить знакомую память") }
+                            OutlinedButton(
+                                onClick = {
+                                    NeuroCoreBridge.clearCue()
+                                    cue = intArrayOf()
+                                    teachingMessage = "Окно слухового образа очищено. Произнеси новый пример."
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Очистить слуховой образ") }
+                            Text("Автоматически выделенных акустических фрагментов: ${NeuroCoreBridge.recentSegmentStatus()}")
+                            OutlinedButton(onClick = {
+                                val label = teachingLabel.trim()
+                                val id = if (label.isNotEmpty()) NeuroCoreBridge.teachRecentSegment(label, writtenForm.trim().ifBlank { label }) else 0L
+                                val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                                storageMessage = BrainStateStore.status(this@MainActivity)
+                                teachingMessage = if (saved) "Выделенный фрагмент обучен как «$label» (№$id). Граница найдена по изменению акустических признаков, а не гарантированно по фонеме."
+                                    else "Нет готового фрагмента. Включи микрофон, произнеси звук и сделай паузу."
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Обучить последний выделенный фрагмент") }
+                            HorizontalDivider()
+                            if (cameraEnabled) {
+                                OutlinedButton(onClick = {
+                                    val label = teachingLabel.trim()
+                                    val id = if (label.isNotEmpty() && cue.isNotEmpty()) NeuroCoreBridge.teachVisual(label, cue) else 0L
+                                    val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                                    storageMessage = BrainStateStore.status(this@MainActivity)
+                                    teachingMessage = if (saved) "Текущий визуальный дескриптор сохранён как «$label» (№$id). Это низкоуровневый образ, не распознавание объекта."
+                                        else "Не удалось обучить визуальный образ: включи камеру, обнови слуховой образ и введи подпись."
+                                }, enabled = cue.isNotEmpty() && teachingLabel.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                    Text("Обучить текущий визуальный образ")
                                 }
-                                .graphicsLayer {
-                                    scaleX = graphScale; scaleY = graphScale
-                                    translationX = graphPanX; translationY = graphPanY
+                            }
+                            Text("Обучение последовательностям знакомых слов", style = MaterialTheme.typography.titleLarge)
+                            Text("Произнеси минимум два уже обученных звука/слова по очереди с паузами, затем задай смысл всей последовательности.")
+                            OutlinedTextField(value = phraseMeaning, onValueChange = { phraseMeaning = it },
+                                label = { Text("Значение последовательности") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedButton(onClick = {
+                                val id = if (phraseMeaning.isNotBlank()) NeuroCoreBridge.teachRecentPhrase(phraseMeaning.trim()) else 0L
+                                val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                                storageMessage = BrainStateStore.status(this@MainActivity)
+                                teachingMessage = if (saved) "Последовательность сохранена как пользовательская фраза №$id."
+                                    else "Не удалось обучить фразу: нужны минимум два уже знакомых слова и их отдельные произнесения."
+                            }, enabled = phraseMeaning.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                Text("Обучить последовательность последних слов")
+                            }
+                            OutlinedButton(onClick = {
+                                val parts = NeuroCoreBridge.recognizeRecentPhrase().split("|", limit = 3)
+                                val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                val score = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
+                                val meaning = parts.getOrNull(2).orEmpty()
+                                teachingMessage = if (id > 0L) "Выученная последовательность: «$meaning» (№$id), сходство $score%."
+                                    else "Текущая последовательность ещё не совпадает с обученной фразой."
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Проверить последние слова как фразу")
+                            }
+                            HorizontalDivider()
+    
                                 }
-                        ) {
-                            val data = graphSnapshot
-                            if (data.size >= 2) {
-                                val nodes = data[0].toInt().coerceIn(0, 2048)
-                                val edges = data[1].toInt().coerceIn(0, 4096)
-                                val edgeStart = 2 + nodes * 2
-                                val cols = 32
-                                fun point(index: Int): Offset {
-                                    val x = ((index % cols) + 0.5f) * size.width / cols
-                                    val rows = ((nodes + cols - 1) / cols).coerceAtLeast(1)
-                                    val y = ((index / cols) + 0.5f) * size.height / rows
-                                    return Offset(x, y)
+                            }
+                        }
+                        if (selectedTab == 3) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                            Text("Обучение многоходовому диалогу", style = MaterialTheme.typography.titleLarge)
+                            Text("Каждый ход связан с выбранным родительским ходом. Можно продолжать разные ветви или вернуться к корню (0). Это память контекста, а не свободное рассуждение.")
+                            Text("Текущий родительский ход: ${dialogueContextDisplay}")
+                            OutlinedTextField(value = dialogueContextInput, onValueChange = { dialogueContextTouched = true; dialogueContextInput = it.filter(Char::isDigit) },
+                                label = { Text("ID родительского хода (0 — корень)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    val id = dialogueContextInput.toLongOrNull()
+                                    val changed = id != null && BrainStateStore.persistDialogueContext(this@MainActivity, id)
+                                    if (changed) {
+                                        dialogueContextDisplay = id!!
+                                        dialogueContextTouched = false
+                                        teachingMessage = "Контекст переключён на ход №$id."
+                                    } else teachingMessage = "Такого хода нет. Введи существующий ID или 0."
+                                }, modifier = Modifier.weight(1f)) { Text("Выбрать ветку") }
+                                OutlinedButton(onClick = {
+                                    BrainStateStore.persistDialogueContext(this@MainActivity, 0L)
+                                    dialogueContextDisplay = 0L
+                                    dialogueContextInput = "0"
+                                    dialogueContextTouched = false
+                                    teachingMessage = "Контекст сброшен к корню диалога."
+                                }, modifier = Modifier.weight(1f)) { Text("Сбросить") }
+                            }
+                            Text("Текущий звук ищется только среди ответов, привязанных к выбранному родительскому ходу. Для нового ответвления выбери другой ID.")
+                            OutlinedTextField(value = dialogueUserText, onValueChange = { dialogueUserText = it },
+                                label = { Text("Текст текущего хода пользователя") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = dialogueResponse, onValueChange = { dialogueResponse = it },
+                                label = { Text("Ответ, которому нужно обучить") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedButton(onClick = {
+                                val id = NeuroCoreBridge.teachRecentDialogue(dialogueUserText.trim(), dialogueResponse.trim())
+                                val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                                storageMessage = BrainStateStore.status(this@MainActivity)
+                                if (id > 0L) {
+                                    dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
+                                    dialogueContextInput = dialogueContextDisplay.toString()
                                 }
-                                for (i in 0 until edges) {
-                                    val base = edgeStart + i * 3
-                                    if (base + 2 >= data.size) break
-                                    val source = data[base].toInt()
-                                    val target = data[base + 1].toInt()
-                                    if (source in 0 until nodes && target in 0 until nodes) {
-                                        val weight = data[base + 2]
-                                        drawLine(
-                                            color = if (weight < 0f) Color(0.85f, 0.35f, 0.35f, 0.22f) else Color(0.35f, 0.65f, 0.9f, 0.18f),
-                                            start = point(source), end = point(target),
-                                            strokeWidth = (0.4f + kotlin.math.abs(weight) * 0.7f).coerceAtMost(2f)
+                                teachingMessage = if (saved) "Ход диалога №$id сохранён. Он стал текущим контекстом этой ветви." else "Не удалось создать ход: сначала обучи отдельные звуковые образцы, затем произнеси знакомый звук."
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Запомнить ход диалога") }
+                            OutlinedButton(onClick = {
+                                val textMatch = if (dialogueUserText.isNotBlank())
+                                    NeuroCoreBridge.recallDialogueText(dialogueUserText.trim()) else "0|0|"
+                                val parts = (if (textMatch.substringBefore("|") != "0") textMatch
+                                    else NeuroCoreBridge.recallRecentDialogue()).split("|", limit = 3)
+                                val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                                val response = parts.getOrNull(2).orEmpty()
+                                teachingMessage = if (id > 0L) "Ответ из контекста: $response"
+                                    else "Для выбранной ветви нет точного текстового или звукового совпадения."
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Вспомнить следующий ответ") }
+                            Text(teachingMessage, style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(
+                                onClick = { memorySummary = NeuroCoreBridge.memorySummary() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Показать выученные воспоминания") }
+                            if (memorySummary.isNotBlank()) {
+                                Text("Браузер памяти", style = MaterialTheme.typography.titleMedium)
+                                OutlinedTextField(
+                                    value = memorySearch,
+                                    onValueChange = { memorySearch = it; memoryPage = 0 },
+                                    label = { Text("Поиск по ID, подписи или типу записи") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                val filteredEntries = memorySummary.lineSequence()
+                                    .filter { memorySearch.isBlank() || it.contains(memorySearch, ignoreCase = true) }
+                                    .toList()
+                                val pageSize = 50
+                                val pageCount = ((filteredEntries.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+                                val safeMemoryPage = memoryPage.coerceIn(0, pageCount - 1)
+                                Text("Записей: ${filteredEntries.size} · страница ${safeMemoryPage + 1} из $pageCount")
+                                filteredEntries.drop(safeMemoryPage * pageSize).take(pageSize).forEach { entry ->
+                                    Text(entry, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { memoryPage = (safeMemoryPage - 1).coerceAtLeast(0) },
+                                        enabled = safeMemoryPage > 0,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Назад") }
+                                    OutlinedButton(
+                                        onClick = { memoryPage = (safeMemoryPage + 1).coerceAtMost(pageCount - 1) },
+                                        enabled = safeMemoryPage + 1 < pageCount,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Далее") }
+                                }
+                            }
+                            Text("Редактирование отдельного энграма", style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(value = memoryEditId, onValueChange = { memoryEditId = it.filter(Char::isDigit) },
+                                label = { Text("ID нейронного воспоминания") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = memoryEditLabel, onValueChange = { memoryEditLabel = it },
+                                label = { Text("Новая подпись") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    val id = memoryEditId.toLongOrNull() ?: 0L
+                                    val changed = id > 0L && NeuroCoreBridge.relabelMemory(id, memoryEditLabel.trim())
+                                    if (changed) {
+                                        val saved = BrainStateStore.save(this@MainActivity)
+                                        memorySummary = NeuroCoreBridge.memorySummary()
+                                        memoryEditMessage = if (saved) "Подпись воспоминания обновлена и сохранена."
+                                            else "Подпись изменилась в памяти процесса, но контрольное сохранение не подтвердилось. Не закрывай приложение."
+                                    } else memoryEditMessage = "Не удалось изменить воспоминание: проверь ID и подпись."
+                                }, enabled = memoryEditId.isNotBlank() && memoryEditLabel.isNotBlank(),
+                                    modifier = Modifier.weight(1f)) { Text("Переименовать") }
+                                OutlinedButton(onClick = { showForgetMemoryConfirm = true },
+                                    enabled = memoryEditId.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Удалить") }
+                            }
+                            if (memoryEditMessage.isNotBlank()) Text(memoryEditMessage, style = MaterialTheme.typography.bodySmall)
+                            if (showForgetMemoryConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { showForgetMemoryConfirm = false },
+                                    title = { Text("Удалить нейронное воспоминание?") },
+                                    text = { Text("Будет удалён выбранный энграм и его связанные синапсы. Отменить это действие можно только восстановлением резервной копии.") },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            showForgetMemoryConfirm = false
+                                            val id = memoryEditId.toLongOrNull() ?: 0L
+                                            val removed = id > 0L && NeuroCoreBridge.forgetMemory(id)
+                                            if (removed) {
+                                                val saved = BrainStateStore.save(this@MainActivity)
+                                                memorySummary = NeuroCoreBridge.memorySummary()
+                                                memoryEditMessage = if (saved) "Энграм удалён и новое состояние сохранено."
+                                                    else "Энграм удалён в памяти процесса, но сохранение не подтвердилось. Не закрывай приложение."
+                                            } else memoryEditMessage = "Воспоминание с таким ID не найдено."
+                                        }) { Text("Удалить окончательно") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showForgetMemoryConfirm = false }) { Text("Отмена") }
+                                    }
+                                )
+                            }
+                            HorizontalDivider()
+    
+                                }
+                            }
+                        }
+                        if (selectedTab == 4) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                            Text("Визуализатор нейронной сети", style = MaterialTheme.typography.titleLarge)
+                            Text("Точки — нейроны; линии — синапсы. Цвет показывает мембранный потенциал, размер — относительную историю импульсов. Это снимок текущего состояния, не биологическая реконструкция.")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    graphScale = (graphScale * 1.25f).coerceIn(0.5f, 4f)
+                                }, modifier = Modifier.weight(1f)) { Text("Приблизить") }
+                                OutlinedButton(onClick = {
+                                    graphScale = (graphScale / 1.25f).coerceIn(0.5f, 4f)
+                                }, modifier = Modifier.weight(1f)) { Text("Отдалить") }
+                                OutlinedButton(onClick = {
+                                    graphScale = 1f; graphPanX = 0f; graphPanY = 0f
+                                }, modifier = Modifier.weight(1f)) { Text("Сброс") }
+                            }
+                            Canvas(
+                                modifier = Modifier.fillMaxWidth().height(300.dp)
+                                    .pointerInput(Unit) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            graphScale = (graphScale * zoom).coerceIn(0.5f, 4f)
+                                            graphPanX += pan.x
+                                            graphPanY += pan.y
+                                        }
+                                    }
+                                    .graphicsLayer {
+                                        scaleX = graphScale; scaleY = graphScale
+                                        translationX = graphPanX; translationY = graphPanY
+                                    }
+                            ) {
+                                val data = graphSnapshot
+                                if (data.size >= 2) {
+                                    val nodes = data[0].toInt().coerceIn(0, 2048)
+                                    val edges = data[1].toInt().coerceIn(0, 4096)
+                                    val edgeStart = 2 + nodes * 2
+                                    val cols = 32
+                                    fun point(index: Int): Offset {
+                                        val x = ((index % cols) + 0.5f) * size.width / cols
+                                        val rows = ((nodes + cols - 1) / cols).coerceAtLeast(1)
+                                        val y = ((index / cols) + 0.5f) * size.height / rows
+                                        return Offset(x, y)
+                                    }
+                                    for (i in 0 until edges) {
+                                        val base = edgeStart + i * 3
+                                        if (base + 2 >= data.size) break
+                                        val source = data[base].toInt()
+                                        val target = data[base + 1].toInt()
+                                        if (source in 0 until nodes && target in 0 until nodes) {
+                                            val weight = data[base + 2]
+                                            drawLine(
+                                                color = if (weight < 0f) Color(0.85f, 0.35f, 0.35f, 0.22f) else Color(0.35f, 0.65f, 0.9f, 0.18f),
+                                                start = point(source), end = point(target),
+                                                strokeWidth = (0.4f + kotlin.math.abs(weight) * 0.7f).coerceAtMost(2f)
+                                            )
+                                        }
+                                    }
+                                    for (i in 0 until nodes) {
+                                        val potential = data[2 + i].coerceIn(0f, 1f)
+                                        val spike = data[2 + nodes + i].coerceIn(0f, 1f)
+                                        drawCircle(
+                                            color = Color(1f - potential, 0.25f + potential * 0.65f, 0.35f, 0.9f),
+                                            radius = 2.0f + spike * 4.0f,
+                                            center = point(i)
                                         )
                                     }
                                 }
-                                for (i in 0 until nodes) {
-                                    val potential = data[2 + i].coerceIn(0f, 1f)
-                                    val spike = data[2 + nodes + i].coerceIn(0f, 1f)
-                                    drawCircle(
-                                        color = Color(1f - potential, 0.25f + potential * 0.65f, 0.35f, 0.9f),
-                                        radius = 2.0f + spike * 4.0f,
-                                        center = point(i)
-                                    )
+                            }
+                            Text("Нейронов и синапсов в снимке: " +
+                                (if (graphSnapshot.size >= 2) graphSnapshot[0].toInt().toString() + " / " + graphSnapshot[1].toInt() else "ожидание ядра"),
+                                style = MaterialTheme.typography.bodySmall)
+                            HorizontalDivider()
+                            Text("Производительность", style = MaterialTheme.typography.titleLarge)
+                            Text(performanceText, style = MaterialTheme.typography.bodySmall)
+                            Text("CPU и RAM относятся к процессу NeuroCore. Ток, мощность и накопленная энергия оценивают всё устройство по датчику батареи, а не только мозг. Задержки ядра — средние времена нативного шага, обработки аудиоблока и кадра камеры; это измерения текущей нагрузки, не контролируемый бенчмарк.", style = MaterialTheme.typography.bodySmall)
+                            HorizontalDivider()
+    
                                 }
                             }
                         }
-                        Text("Нейронов и синапсов в снимке: " +
-                            (if (graphSnapshot.size >= 2) graphSnapshot[0].toInt().toString() + " / " + graphSnapshot[1].toInt() else "ожидание ядра"),
-                            style = MaterialTheme.typography.bodySmall)
-                        HorizontalDivider()
-                        Text("Производительность", style = MaterialTheme.typography.titleLarge)
-                        Text(performanceText, style = MaterialTheme.typography.bodySmall)
-                        Text("CPU и RAM относятся к процессу NeuroCore. Ток, мощность и накопленная энергия оценивают всё устройство по датчику батареи, а не только мозг. Задержки ядра — средние времена нативного шага, обработки аудиоблока и кадра камеры; это измерения текущей нагрузки, не контролируемый бенчмарк.", style = MaterialTheme.typography.bodySmall)
-                        HorizontalDivider()
-                        Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
-                        Text("Голос собирает последовательность из выученных временных акустических кадров, сохраняя изменения спектра и высоты тона и сглаживая стыки. Это позволяет пробовать произносить выученные звуки и их последовательности без готового TTS, но пока не даёт естественной артикуляции или произвольного чтения любого текста.")
-                        Button(
-                            onClick = {
-                                val samples = NeuroCoreBridge.generateVoice(700)
-                                if (samples.isEmpty()) {
-                                    voiceMessage = "Голосовое ядро станет доступно после разрешённой сборки приложения."
-                                } else {
-                                    voiceMessage = "Генерирую первый собственный гласный звук…"
-                                    thread(name = "NeuroCore-Voice") {
-                                        try {
-                                            val format = AudioFormat.Builder()
-                                                .setSampleRate(16000)
-                                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                                .build()
-                                            val attributes = AudioAttributes.Builder()
-                                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                                .build()
-                                            val track = AudioTrack.Builder()
-                                                .setAudioAttributes(attributes)
-                                                .setAudioFormat(format)
-                                                .setTransferMode(AudioTrack.MODE_STATIC)
-                                                .setBufferSizeInBytes(samples.size * 2)
-                                                .build()
-                                            track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                                            track.play()
-                                            Thread.sleep(800)
-                                            track.stop()
-                                            track.release()
-                                            runOnUiThread {
-                                                voiceMessage = "Процедурный демонстрационный гласный воспроизведён. Для собственного произношения обучай акустические единицы и повторяй их последовательности."
-                                            }
-                                        } catch (error: Exception) {
-                                            runOnUiThread {
-                                                voiceMessage = "Не удалось воспроизвести звук: ${error.message ?: "ошибка AudioTrack"}"
+                        if (selectedTab == 5) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                            Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
+                            Text("Голос собирает последовательность из выученных временных акустических кадров, сохраняя изменения спектра и высоты тона и сглаживая стыки. Это позволяет пробовать произносить выученные звуки и их последовательности без готового TTS, но пока не даёт естественной артикуляции или произвольного чтения любого текста.")
+                            Button(
+                                onClick = {
+                                    val samples = NeuroCoreBridge.generateVoice(700)
+                                    if (samples.isEmpty()) {
+                                        voiceMessage = "Голосовое ядро станет доступно после разрешённой сборки приложения."
+                                    } else {
+                                        voiceMessage = "Генерирую первый собственный гласный звук…"
+                                        thread(name = "NeuroCore-Voice") {
+                                            try {
+                                                val format = AudioFormat.Builder()
+                                                    .setSampleRate(16000)
+                                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                                    .build()
+                                                val attributes = AudioAttributes.Builder()
+                                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                                    .build()
+                                                val track = AudioTrack.Builder()
+                                                    .setAudioAttributes(attributes)
+                                                    .setAudioFormat(format)
+                                                    .setTransferMode(AudioTrack.MODE_STATIC)
+                                                    .setBufferSizeInBytes(samples.size * 2)
+                                                    .build()
+                                                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                                                track.play()
+                                                Thread.sleep(800)
+                                                track.stop()
+                                                track.release()
+                                                runOnUiThread {
+                                                    voiceMessage = "Процедурный демонстрационный гласный воспроизведён. Для собственного произношения обучай акустические единицы и повторяй их последовательности."
+                                                }
+                                            } catch (error: Exception) {
+                                                runOnUiThread {
+                                                    voiceMessage = "Не удалось воспроизвести звук: ${error.message ?: "ошибка AudioTrack"}"
+                                                }
                                             }
                                         }
                                     }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Произнести первый звук «А»") }
-                        Text(voiceMessage, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(onClick = {
-                            val samples = NeuroCoreBridge.generateRecentSegment()
-                            playGeneratedAudio(samples) { voiceMessage = it }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последний обученный звук или слог") }
-                        OutlinedButton(onClick = {
-                            val samples = NeuroCoreBridge.generateRecentPhrase()
-                            playGeneratedAudio(samples) { voiceMessage = it }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последнюю выученную последовательность") }
-                        OutlinedTextField(
-                            value = writtenSpeechInput,
-                            onValueChange = { writtenSpeechInput = it },
-                            label = { Text("Слово из выученных письменных форм (необязательно)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                val samples = NeuroCoreBridge.generateWrittenForm(writtenSpeechInput.trim())
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Произнести первый звук «А»") }
+                            Text(voiceMessage, style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(onClick = {
+                                val samples = NeuroCoreBridge.generateRecentSegment()
                                 playGeneratedAudio(samples) { voiceMessage = it }
-                            },
-                            enabled = writtenSpeechInput.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Произнести слово из выученных звуков") }
-                        HorizontalDivider()
-                        Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
-                        Text("Камера обрабатывает уменьшенные серые кадры и отслеживает до 16 визуальных областей между кадрами. Восьмикадровые временные образцы сохраняют изменения сцены и траектории областей; при одновременно включённых камере и микрофоне образцы связываются с совпавшими звуковыми единицами. Это низкоуровневое обучение движениям и совместным событиям, а не готовое семантическое распознавание объектов. Фото и видеофайлы не создаются. Камера работает только пока приложение открыто на экране.")
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последний обученный звук или слог") }
+                            OutlinedButton(onClick = {
+                                val samples = NeuroCoreBridge.generateRecentPhrase()
+                                playGeneratedAudio(samples) { voiceMessage = it }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последнюю выученную последовательность") }
+                            OutlinedTextField(
+                                value = writtenSpeechInput,
+                                onValueChange = { writtenSpeechInput = it },
+                                label = { Text("Слово из выученных письменных форм (необязательно)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val samples = NeuroCoreBridge.generateWrittenForm(writtenSpeechInput.trim())
+                                    playGeneratedAudio(samples) { voiceMessage = it }
+                                },
+                                enabled = writtenSpeechInput.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Произнести слово из выученных звуков") }
+                            HorizontalDivider()
+                            Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
+                            Text("Камера обрабатывает уменьшенные серые кадры и отслеживает до 16 визуальных областей между кадрами. Восьмикадровые временные образцы сохраняют изменения сцены и траектории областей; при одновременно включённых камере и микрофоне образцы связываются с совпавшими звуковыми единицами. Это низкоуровневое обучение движениям и совместным событиям, а не готовое семантическое распознавание объектов. Фото и видеофайлы не создаются. Камера работает только пока приложение открыто на экране.")
+                                }
+                            }
+                        }
                     }
                 }
             }
