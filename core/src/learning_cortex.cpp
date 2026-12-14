@@ -41,7 +41,7 @@ std::uint64_t LearningCortex::teachSound(const std::string& label,const std::str
   it->prototype.onset=(it->prototype.onset*n+p.onset)/(n+1);it->repetitions++;if(!label.empty())it->userLabel=label;if(!written.empty())it->writtenForm=written;return it->id;}}
  LearnedSound s; s.id=nextId_++;s.userLabel=label;s.writtenForm=written;s.prototype=p;sounds_.push_back(std::move(s));return sounds_.back().id;
 }
-SoundMatch LearningCortex::recognizeSound(const AcousticPattern&p)const{
+const LearnedSound* LearningCortex::findSound(std::uint64_t id) const noexcept {\n auto it=std::find_if(sounds_.begin(),sounds_.end(),[&](const auto& sound){return sound.id==id;});\n return it==sounds_.end()?nullptr:&*it;\n}\nSoundMatch LearningCortex::recognizeSound(const AcousticPattern&p)const{
  SoundMatch out;for(const auto&s:sounds_){float score=acousticSimilarity(p,s.prototype);if(score>out.confidence){out={s.id,score,s.userLabel,s.writtenForm};}}if(out.confidence<.72F)return {};return out;
 }
 
