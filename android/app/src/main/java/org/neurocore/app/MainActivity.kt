@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
             var liveSequence by remember { mutableStateOf("") }
             var liveSpelling by remember { mutableStateOf("") }
             var liveCueCount by remember { mutableIntStateOf(0) }
-            var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
+            var voiceMessage by remember { mutableStateOf("Можно синтезировать приблизительные обученные звуковые фрагменты; естественная речь пока не реализована.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
             var performanceText by remember { mutableStateOf("Собираю показатели устройства…") }
             var graphSnapshot by remember { mutableStateOf(floatArrayOf()) }
@@ -581,7 +581,7 @@ class MainActivity : ComponentActivity() {
                         Text("CPU и RAM относятся к процессу NeuroCore. Ток, мощность и накопленная энергия оценивают всё устройство по датчику батареи, а не только мозг. Задержки ядра — средние времена нативного шага, обработки аудиоблока и кадра камеры; это измерения текущей нагрузки, не контролируемый бенчмарк.", style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
-                        Text("NeuroCore создаёт звук напрямую из математической модели голосового тракта. Это не готовый синтезатор и пока не произнесение выученных слов.")
+                        Text("Голос создаёт открытый гласный процедурно или приблизительно воспроизводит выученные звуковые единицы по их спектральным и тональным признакам. Это не естественный синтез речи: согласные, связная артикуляция и произвольный текст пока не поддерживаются.")
                         Button(
                             onClick = {
                                 val samples = NeuroCoreBridge.generateVoice(700)
