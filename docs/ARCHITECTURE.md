@@ -44,6 +44,15 @@ PCM samples are copied only into transient processing buffers and are not writte
 
 Legacy unordered word engrams use Jaccard overlap over feature sets. Temporal brain memories and response associations use dynamic time warping over sparse frame overlap. LearningCortex acoustic units use DTW-like alignment over 24-band spectral, pitch and onset feature frames, with a minimum score and a best-versus-runner-up margin. Visual descriptors use cosine-like similarity. None of these scores is a calibrated probability; all remain similarity heuristics that require target-device evaluation.
 
+
+## Autonomous auditory observation and optional self-speech
+
+When the user enables the microphone, the foreground service watches for completed utterances. Each utterance's candidate acoustic segments are added to LearningCortex with empty user label and empty written form. DTW-like matching clusters sufficiently similar sequences and reinforces their repetition counts. Later user teaching can attach a sound label and optional written form; anonymous reinforcement never erases a label already supplied by the user. The observer checkpoints the updated LearningCortex and neural state through BrainStateStore.
+
+Self-speech is independently opt-in. After a learned acoustic unit reaches three observations, the service may synthesize the latest utterance from its learned units once per unit. It pauses AudioRecord during AudioTrack playback to prevent the microphone from capturing and reinforcing the application's own output. This is a rule-based first vocalization attempt, not independent linguistic intention, natural TTS, or proof of word-level understanding.
+
+Camera input remains independently controlled and bound to the foreground Activity. The current app does not run camera capture in the background. Android background camera restrictions are respected; the camera stops when the Activity leaves the foreground. Audio capture can continue in the user-started microphone foreground service, subject to OS and vendor policies.
+
 ## Procedural voice prototype
 
 The first voice milestone adds a native C++ source-filter synthesizer. It generates an open-vowel-like sound from a periodic excitation and three broad formant bands, then returns temporary PCM samples to Android AudioTrack for playback. No pretrained TTS model, recorded voice, cloud service or stored raw speech is used.
