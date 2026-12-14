@@ -26,3 +26,8 @@ The workflow decodes the PKCS#12 file and explicitly configures Gradle to use th
 ## Versioning
 
 The Android `versionCode` increases with each GitHub Actions run, while the application ID remains `org.neurocore.app`. Keep the same keystore for every subsequent release.
+
+
+## Re-running a release after adding secrets
+
+After all four repository Actions secrets have been saved, push a commit to `main` or run the **Build and publish NeuroCore release** workflow from the Actions tab. The workflow publishes an APK only when the persistent signing key is available.
