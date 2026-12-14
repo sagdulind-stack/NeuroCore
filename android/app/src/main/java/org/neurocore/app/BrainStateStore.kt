@@ -47,10 +47,10 @@ object BrainStateStore {
     }
 
     private fun restoreLatestLearningShard(context: Context): Boolean {
-        val record = LearningShardStore.latestRecord(context, "learning-cortex") ?: return false
-        if (!LearningShardStore.verify(context, record.id)) return false
         val temp = File(context.filesDir, "learning-cortex.shard-restore.tmp")
         return try {
+            val record = LearningShardStore.latestRecord(context, "learning-cortex") ?: return false
+            if (!LearningShardStore.verify(context, record.id)) return false
             LearningShardStore.openRecord(context, record.id).use { input ->
                 FileOutputStream(temp).use { output ->
                     input.copyTo(output, 1024 * 1024)
@@ -61,7 +61,15 @@ object BrainStateStore {
                 temp.delete()
                 false
             } else {
-                val restored = copyAtomically(temp, learning(context))
+                val current = learning(context)
+                if (current.exists()) {
+                    val preserved = File(context.filesDir, "learning-cortex.corrupt-\${System.currentTimeMillis()}.bin")
+                    if (!copyAtomically(current, preserved)) {
+                        temp.delete()
+                        return false
+                    }
+                }
+                val restored = copyAtomically(temp, current)
                 temp.delete()
                 restored
             }
@@ -84,7 +92,7 @@ object BrainStateStore {
         val candidates = listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) }
         val sidecars = learningCandidates(context)
         val hasNeuralFiles = candidates.any { it.exists() }
-        val hasLearningArchive = LearningShardStore.latestRecord(context, "learning-cortex") != null
+        val hasLearningArchive = try { LearningShardStore.latestRecord(context, "learning-cortex") != null } catch (_: Exception) { true }
         if (main.isFile && NeuroCoreBridge.validateState(main.absolutePath) &&
             sidecars.none { it.isFile && NeuroCoreBridge.validateLearning(it.absolutePath) } && hasLearningArchive) {
             // Recover the latest cortex snapshot only when the primary neural
