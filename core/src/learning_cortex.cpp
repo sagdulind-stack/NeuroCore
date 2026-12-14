@@ -161,8 +161,8 @@ PhraseMatch LearningCortex::recognizePhrase(const std::vector<std::uint64_t>&ids
  PhraseMatch out;for(const auto&p:phrases_){if(p.soundIds.size()!=ids.size())continue;size_t same=0;for(size_t i=0;i<ids.size();i++)if(ids[i]==p.soundIds[i])same++;float score=ids.empty()?0:static_cast<float>(same)/ids.size();if(score>out.confidence)out={p.id,score,p.userMeaning};}if(out.confidence<.8F)return {};return out;
 }
 std::uint64_t LearningCortex::teachVisual(const std::string&label,const std::vector<float>&d){
- if(label.empty()||label.size()>256||d.empty()||d.size()>65536)return 0;for(float x:d)if(!std::isfinite(x))return 0;
- auto m=recognizeVisual(d);if(m.id&&m.confidence>=.9F){auto it=std::find_if(visuals_.begin(),visuals_.end(),[&](const auto&v){return v.id==m.id;});if(it!=visuals_.end()){float n=static_cast<float>(it->repetitions);for(size_t i=0;i<d.size();i++)it->descriptor[i]=(it->descriptor[i]*n+d[i])/(n+1);it->repetitions++;it->userLabel=label;return it->id;}}
+ if(label.size()>256||d.empty()||d.size()>65536)return 0;for(float x:d)if(!std::isfinite(x))return 0;
+ auto m=recognizeVisual(d);if(m.id&&m.confidence>=.9F){auto it=std::find_if(visuals_.begin(),visuals_.end(),[&](const auto&v){return v.id==m.id;});if(it!=visuals_.end()){float n=static_cast<float>(it->repetitions);for(size_t i=0;i<d.size();i++)it->descriptor[i]=(it->descriptor[i]*n+d[i])/(n+1);it->repetitions++;if(!label.empty())it->userLabel=label;return it->id;}}
  VisualPrototype v;v.id=nextId_++;v.userLabel=label;v.descriptor=d;visuals_.push_back(std::move(v));return visuals_.back().id;
 }
 VisualMatch LearningCortex::recognizeVisual(const std::vector<float>&d)const{
