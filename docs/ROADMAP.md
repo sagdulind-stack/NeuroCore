@@ -38,7 +38,7 @@
 - [ ] Validate that repeated pronunciations produce stable enough acoustic signatures on device
 - [x] Add adaptive RMS noise-floor speech gating with start/stop hysteresis and 450 ms silence-based cue finalization; cue timing is relative to utterance start
 - [x] Correct/reinforce an existing word label or temporal response by teaching a similar acoustic pattern with corrected text
-- [ ] Add explicit browse/edit/delete controls for individual learned records
+- [x] Add source-level relabel and confirmed deletion controls for individual neural engrams; a full searchable memory browser remains outstanding
 - [x] Add persistent coarse pitch-contour and onset-class IDs to the 256-ID auditory signature while retaining legacy 0..191 cue IDs
 - [x] Add streaming unsupervised acoustic change-point segmentation over 20 ms feature frames and inject discovered boundary events into live neural input; this is not phoneme recognition and still requires device calibration
 
@@ -66,7 +66,7 @@
 ## Later milestones
 - [x] User-guided acoustic pattern teaching and word association (empty at first; no preloaded vocabulary)
 - [x] Basic utterance segmentation and unknown-pattern handling
-- [ ] Robust voice activity detection, phoneme/syllable sequence learning and confidence calibration
+- [x] Add two-frame speech-start hysteresis, adaptive RMS gating and a hard 2.56-second utterance bound; robust VAD calibration and phoneme/syllable labels remain outstanding
 - [x] Basic live sound-recall panel and one-word teaching workflow
 - [ ] Full interactive conversation, context tracking, user corrections and response-generation learning
 - [ ] More biologically grounded auditory processing and temporal plasticity
@@ -74,11 +74,11 @@
 - [x] Feed sparse visual contrast/motion events into the native neural network and clear frame history when camera is disabled
 - [ ] Add background camera foreground service only if Android policy and user experience permit; current camera stops outside foreground activity
 - [x] Add initial audio/visual co-occurrence association using a separate visual context frame (low-level only)
-- [ ] Learn stable visual concepts and generalize audio/visual associations beyond matching raw feature patterns
-- [ ] Brain visualizer, memory browser and learning diagnostics
-- [x] Add live app-process CPU, RAM PSS, native heap, battery and thermal-status diagnostics
-- [ ] Benchmark neural simulation throughput, per-stage latency and energy use over controlled workloads
-- [ ] Replace the current 256 MiB whole-payload checkpoint with sharded/streaming storage, safe compaction and an enforceable 90 GiB learning-data quota
+- [ ] Learn semantic visual concepts and generalize beyond low-level region-shape descriptors; brightness normalization and simple region descriptors are now present
+- [x] Add a live zoomable/pannable neuron-synapse visualizer and individual engram editing; richer memory browsing and learning diagnostics remain outstanding
+- [x] Add live app-process CPU/RAM, native heap, battery/thermal, estimated whole-device power/energy and native step/audio/vision latency diagnostics
+- [ ] Run controlled repeatable throughput, per-stage latency and energy benchmarks; live timing estimates are present but are not a benchmark
+- [x] Archive both neural-graph checkpoints and LearningCortex snapshots in the append-only 90 GiB shard store with verification and recovery; [ ] replace the 256 MiB native whole-payload checkpoint with a true streaming/sharded graph serializer and transactional restore
 - [ ] Cross-platform state-format tests and later desktop front ends
 
 No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target-device test has been executed.
@@ -92,23 +92,37 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [x] Add separate Android append-only 90 GiB learning shard store with 64 MiB chunks, SHA-256 verification, free-space checks, content-hash deduplication for LearningCortex snapshots, recovery of a missing/corrupt sidecar and atomic versioned manifest publication
 - [x] Expose LearningCortex teaching/recall and sidecar persistence methods through JNI and the Kotlin bridge
 - [x] Add Android teaching controls for user-labelled acoustic segments, visual prototypes and multi-word phrase traces
-- [ ] Connect visual feature extraction to a stable semantic descriptor producer
-- [ ] Replace the 256 MiB monolithic native checkpoint path with a streaming/sharded neural graph serializer and transactional restore
-- [ ] Add robust phoneme/letter alignment, self-supervised representation learning and multi-turn generative dialogue
-- [ ] Add semantic visual descriptor extraction and user-guided object segmentation/tracking
+- [ ] Build a semantic visual descriptor producer; current 8x8 appearance descriptors and five-value region descriptors remain low-level
+- [x] Archive the existing native neural checkpoint as 64 MiB verified shard chunks and restore a verified snapshot if local copies fail; [ ] replace the 256 MiB native checkpoint format with a truly streaming/sharded graph serializer and transactional restore
+- [x] Add temporal acoustic sequence alignment, explicit user-taught grapheme mapping and branch-aware multi-turn retrieval; [ ] add validated phoneme/letter alignment, self-supervised learning and generative reasoning
+- [x] Add grayscale connected-component region segmentation, centroid/shape tracking and user-labelled region prototypes; [ ] add semantic object recognition and robust tracking across angle, lighting and occlusion
 - [ ] Implement a full trainable neural vocoder/TTS; current voice profile is only adaptation metadata
 
 
 ## Additional learning systems added in source
 - [x] Add an ordered dialogue-context graph: each learned turn links to the previous learned turn and stores user-provided text, sound-unit IDs and response
-- [x] Add context-sensitive response retrieval over the current recognized sound unit
-- [x] Upgrade LearningCortex sidecar format to v2 while retaining v1 loading
+- [x] Add branch-aware response retrieval over all recognized acoustic units in the current utterance, plus exact user-text recall
+- [x] Upgrade LearningCortex sidecar format to v3 with temporal acoustic prototypes while retaining v1/v2 loading
 - [x] Expose dialogue-turn teaching and recall in JNI, Kotlin and Android UI
 - [x] Keep transient acoustic feature segments discovered by change-point detection and allow user-labelled learning of the most recent segment
 - [x] Add spatial visual descriptors from 8x8 luminance, horizontal/vertical edge maps and a global intensity histogram
 - [x] Use learned voice-profile pitch, formant and breathiness parameters in the procedural vowel generator
-- [ ] Replace the current coarse acoustic prototype with temporal feature-sequence alignment for robust phoneme/syllable recognition
-- [ ] Learn and synthesize user-taught consonants, coarticulation and arbitrary words; current synthesizer still generates only an open-vowel-like sound
+- [x] Replace segment-level average-only matching with DTW-like temporal feature-sequence alignment; [ ] validate true phoneme/syllable identity and boundary quality on real speech
+- [x] Add approximate synthesis from a user-taught segment's spectral/pitch prototype and concatenation of recognized learned units; [ ] implement natural consonant articulation, coarticulation and general word-level TTS
 - [x] Add explicit dialogue parent-turn selection, branch continuation and reset-to-root controls; the selected branch pointer is persisted across app restarts and validated against the loaded dialogue graph
-- [ ] Persist and stream the full neural graph, synapses, dialogue graph and visual exemplars through the 90 GiB shard store; LearningCortex snapshots are archived, but the native graph checkpoint remains capped at 256 MiB and is not yet sharded
+- [x] Archive neural graph and LearningCortex snapshots in verified shards; [ ] persist and restore the active full neural graph incrementally without loading a monolithic checkpoint (the current native payload remains capped at 256 MiB)
 - [ ] Add robust object segmentation, invariance across camera angle/lighting and multi-object tracking
+
+## Newly completed source work (not yet built or runtime-tested)
+- [x] Temporal acoustic prototypes now retain up to 64 per-frame feature vectors and use DTW-like matching; sidecar format v3 loads v1/v2.
+- [x] Separate written-form input lets the user map each learned sound/segment to a letter or grapheme; the app can concatenate recognized graphemes from the current utterance. This is user-supervised, not automatic alphabet discovery.
+- [x] The segmenter now feeds temporal feature sequences into LearningCortex instead of reducing every segment to one average vector.
+- [x] Add approximate spectral/pitch-based synthesis for a learned sound unit and concatenation of recent recognized learned words. It is not natural TTS and does not model full coarticulation.
+- [x] Add grayscale connected-component region segmentation, region descriptors and centroid/shape track IDs; user can teach a label to a tracked region.
+- [x] Normalize whole-frame visual descriptors by global contrast to reduce exposure variation; this does not provide rotation/scale/semantic invariance.
+- [x] Add a zoomable/pannable live graph view for neurons, synapses and coarse activity, plus relabel/delete controls for individual neural engrams.
+- [x] Add exact user-text dialogue recall and use all recognized current-utterance acoustic units for branch-aware dialogue turn matching.
+- [x] Add basic battery current, estimated whole-device power/energy and native stage latency readouts.
+- [x] Add source tests for temporal acoustic sequence persistence, region tracking, learned sound synthesis and engram editing; tests remain unexecuted.
+- [ ] Full 90 GiB active neural-graph streaming, natural phoneme/word synthesis, semantic object recognition, free-form reasoning, controlled benchmarks and device validation remain incomplete.
+
