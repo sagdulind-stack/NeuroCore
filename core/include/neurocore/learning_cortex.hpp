@@ -61,6 +61,7 @@ public:
     VisualMatch recognizeVisual(const std::vector<float>& descriptor) const;
     std::uint64_t teachDialogueTurn(std::uint64_t previousTurnId, const std::vector<std::uint64_t>& soundIds, const std::string& userText, const std::string& response);
     DialogueMatch recallDialogueTurn(std::uint64_t previousTurnId, const std::vector<std::uint64_t>& soundIds) const;
+    DialogueMatch recallDialogueText(std::uint64_t previousTurnId, const std::string& userText) const;
     const std::vector<DialogueTurn>& dialogueTurns() const noexcept { return dialogueTurns_; }
     void teachVoiceSample(float measuredPitchHz, float targetPitchHz,
                           float measuredSpectralTilt, float targetSpectralTilt);
