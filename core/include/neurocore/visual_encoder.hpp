@@ -7,6 +7,7 @@ namespace neurocore {
 class VisualEncoder {
 public:
     std::vector<SensorySpike> processGrayFrame(const std::uint8_t* pixels, std::size_t width, std::size_t height);
+    std::vector<float> describeGrayFrame(const std::uint8_t* pixels, std::size_t width, std::size_t height) const;
     void reset() noexcept;
 private:
     std::vector<std::uint8_t> previousFrame_;
