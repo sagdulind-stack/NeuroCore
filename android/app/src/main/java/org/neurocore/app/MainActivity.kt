@@ -331,14 +331,29 @@ class MainActivity : ComponentActivity() {
                                 } else if (cue.isEmpty()) {
                                     teachingMessage = "Сначала собери слуховой образ с помощью микрофона."
                                 } else {
-                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(label, cue) else NeuroCoreBridge.teachTemporalMemory(label, cue)
-                                    teachingMessage = if (id > 0L) {
+                                    // Store a word in both the neural engram and the acoustic/grapheme cortex.
+                                    // Teach the segment before teachTemporalMemory clears the current cue.
+                                    val soundId = if (teachingResponseMode) 0L else
+                                        NeuroCoreBridge.teachRecentSegment(label, writtenForm.trim().ifBlank { label })
+                                    val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(label, cue)
+                                        else NeuroCoreBridge.teachTemporalMemory(label, cue)
+                                    teachingMessage = if (id > 0L || soundId > 0L) {
                                         cue = intArrayOf()
                                         memorySummary = NeuroCoreBridge.memorySummary()
                                         val persisted = BrainStateStore.save(this@MainActivity)
                                         storageMessage = BrainStateStore.status(this@MainActivity)
-                                        if (persisted) (if (teachingResponseMode) "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №$id. При сопоставлении учитывается порядок временных участков, а не только общий набор признаков. Повтори исходную фразу, чтобы проверить извлечение ответа." else "Обучение принято и сохранено в темпоральной памяти №$id. Повтори тот же звук, слог или слово с другим произношением для укрепления образа.")
-                                        else "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
+                                        if (!persisted) {
+                                            "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
+                                        } else if (teachingResponseMode) {
+                                            "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №" + id + ". Повтори исходную фразу для проверки."
+                                        } else if (id > 0L && soundId > 0L) {
+                                            "Сохранены нейронный энграм №" + id + ", акустическая последовательность №" + soundId +
+                                                " и письменная форма «" + writtenForm.trim().ifBlank { label } + "». Повтори звук для укрепления."
+                                        } else if (id > 0L) {
+                                            "Нейронный образ №" + id + " сохранён. Акустический фрагмент не выделился — повтори произнесение и обучи последний фрагмент отдельно."
+                                        } else {
+                                            "Акустический образ №" + soundId + " и письменная форма сохранены, но нейронный энграм не создался."
+                                        }
                                     } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                 }
                             },
