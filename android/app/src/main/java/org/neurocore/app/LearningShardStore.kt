@@ -23,21 +23,25 @@ object LearningShardStore {
     const val MAX_BYTES: Long = 90L * 1024L * 1024L * 1024L
     const val SHARD_BYTES: Int = 64 * 1024 * 1024
     private const val MAGIC = 0x4E435348 // NCSH
-    private const val VERSION = 1
+    private const val VERSION = 2
 
-    data class Record(val id: String, val size: Long, val chunks: Int, val sha256: String)
+    data class Record(val id: String, val size: Long, val chunks: Int, val sha256: String, val kind: String = "blob")
 
     private fun root(context: Context) = File(context.filesDir, "learning-shards").apply { mkdirs() }
     private fun manifest(context: Context) = File(root(context), "manifest.bin")
 
     @Synchronized
-    fun usedBytes(context: Context): Long = readRecords(context).sumOf { it.size }
+    fun usedBytes(context: Context): Long = root(context).listFiles { _, name -> name.endsWith(".shard") }?.sumOf { it.length() } ?: 0L
 
     @Synchronized
     fun records(context: Context): List<Record> = readRecords(context)
 
     @Synchronized
-    fun append(context: Context, input: InputStream): Record {
+    fun latestRecord(context: Context, kind: String): Record? = readRecords(context).lastOrNull { it.kind == kind }
+
+    @Synchronized
+    fun append(context: Context, input: InputStream, kind: String = "blob"): Record {
+        require(kind.matches(Regex("[a-z0-9._-]{1,48}"))) { "Некорректный тип записи обучения." }
         val dir = root(context)
         val current = readRecords(context)
         // Count every shard file, including orphaned chunks left by a process
@@ -81,7 +85,7 @@ object LearningShardStore {
                 }
             }
             if (total == 0L) throw IllegalArgumentException("Пустая запись обучения.")
-            val record = Record(id, total, chunkIndex, digest.digest().joinToString("") { "%02x".format(it) })
+            val record = Record(id, total, chunkIndex, digest.digest().joinToString("") { "%02x".format(it) }, kind)
             writeRecords(context, current + record)
             return record
         } catch (failure: Throwable) {
@@ -125,7 +129,9 @@ object LearningShardStore {
         val file = manifest(context)
         if (!file.exists()) return emptyList()
         DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
-            require(input.readInt() == MAGIC && input.readInt() == VERSION) { "Повреждён манифест обучения." }
+            require(input.readInt() == MAGIC) { "Повреждён манифест обучения." }
+            val version = input.readInt()
+            require(version in 1..VERSION) { "Неподдерживаемая версия манифеста обучения." }
             val count = input.readInt()
             require(count in 0..1_000_000) { "Некорректное число записей обучения." }
             val result = ArrayList<Record>(count)
@@ -134,11 +140,13 @@ object LearningShardStore {
                 val size = input.readLong()
                 val chunks = input.readInt()
                 val hash = input.readUTF()
+                val kind = if (version >= 2) input.readUTF() else "blob"
                 require(id.matches(Regex("[0-9a-fA-F-]{36}")) && size > 0 &&
-                    chunks in 1..2048 && hash.matches(Regex("[0-9a-f]{64}"))) {
+                    chunks in 1..2048 && hash.matches(Regex("[0-9a-f]{64}")) &&
+                    kind.matches(Regex("[a-z0-9._-]{1,48}"))) {
                     "Некорректная запись манифеста."
                 }
-                result += Record(id, size, chunks, hash)
+                result += Record(id, size, chunks, hash, kind)
             }
             return result
         }
@@ -156,6 +164,7 @@ object LearningShardStore {
                 output.writeLong(it.size)
                 output.writeInt(it.chunks)
                 output.writeUTF(it.sha256)
+                output.writeUTF(it.kind)
             }
             output.flush()
         }
