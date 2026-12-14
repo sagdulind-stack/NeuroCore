@@ -19,5 +19,13 @@ int main() {
     const auto learnedUnvoiced = synth.generateLearnedSound(voiced, 0.0F, 0.0F, 0.8F, 120);
     assert(learnedUnvoiced.size() == 1920);
     assert(std::any_of(learnedUnvoiced.begin(), learnedUnvoiced.end(), [](std::int16_t x) { return x != 0; }));
+
+    neurocore::AcousticPattern frame{};
+    frame.spectrum = voiced;
+    frame.pitchHz = 180.0F;
+    frame.pitchConfidence = 0.9F;
+    const auto temporal = synth.generateLearnedSequence({frame, frame, frame}, 30);
+    assert(!temporal.empty());
+    assert(temporal.size() > synth.generateLearnedSound(voiced, 180.0F, 0.9F, 0.2F, 30).size());
     return 0;
 }
