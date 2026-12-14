@@ -40,7 +40,10 @@ object LearningShardStore {
     fun append(context: Context, input: InputStream): Record {
         val dir = root(context)
         val current = readRecords(context)
-        val used = current.sumOf { it.size }
+        // Count every shard file, including orphaned chunks left by a process
+        // death before manifest publication. Never undercount the quota.
+        val used = dir.listFiles { _, name -> name.endsWith(".shard") }
+            ?.sumOf { it.length() } ?: 0L
         val id = UUID.randomUUID().toString()
         val digest = MessageDigest.getInstance("SHA-256")
         val created = mutableListOf<File>()
