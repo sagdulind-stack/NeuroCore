@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
             var phraseMeaning by remember { mutableStateOf("") }
             var dialogueUserText by remember { mutableStateOf("") }
             var dialogueResponse by remember { mutableStateOf("") }
+            var dialogueContextInput by remember { mutableStateOf("0") }
+            var dialogueContextDisplay by remember { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
@@ -300,7 +302,53 @@ class MainActivity : ComponentActivity() {
                                 else "Нет готового фрагмента. Включи микрофон, произнеси звук и сделай паузу."
                         }, modifier = Modifier.fillMaxWidth()) { Text("Обучить последний выделенный фрагмент") }
                         HorizontalDivider()
+                        if (cameraEnabled) {
+                            OutlinedButton(onClick = {
+                                val label = teachingLabel.trim()
+                                val id = if (label.isNotEmpty() && cue.isNotEmpty()) NeuroCoreBridge.teachVisual(label, cue) else 0L
+                                val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                                storageMessage = BrainStateStore.status(this@MainActivity)
+                                teachingMessage = if (saved) "Текущий визуальный дескриптор сохранён как «$label» (№$id). Это низкоуровневый образ, не распознавание объекта."
+                                    else "Не удалось обучить визуальный образ: включи камеру, обнови слуховой образ и введи подпись."
+                            }, enabled = cue.isNotEmpty() && teachingLabel.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                Text("Обучить текущий визуальный образ")
+                            }
+                        }
+                        Text("Обучение последовательностям знакомых слов", style = MaterialTheme.typography.titleLarge)
+                        Text("Произнеси минимум два уже обученных звука/слова по очереди с паузами, затем задай смысл всей последовательности.")
+                        OutlinedTextField(value = phraseMeaning, onValueChange = { phraseMeaning = it },
+                            label = { Text("Значение последовательности") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            val id = if (phraseMeaning.isNotBlank()) NeuroCoreBridge.teachRecentPhrase(phraseMeaning.trim()) else 0L
+                            val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                            storageMessage = BrainStateStore.status(this@MainActivity)
+                            teachingMessage = if (saved) "Последовательность сохранена как пользовательская фраза №$id."
+                                else "Не удалось обучить фразу: нужны минимум два уже знакомых слова и их отдельные произнесения."
+                        }, enabled = phraseMeaning.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text("Обучить последовательность последних слов")
+                        }
+                        HorizontalDivider()
                         Text("Обучение многоходовому диалогу", style = MaterialTheme.typography.titleLarge)
+                        Text("Каждый ход связан с выбранным родительским ходом. Можно продолжать разные ветви или вернуться к корню (0). Это память контекста, а не свободное рассуждение.")
+                        Text("Текущий родительский ход: \${dialogueContextDisplay}")
+                        OutlinedTextField(value = dialogueContextInput, onValueChange = { dialogueContextInput = it.filter(Char::isDigit) },
+                            label = { Text("ID родительского хода (0 — корень)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                val id = dialogueContextInput.toLongOrNull()
+                                val changed = id != null && NeuroCoreBridge.setDialogueContext(id)
+                                if (changed) {
+                                    dialogueContextDisplay = id!!
+                                    teachingMessage = "Контекст переключён на ход №$id."
+                                } else teachingMessage = "Такого хода нет. Введи существующий ID или 0."
+                            }, modifier = Modifier.weight(1f)) { Text("Выбрать ветку") }
+                            OutlinedButton(onClick = {
+                                NeuroCoreBridge.resetDialogueContext()
+                                dialogueContextDisplay = 0L
+                                dialogueContextInput = "0"
+                                teachingMessage = "Контекст сброшен к корню диалога."
+                            }, modifier = Modifier.weight(1f)) { Text("Сбросить") }
+                        }
                         Text("Каждый обученный ход связывается с предыдущим ходом. Это память контекста и пользовательских ответов, а не свободное рассуждение.")
                         OutlinedTextField(value = dialogueUserText, onValueChange = { dialogueUserText = it },
                             label = { Text("Текст текущего хода пользователя") }, modifier = Modifier.fillMaxWidth())
@@ -310,7 +358,11 @@ class MainActivity : ComponentActivity() {
                             val id = NeuroCoreBridge.teachRecentDialogue(dialogueUserText.trim(), dialogueResponse.trim())
                             val saved = id > 0L && BrainStateStore.save(this@MainActivity)
                             storageMessage = BrainStateStore.status(this@MainActivity)
-                            teachingMessage = if (saved) "Ход диалога №$id сохранён." else "Не удалось создать ход: сначала обучи отдельные звуковые образцы, затем произнеси знакомый звук."
+                            if (id > 0L) {
+                                dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
+                                dialogueContextInput = dialogueContextDisplay.toString()
+                            }
+                            teachingMessage = if (saved) "Ход диалога №$id сохранён. Он стал текущим контекстом этой ветви." else "Не удалось создать ход: сначала обучи отдельные звуковые образцы, затем произнеси знакомый звук."
                         }, modifier = Modifier.fillMaxWidth()) { Text("Запомнить ход диалога") }
                         OutlinedButton(onClick = {
                             val parts = NeuroCoreBridge.recallRecentDialogue().split("|", limit = 3)
