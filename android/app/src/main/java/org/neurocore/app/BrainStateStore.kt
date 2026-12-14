@@ -192,7 +192,8 @@ object BrainStateStore {
         if (!file.isFile || file.length() <= 0L) return false
         return try {
             val hash = sha256(file)
-            if (LearningShardStore.latestRecord(context, kind)?.sha256 == hash) return true
+            val latest = LearningShardStore.latestRecord(context, kind)
+            if (latest?.sha256 == hash && LearningShardStore.verify(context, latest.id)) return true
             LearningShardStore.append(context, FileInputStream(file), kind)
             true
         } catch (_: Exception) {
