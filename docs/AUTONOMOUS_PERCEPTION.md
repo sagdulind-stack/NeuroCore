@@ -8,6 +8,7 @@
 - The observer loop checkpoints learning after each completed utterance through the existing protected state store.
 - Camera input remains an independent control. CameraX processes reduced grayscale frames while the app's Activity is in the foreground. The app does not save photos or video.
 - While the camera is enabled, the app samples a normalized whole-frame descriptor at a throttled interval and clusters it without a label. Later user labels can be attached without replacing the underlying visual prototype. Automatic visual storage is bounded to 4,096 prototypes; matching examples continue to reinforce existing prototypes.
+- Anonymous auditory storage is bounded to 8,192 acoustic prototypes. At capacity, only sufficiently similar existing prototypes are reinforced; unrelated new samples are not silently added.
 - Self-speech is a separate opt-in control. After a learned acoustic unit has been observed at least three times, the service may make one automatic vocalization attempt for that unit. The microphone is paused during playback to avoid training on the app's own echo.
 
 ## Important boundaries
