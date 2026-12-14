@@ -670,6 +670,22 @@ std::vector<float> visualDescriptor(const std::vector<neurocore::NeuronId>& cue)
     return d;
 }
 
+std::vector<float> visualTemporalDescriptor() {
+    std::vector<float> descriptor=gCurrentVisualDescriptor;
+    if(descriptor.size()!=256)return {};
+    descriptor.resize(256+16*5,0.0F);
+    const auto& regions=gVisual.regions();
+    for(std::size_t i=0;i<std::min<std::size_t>(16,regions.size());++i){
+        const auto offset=256+i*5;
+        descriptor[offset]=regions[i].centerX;
+        descriptor[offset+1]=regions[i].centerY;
+        descriptor[offset+2]=regions[i].width;
+        descriptor[offset+3]=regions[i].height;
+        descriptor[offset+4]=regions[i].areaFraction;
+    }
+    return descriptor;
+}
+
 std::vector<neurocore::AcousticPattern> toAcousticSequence(const neurocore::AcousticSegment& segment) {
  std::vector<neurocore::AcousticPattern> sequence;
  const std::size_t count=std::min<std::size_t>(64,segment.frames.size());
@@ -877,12 +893,14 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveVisualFrame(JNIEnv*,jobject)
  gLastObservedVisualFrameRevision=gVisualFrameRevision;
  double energy=0.0;
  for(const float value:gCurrentVisualDescriptor)energy+=static_cast<double>(value)*value;
- if(energy<1e-8)return 0;
+ if(energy<1e-8){gCurrentVisualMemoryId=0;return 0;}
  const auto match=gLearning.recognizeVisual(gCurrentVisualDescriptor);
- if(gLearning.visuals().size()>=4096&&(!match.id||match.confidence<0.90F))return 0;
+ if(gLearning.visuals().size()>=4096&&(!match.id||match.confidence<0.90F)){gCurrentVisualMemoryId=0;return 0;}
  gCurrentVisualMemoryId=static_cast<std::uint64_t>(gLearning.teachVisual("",gCurrentVisualDescriptor));
  if(gCurrentVisualMemoryId==0)return 0;
- gRecentVisualFrames.push_back(gCurrentVisualDescriptor);
+ const auto temporalDescriptor=visualTemporalDescriptor();
+ if(temporalDescriptor.empty())return static_cast<jlong>(gCurrentVisualMemoryId);
+ gRecentVisualFrames.push_back(temporalDescriptor);
  while(gRecentVisualFrames.size()>8)gRecentVisualFrames.pop_front();
  ++gVisualSequenceObservationCount;
  if(gRecentVisualFrames.size()==8&&gVisualSequenceObservationCount%4==0){
@@ -890,6 +908,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveVisualFrame(JNIEnv*,jobject)
   const auto sequenceMatch=gLearning.recognizeVisualSequence(frames);
   if(gLearning.visualSequences().size()<2048||(sequenceMatch.id&&sequenceMatch.confidence>=0.88F))
    gCurrentVisualSequenceId=gLearning.teachVisualSequence(frames);
+  else gCurrentVisualSequenceId=0;
   gCurrentVisualSequenceConfidence=sequenceMatch.confidence;
  }
  return static_cast<jlong>(gCurrentVisualMemoryId);
