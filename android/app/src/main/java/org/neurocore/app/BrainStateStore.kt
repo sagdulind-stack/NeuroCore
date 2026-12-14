@@ -68,7 +68,9 @@ object BrainStateStore {
             val neural = records.firstOrNull { it.id == fields["neural_id"] && it.kind == "neural-graph" }
             val learning = records.firstOrNull { it.id == fields["learning_id"] && it.kind == "learning-cortex" }
             if (neural != null && learning != null &&
-                neural.sha256 == fields["neural_sha256"] && learning.sha256 == fields["learning_sha256"]) {
+                neural.sha256 == fields["neural_sha256"] && learning.sha256 == fields["learning_sha256"] &&
+                LearningShardStore.verify(context, neural.id) &&
+                LearningShardStore.verify(context, learning.id)) {
                 return SnapshotPair(neural, learning)
             }
         }
