@@ -764,10 +764,11 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveLatestUtterance(JNIEnv* env,
  if(gRecentUtteranceSegments.empty())return env->NewStringUTF("");
  const auto& utterance=gRecentUtteranceSegments.back();
  std::ostringstream out;
+ bool first=true;
  for(const auto& sequence:utterance){
   const auto id=gLearning.teachSoundSequence("", "", sequence);
   const auto* sound=gLearning.findSound(id);
-  if(id&&sound){if(out.tellp()>0)out<<";";out<<id<<"|"<<sound->repetitions;}
+  if(id&&sound){if(!first)out<<";";first=false;out<<id<<"|"<<sound->repetitions;}
  }
  return env->NewStringUTF(out.str().c_str());
 }
