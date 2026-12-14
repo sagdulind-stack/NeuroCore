@@ -86,6 +86,32 @@ object BrainStateStore {
         }
     }
 
+    private fun restoreLatestNeuralShard(context: Context): Boolean {
+        val temp = File(context.filesDir, "neurocore-state.shard-restore.tmp")
+        return try {
+            val records = LearningShardStore.records(context).filter { it.kind == "neural-graph" }.asReversed()
+            for (record in records) {
+                if (!LearningShardStore.verify(context, record.id)) continue
+                LearningShardStore.openRecord(context, record.id).use { input ->
+                    FileOutputStream(temp).use { output -> input.copyTo(output, 1024 * 1024); output.fd.sync() }
+                }
+                if (!NeuroCoreBridge.validateState(temp.absolutePath)) { temp.delete(); continue }
+                val current = primary(context)
+                if (current.exists()) {
+                    val preserved = File(context.filesDir, "neurocore-state.corrupt-" + System.currentTimeMillis() + ".bin")
+                    if (!copyAtomically(current, preserved)) { temp.delete(); return false }
+                }
+                val restored = copyAtomically(temp, current)
+                temp.delete()
+                if (restored) return true
+            }
+            false
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
     fun persistDialogueContext(context: Context, id: Long): Boolean {
         if (!NeuroCoreBridge.setDialogueContext(id)) return false
         context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
@@ -114,13 +140,16 @@ object BrainStateStore {
         val main = primary(context)
         val candidates = listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) }
         val sidecars = learningCandidates(context)
-        val hasNeuralFiles = candidates.any { it.exists() }
+        var hasNeuralFiles = candidates.any { it.exists() }
         val hasLearningArchive = try { LearningShardStore.records(context).isNotEmpty() || LearningShardStore.hasAnyShardFiles(context) } catch (_: Exception) { true }
         if (main.isFile && NeuroCoreBridge.validateState(main.absolutePath) &&
             sidecars.none { it.isFile && NeuroCoreBridge.validateLearning(it.absolutePath) } && hasLearningArchive) {
             // Recover the latest cortex snapshot only when the primary neural
             // checkpoint is valid; otherwise use generation-matched backups.
             restoreLatestLearningShard(context)
+        }
+        if (candidates.none { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }) {
+            if (restoreLatestNeuralShard(context)) hasNeuralFiles = true
         }
         val hasLearningFiles = sidecars.any { it.exists() } || hasLearningArchive
         if (!hasNeuralFiles && !hasLearningFiles) {
