@@ -92,7 +92,7 @@ object BrainStateStore {
         val candidates = listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) }
         val sidecars = learningCandidates(context)
         val hasNeuralFiles = candidates.any { it.exists() }
-        val hasLearningArchive = try { LearningShardStore.latestRecord(context, "learning-cortex") != null } catch (_: Exception) { true }
+        val hasLearningArchive = try { LearningShardStore.records(context).isNotEmpty() } catch (_: Exception) { true }
         if (main.isFile && NeuroCoreBridge.validateState(main.absolutePath) &&
             sidecars.none { it.isFile && NeuroCoreBridge.validateLearning(it.absolutePath) } && hasLearningArchive) {
             // Recover the latest cortex snapshot only when the primary neural
