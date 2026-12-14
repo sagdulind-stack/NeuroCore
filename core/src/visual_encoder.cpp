@@ -27,14 +27,24 @@ std::vector<float> VisualEncoder::describeGrayFrame(const std::uint8_t* p,std::s
     constexpr std::size_t grid=8;
     std::vector<float> d(256,0.0F);
     std::array<float,64> hist{};
+    double globalMean=0.0;
+    for(std::size_t i=0;i<w*h;i++)globalMean+=p[i]/255.0;
+    globalMean/=static_cast<double>(w*h);
+    double variance=0.0;
+    for(std::size_t i=0;i<w*h;i++){const double delta=p[i]/255.0-globalMean;variance+=delta*delta;}
+    const double globalStd=std::max(0.035,std::sqrt(variance/static_cast<double>(w*h)));
+    const auto normalize=[&](std::uint8_t pixel){
+        const double z=(pixel/255.0-globalMean)/(6.0*globalStd)+0.5;
+        return static_cast<float>(std::clamp(z,0.0,1.0));
+    };
     for(std::size_t gy=0;gy<grid;gy++)for(std::size_t gx=0;gx<grid;gx++){
         double lum=0,gxSum=0,gySum=0;std::size_t count=0;
         const std::size_t x0=gx*w/grid,x1=std::max(x0+1,(gx+1)*w/grid);
         const std::size_t y0=gy*h/grid,y1=std::max(y0+1,(gy+1)*h/grid);
         for(std::size_t y=y0;y<std::min(h,y1);y++)for(std::size_t x=x0;x<std::min(w,x1);x++){
-            const float v=p[y*w+x]/255.0F;lum+=v;hist[std::min<std::size_t>(63,static_cast<std::size_t>(v*64))]+=1;
-            const float left=p[y*w+(x?x-1:x)]/255.0F,right=p[y*w+std::min(w-1,x+1)]/255.0F;
-            const float up=p[(y?y-1:y)*w+x]/255.0F,down=p[std::min(h-1,y+1)*w+x]/255.0F;
+            const float v=normalize(p[y*w+x]);lum+=v;hist[std::min<std::size_t>(63,static_cast<std::size_t>(v*64))]+=1;
+            const float left=normalize(p[y*w+(x?x-1:x)]),right=normalize(p[y*w+std::min(w-1,x+1)]);
+            const float up=normalize(p[(y?y-1:y)*w+x]),down=normalize(p[std::min(h-1,y+1)*w+x]);
             gxSum+=std::abs(right-left);gySum+=std::abs(down-up);count++;
         }
         const std::size_t index=gy*grid+gx;const double denom=std::max<std::size_t>(1,count);
