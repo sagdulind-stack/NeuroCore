@@ -484,13 +484,13 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = { memoryPage = (memoryPage - 1).coerceAtLeast(0) },
-                                    enabled = memoryPage > 0,
+                                    onClick = { memoryPage = (safeMemoryPage - 1).coerceAtLeast(0) },
+                                    enabled = safeMemoryPage > 0,
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Назад") }
                                 OutlinedButton(
-                                    onClick = { memoryPage = (memoryPage + 1).coerceAtMost(pageCount - 1) },
-                                    enabled = memoryPage + 1 < pageCount,
+                                    onClick = { memoryPage = (safeMemoryPage + 1).coerceAtMost(pageCount - 1) },
+                                    enabled = safeMemoryPage + 1 < pageCount,
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Далее") }
                             }
