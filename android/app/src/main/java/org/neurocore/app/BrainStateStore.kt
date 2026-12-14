@@ -378,6 +378,7 @@ object BrainStateStore {
                 val main = primary(context)
                 if (!main.isFile || !NeuroCoreBridge.validateState(main.absolutePath)) return@synchronized false
                 val learn = learning(context)
+                if (metadataIndicatesLearning(context) && !learn.isFile) return@synchronized false
                 val archivedLearning = LearningShardStore.latestRecord(context, "learning-cortex")
                 if (archivedLearning != null && (!learn.isFile || !NeuroCoreBridge.validateLearning(learn.absolutePath)))
                     return@synchronized false
@@ -490,7 +491,7 @@ object BrainStateStore {
                 return false
             }
             val existingLearningData = learningCandidates(context).any { it.exists() } ||
-                hasLearningShardData(context)
+                hasLearningShardData(context) || metadataIndicatesLearning(context)
             if (!stagedLearning.exists() && existingLearningData) {
                 stagingRoot.deleteRecursively()
                 setStatus(context, "Это старая копия без LearningCortex. Импорт отменён, чтобы не смешать разные поколения обучения.")
