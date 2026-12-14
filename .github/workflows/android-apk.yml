@@ -53,7 +53,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          KEYSTORE_PATH="$RUNNER_TEMP/neurocore-release.jks"
+          KEYSTORE_PATH="$RUNNER_TEMP/neurocore-release.p12"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           echo "NEUROCORE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "NEUROCORE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
