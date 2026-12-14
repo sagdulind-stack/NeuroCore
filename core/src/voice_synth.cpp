@@ -14,7 +14,7 @@ double formantGain(double frequency, double center, double width) {
 
 VoiceSynth::VoiceSynth(int sampleRate) : sampleRate_(sampleRate > 0 ? sampleRate : 16000) {}
 
-std::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs) const {
+std::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs) const { return generateOpenVowel(durationMs,1.0F,1.0F,0.0F); }\n\nstd::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs,float pitchScale,float formantScale,float breathiness) const {
     const int safeDuration = std::clamp(durationMs, 150, 1500);
     const std::size_t count = static_cast<std::size_t>(sampleRate_) *
         static_cast<std::size_t>(safeDuration) / 1000U;
@@ -30,7 +30,7 @@ std::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs) const {
     for (std::size_t i = 0; i < count; ++i) {
         const double t = static_cast<double>(i) / sampleRate_;
         const double vibrato = 1.2 * std::sin(2.0 * kPi * 4.8 * t);
-        const double f0 = 128.0 + vibrato;
+        const double f0 = std::clamp((128.0 + vibrato) * safePitch, 55.0, 320.0);
         const double phase = std::fmod(t * f0, 1.0);
         const double attack = std::min(1.0, t / 0.025);
         const double release = std::min(1.0, (static_cast<double>(count) / sampleRate_ - t) / 0.045);
@@ -46,7 +46,7 @@ std::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs) const {
                 0.72 * formantGain(frequency, f3, b3);
             sample += (std::sin(2.0 * kPi * h * phase) / h) * spectral;
         }
-        signal[i] = sample * envelope;
+        const double breathNoise = std::sin(2.0 * kPi * 1733.0 * t) * 0.18 + std::sin(2.0 * kPi * 2917.0 * t) * 0.11;\n        signal[i] = (sample + breathNoise * safeBreath) * envelope;
         peak = std::max(peak, std::abs(signal[i]));
     }
 
