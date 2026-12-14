@@ -114,7 +114,7 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [ ] Improve region segmentation and track continuity under occlusion, camera motion, rotation and strong lighting changes
 
 ## Newly completed source work (not yet built or runtime-tested)
-- [x] Temporal acoustic prototypes now retain up to 64 per-frame feature vectors and use DTW-like matching; sidecar format v3 loads v1/v2.
+- [x] Temporal acoustic prototypes retain up to 64 per-frame feature vectors, use duration-tolerant DTW-like matching and reinforce repeated samples by aligned frame averaging; sidecar format v3 loads v1/v2.
 - [x] Separate written-form input lets the user map each learned sound/segment to a letter or grapheme; the app can concatenate recognized graphemes from the current utterance. This is user-supervised, not automatic alphabet discovery.
 - [x] The segmenter now feeds temporal feature sequences into LearningCortex instead of reducing every segment to one average vector.
 - [x] Add approximate spectral/pitch-based synthesis for a learned sound unit and concatenation of recent recognized learned words. It is not natural TTS and does not model full coarticulation.
