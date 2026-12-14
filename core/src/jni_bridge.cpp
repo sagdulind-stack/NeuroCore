@@ -568,6 +568,13 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeLoadLearning(JNIEnv* env,jobject,js
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeValidateLearning(JNIEnv* env,jobject,jstring path){
+  auto filename=toUtf8(env,path);if(filename.empty())return JNI_FALSE;
+  std::lock_guard<std::mutex> lock(gMutex);
+  neurocore::LearningCortex candidate;
+  return candidate.load(filename)?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeValidateState(JNIEnv* env, jobject, jstring path) {
     const auto filename = toUtf8(env, path);
     if (filename.empty()) return JNI_FALSE;
