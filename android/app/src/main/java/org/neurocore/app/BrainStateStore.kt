@@ -7,6 +7,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /**
  * Durable storage for learned neural state.
@@ -127,25 +130,31 @@ object BrainStateStore {
         }
     }
 
-    /** Export a verified checkpoint to a user-selected document outside app storage. */
+    /** Export the neural checkpoint and LearningCortex sidecar as one backup archive. */
     fun exportTo(context: Context, uri: Uri): Boolean {
         return try {
             synchronized(NeuroCoreBridge.stateLock) {
+                if (activeStateLoaded && !save(context)) return@synchronized false
                 val main = primary(context)
-                val source: File? = if (activeStateLoaded) {
-                    if (!save(context)) null
-                    else main.takeIf { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }
-                } else {
-                    (listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) })
-                        .firstOrNull { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }
+                if (!main.isFile || !NeuroCoreBridge.validateState(main.absolutePath)) return@synchronized false
+                val learn = learning(context)
+                if (learn.exists() && !NeuroCoreBridge.validateLearning(learn.absolutePath)) return@synchronized false
+                val raw = context.contentResolver.openOutputStream(uri, "wt") ?: return@synchronized false
+                ZipOutputStream(raw.buffered()).use { zip ->
+                    zip.putNextEntry(ZipEntry("state.bin"))
+                    FileInputStream(main).use { it.copyTo(zip) }
+                    zip.closeEntry()
+                    if (learn.isFile) {
+                        zip.putNextEntry(ZipEntry("learning-cortex.bin"))
+                        FileInputStream(learn).use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                    zip.putNextEntry(ZipEntry("backup-info.txt"))
+                    zip.write("format=neurocore-backup-v1\nstate_schema=$STATE_SCHEMA\n".toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                    zip.finish()
                 }
-                if (source == null) return@synchronized false
-                val output = context.contentResolver.openOutputStream(uri, "wt") ?: return@synchronized false
-                output.use { stream ->
-                    FileInputStream(source).use { input -> input.copyTo(stream) }
-                    stream.flush()
-                }
-                setStatus(context, "Резервная копия NeuroCore экспортирована.")
+                setStatus(context, "Полная резервная копия NeuroCore экспортирована вместе с обученными звуками, фразами и диалогами.")
                 true
             }
         } catch (_: Exception) {
@@ -154,66 +163,125 @@ object BrainStateStore {
         }
     }
 
-    /** Validate an imported file before replacing the current checkpoint or active brain. */
+    /** Import either a legacy raw neural checkpoint or a complete NeuroCore ZIP backup. */
     fun importFrom(context: Context, uri: Uri): Boolean {
-        val staging = File(context.filesDir, "$STATE_FILE.import.tmp")
+        val stagingRoot = File(context.filesDir, "$STATE_FILE.import").apply { mkdirs() }
+        val stagedBrain = File(stagingRoot, "state.bin")
+        val stagedLearning = File(stagingRoot, "learning-cortex.bin")
+        val source = try { context.contentResolver.openInputStream(uri) } catch (_: Exception) { null } ?: return false
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: return false
-            input.use { source ->
-                FileOutputStream(staging).use { output ->
-                    val buffer = ByteArray(64 * 1024)
+            source.use { input ->
+                val pushback = java.io.PushbackInputStream(input, 2)
+                val signature = ByteArray(2)
+                val read = pushback.read(signature)
+                if (read > 0) pushback.unread(signature, 0, read)
+                val isZip = read == 2 && signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte()
+                if (isZip) {
                     var total = 0L
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > 257L * 1024L * 1024L) {
-                            staging.delete()
-                            setStatus(context, "Файл слишком большой или повреждён; текущая память не затронута.")
-                            return false
+                    var sawBrain = false
+                    ZipInputStream(pushback.buffered()).use { zip ->
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            if (entry.isDirectory) continue
+                            val target = when (entry.name) {
+                                "state.bin" -> stagedBrain.also { sawBrain = true }
+                                "learning-cortex.bin" -> stagedLearning
+                                "backup-info.txt" -> null
+                                else -> throw IllegalArgumentException("В архиве обнаружен неизвестный файл.")
+                            }
+                            if (target != null) {
+                                FileOutputStream(target).use { output ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val count = zip.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        if (total > 512L * 1024L * 1024L)
+                                            throw IllegalArgumentException("Архив превышает текущий лимит импорта 512 МиБ.")
+                                        output.write(buffer, 0, count)
+                                    }
+                                    output.fd.sync()
+                                }
+                            }
+                            zip.closeEntry()
                         }
-                        output.write(buffer, 0, count)
                     }
-                    output.fd.sync()
+                    if (!sawBrain) throw IllegalArgumentException("В архиве отсутствует нейронное состояние.")
+                } else {
+                    FileOutputStream(stagedBrain).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = pushback.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 257L * 1024L * 1024L)
+                                throw IllegalArgumentException("Файл превышает лимит импорта старого формата 257 МиБ.")
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
                 }
             }
         } catch (_: Exception) {
-            staging.delete()
-            setStatus(context, "Не удалось прочитать файл резервной копии. Текущая память не затронута.")
+            stagingRoot.deleteRecursively()
+            setStatus(context, "Архив повреждён или имеет неподдерживаемый формат. Текущая память не затронута.")
             return false
         }
 
         synchronized(NeuroCoreBridge.stateLock) {
-            if (!NeuroCoreBridge.validateState(staging.absolutePath)) {
-                staging.delete()
+            if (!NeuroCoreBridge.validateState(stagedBrain.absolutePath)) {
+                stagingRoot.deleteRecursively()
                 setStatus(context, "Файл не является совместимой резервной копией NeuroCore. Текущая память сохранена.")
                 return false
             }
+            if (stagedLearning.exists() && !NeuroCoreBridge.validateLearning(stagedLearning.absolutePath)) {
+                stagingRoot.deleteRecursively()
+                setStatus(context, "Обучающая часть резервной копии повреждена. Текущая память сохранена.")
+                return false
+            }
+            if (!stagedLearning.exists() && learning(context).exists()) {
+                stagingRoot.deleteRecursively()
+                setStatus(context, "Это старая копия без LearningCortex. Импорт отменён, чтобы не смешать разные поколения обучения.")
+                return false
+            }
+
             val main = primary(context)
-            if (main.exists() && NeuroCoreBridge.validateState(main.absolutePath)) {
-                if (!rotateBackups(context, main)) {
-                    staging.delete()
-                    setStatus(context, "Не удалось создать резервную копию текущей памяти. Импорт отменён.")
+            val learn = learning(context)
+            if (main.exists() && NeuroCoreBridge.validateState(main.absolutePath) &&
+                !rotateBackups(context, main)) {
+                stagingRoot.deleteRecursively()
+                setStatus(context, "Не удалось создать резервную копию текущей нейронной сети. Импорт отменён.")
+                return false
+            }
+            if (learn.exists()) {
+                for (index in BACKUP_COUNT downTo 2) {
+                    val previous = learningBackup(context, index - 1)
+                    if (previous.exists() && !copyAtomically(previous, learningBackup(context, index))) {
+                        stagingRoot.deleteRecursively()
+                        setStatus(context, "Не удалось сохранить резервную копию обучающих данных. Импорт отменён.")
+                        return false
+                    }
+                }
+                if (!copyAtomically(learn, learningBackup(context, 1))) {
+                    stagingRoot.deleteRecursively()
+                    setStatus(context, "Не удалось сохранить предыдущую копию обучения. Импорт отменён.")
                     return false
                 }
             }
-            if (!copyAtomically(staging, main) || !NeuroCoreBridge.loadState(main.absolutePath)) {
-                staging.delete()
-                for (index in 1..BACKUP_COUNT) {
-                    val candidate = backup(context, index)
-                    if (candidate.exists() && NeuroCoreBridge.loadState(candidate.absolutePath)) {
-                        copyAtomically(candidate, main)
-                        activeStateLoaded = true
-                        break
-                    }
-                }
-                setStatus(context, "Импорт не завершён. Предыдущая память и резервные копии сохранены.")
+            val brainCopied = copyAtomically(stagedBrain, main)
+            val learningCopied = !stagedLearning.exists() || copyAtomically(stagedLearning, learn)
+            val loadedBrain = brainCopied && NeuroCoreBridge.loadState(main.absolutePath)
+            val loadedLearning = loadedBrain && (!stagedLearning.exists() || NeuroCoreBridge.loadLearning(learn.absolutePath))
+            stagingRoot.deleteRecursively()
+            if (!loadedBrain || !loadedLearning) {
+                activeStateLoaded = false
+                setStatus(context, "Импорт не завершён. Резервные поколения не удалены; приложение остановило дальнейшее сохранение для защиты данных.")
                 return false
             }
-            staging.delete()
             activeStateLoaded = true
             try { writeMetadata(context) } catch (_: Exception) { }
-            setStatus(context, "Резервная копия успешно проверена и восстановлена.")
+            setStatus(context, "Нейронная сеть и весь приложенный обучающий профиль успешно восстановлены.")
             true
         }
     }
