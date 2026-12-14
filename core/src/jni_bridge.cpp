@@ -766,6 +766,8 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveLatestUtterance(JNIEnv* env,
  std::ostringstream out;
  bool first=true;
  for(const auto& sequence:utterance){
+  const auto existing=gLearning.recognizeSoundSequence(sequence);
+  if(gLearning.sounds().size()>=8192&&(!existing.id||existing.confidence<0.84F))continue;
   const auto id=gLearning.teachSoundSequence("", "", sequence);
   const auto* sound=gLearning.findSound(id);
   if(id&&sound){if(!first)out<<";";first=false;out<<id<<"|"<<sound->repetitions;}
