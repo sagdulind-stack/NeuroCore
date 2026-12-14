@@ -33,9 +33,14 @@ int main(){
  std::vector<float> regionDescriptor(27,0.0F);regionDescriptor[0]=.25F;regionDescriptor[7]=.8F;regionDescriptor[19]=.4F;
  auto region=c.teachVisual("обученная область",regionDescriptor);assert(region);
  assert(c.recognizeVisual(regionDescriptor).id==region);
+ std::vector<std::vector<float>> motionFrames{{.1F,.2F,.3F},{.2F,.3F,.4F},{.3F,.4F,.5F}};
+ auto visualSequence=c.teachVisualSequence(motionFrames);assert(visualSequence);
+ assert(c.recognizeVisualSequence(motionFrames).id==visualSequence);
+ auto crossModal=c.teachCrossModalAssociation(v,{id,temporalId});assert(crossModal);
+ assert(c.recallCrossModalAssociation(v,{id,temporalId}).id==crossModal);
  c.teachVoiceSample(120,130,.2F,.3F);assert(c.voiceProfile().samples==1);
  auto turn=c.teachDialogueTurn(0,{id},"привет","Здравствуй!");assert(turn);assert(c.recallDialogueTurn(0,{id}).response=="Здравствуй!");
  auto next=c.teachDialogueTurn(turn,{id},"как дела","Хорошо.");assert(next);assert(c.recallDialogueTurn(turn,{id}).response=="Хорошо.");
  auto path=std::filesystem::temp_directory_path()/"neurocore-learning-test.bin";assert(c.save(path));
- neurocore::LearningCortex d;assert(d.load(path));assert(d.recognizeSound(a).id==id);assert(d.recognizeSoundSequence({a,b,a}).id==temporalId);assert(d.recognizeSoundSequence({anonA,anonB}).id==anonymousId);assert(d.findSound(anonymousId)->userLabel=="user label");assert(d.recognizeVisual({.7F,.1F,.4F}).id==anonymousVisual);assert(d.recognizePhrase({id}).id==p);assert(d.dialogueTurns().size()==2);assert(d.recallDialogueTurn(turn,{id}).response=="Хорошо.");std::filesystem::remove(path);
+ neurocore::LearningCortex d;assert(d.load(path));assert(d.recognizeSound(a).id==id);assert(d.recognizeSoundSequence({a,b,a}).id==temporalId);assert(d.recognizeSoundSequence({anonA,anonB}).id==anonymousId);assert(d.findSound(anonymousId)->userLabel=="user label");assert(d.recognizeVisual({.7F,.1F,.4F}).id==anonymousVisual);assert(d.recognizeVisualSequence(motionFrames).id==visualSequence);assert(d.recallCrossModalAssociation(v,{id,temporalId}).id==crossModal);assert(d.recognizePhrase({id}).id==p);assert(d.dialogueTurns().size()==2);assert(d.recallDialogueTurn(turn,{id}).response=="Хорошо.");std::filesystem::remove(path);
 }
