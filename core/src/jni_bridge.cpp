@@ -643,6 +643,13 @@ extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeResetDialogueContext(JNIEnv*,jobject){
  std::lock_guard<std::mutex> lock(gMutex);gDialogueContextId=0;
 }
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecentSpelling(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);const auto ids=recentRecognizedSoundUnits();
+ std::string spelling;
+ for(const auto id:ids){const auto* sound=gLearning.findSound(id);if(sound)spelling+=sound->writtenForm;}
+ return env->NewStringUTF(spelling.c_str());
+}
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentDialogue(JNIEnv* env,jobject,jstring userText,jstring response){
  auto user=toUtf8(env,userText),answer=toUtf8(env,response);if(user.empty()||answer.empty())return 0;
