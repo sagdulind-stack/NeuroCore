@@ -681,6 +681,14 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentDialogue(JNIEnv* env,job
  return static_cast<jlong>(id);
 }
 extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecallDialogueText(JNIEnv* env,jobject,jstring userText){
+ const auto text=toUtf8(env,userText);if(text.empty())return env->NewStringUTF("0|0|");
+ std::lock_guard<std::mutex> lock(gMutex);
+ const auto match=gLearning.recallDialogueText(gDialogueContextId,text);
+ std::ostringstream out;out<<match.id<<"|"<<std::fixed<<std::setprecision(3)<<match.confidence<<"|"<<match.response;
+ return env->NewStringUTF(out.str().c_str());
+}
+extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecallRecentDialogue(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(gMutex);if(gCurrentUtteranceSegments.empty()&&gRecentUtterances.empty())return env->NewStringUTF("0|0|");
  const auto soundIds=recentRecognizedSoundUnits();if(soundIds.empty())return env->NewStringUTF("0|0|");
