@@ -68,8 +68,8 @@ object BrainStateStore {
             if (index > 0) {
                 val restoredBrain = copyAtomically(candidate, main)
                 val restoredLearning = !hasLearningFiles || copyAtomically(sidecar, learning(context))
-                activeStateLoaded = true
                 val restored = restoredBrain && restoredLearning
+                activeStateLoaded = restored
                 setStatus(context, if (restored)
                     "Нейронная сеть и обучение восстановлены из резервного поколения №$index. Исходные копии сохранены."
                 else
@@ -96,16 +96,21 @@ object BrainStateStore {
             return@synchronized false
         }
         try {
-            if (main.exists() && NeuroCoreBridge.validateState(main.absolutePath)) {
-                if (!rotateBackups(context, main)) return@synchronized false
-            }
             val learn = learning(context)
-            if (learn.exists()) {
-                for (index in BACKUP_COUNT downTo 2) {
-                    val previous = learningBackup(context, index - 1)
-                    if (previous.exists() && !copyAtomically(previous, learningBackup(context, index))) return@synchronized false
+            val hasValidMain = main.isFile && NeuroCoreBridge.validateState(main.absolutePath)
+            if (hasValidMain) {
+                if (!rotateBackups(context, main)) return@synchronized false
+                if (learn.exists()) {
+                    if (!NeuroCoreBridge.validateLearning(learn.absolutePath)) {
+                        setStatus(context, "Обучающая память не прошла проверку. Предыдущие копии не изменены.")
+                        return@synchronized false
+                    }
+                    for (index in BACKUP_COUNT downTo 2) {
+                        val previous = learningBackup(context, index - 1)
+                        if (previous.exists() && !copyAtomically(previous, learningBackup(context, index))) return@synchronized false
+                    }
+                    if (!copyAtomically(learn, learningBackup(context, 1))) return@synchronized false
                 }
-                if (!copyAtomically(learn, learningBackup(context, 1))) return@synchronized false
             }
             if (!NeuroCoreBridge.saveState(main.absolutePath)) {
                 setStatus(context, "Не удалось сохранить память. Предыдущий файл и резервные копии оставлены без удаления.")
