@@ -46,7 +46,13 @@ const LearnedSound* LearningCortex::findSound(std::uint64_t id) const noexcept {
  return it==sounds_.end()?nullptr:&*it;
 }
 SoundMatch LearningCortex::recognizeSound(const AcousticPattern&p)const{
- SoundMatch out;for(const auto&s:sounds_){if(!s.temporalPrototype.empty())continue;float score=acousticSimilarity(p,s.prototype);if(score>out.confidence){out={s.id,score,s.userLabel,s.writtenForm};}}if(out.confidence<.72F)return {};return out;
+ SoundMatch out;float second=0.0F;
+ for(const auto&s:sounds_){if(!s.temporalPrototype.empty())continue;float score=acousticSimilarity(p,s.prototype);
+  if(score>out.confidence){second=out.confidence;out={s.id,score,s.userLabel,s.writtenForm};}
+  else if(score>second)second=score;
+ }
+ if(out.confidence<.72F||out.confidence-second<.025F)return {};
+ return out;
 }
 
 namespace {
@@ -78,12 +84,13 @@ AcousticPattern averageSequence(const std::vector<AcousticPattern>& frames) {
 }
 SoundMatch LearningCortex::recognizeSoundSequence(const std::vector<AcousticPattern>& frames) const {
  if(frames.empty()||frames.size()>64)return {};
- SoundMatch best;
+ SoundMatch best;float second=0.0F;
  for(const auto& sound:sounds_){
   const float score=sound.temporalPrototype.empty()?(frames.size()==1?sequenceFrameSimilarity(frames.front(),sound.prototype):0.0F):sequenceSimilarity(frames,sound.temporalPrototype);
-  if(score>best.confidence)best={sound.id,score,sound.userLabel,sound.writtenForm};
+  if(score>best.confidence){second=best.confidence;best={sound.id,score,sound.userLabel,sound.writtenForm};}
+  else if(score>second)second=score;
  }
- if(best.confidence<0.72F)return {};
+ if(best.confidence<0.72F||best.confidence-second<0.025F)return {};
  return best;
 }
 std::uint64_t LearningCortex::teachSoundSequence(const std::string& label,const std::string& written,const std::vector<AcousticPattern>& frames) {
