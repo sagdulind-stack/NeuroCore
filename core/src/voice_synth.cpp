@@ -122,4 +122,30 @@ std::vector<std::int16_t> VoiceSynth::generateLearnedSound(
     return pcm;
 }
 
+std::vector<std::int16_t> VoiceSynth::generateLearnedSequence(
+    const std::vector<AcousticPattern>& frames,int frameDurationMs,float pitchScale) const {
+    if(frames.empty()||frames.size()>64)return {};
+    const int frameMs=std::clamp(frameDurationMs,18,80);
+    constexpr std::size_t overlapMs=5;
+    const std::size_t overlap=static_cast<std::size_t>(sampleRate_)*overlapMs/1000U;
+    std::vector<std::int16_t> output;
+    output.reserve(static_cast<std::size_t>(sampleRate_)*frames.size()*static_cast<std::size_t>(frameMs)/1000U);
+    for(const auto& frame:frames){
+        auto part=generateLearnedSound(frame.spectrum,frame.pitchHz,frame.pitchConfidence,
+                                       frame.onset,frameMs,pitchScale);
+        if(part.empty())continue;
+        if(output.empty()){output=std::move(part);continue;}
+        const std::size_t fade=std::min({overlap,output.size(),part.size()});
+        const std::size_t start=output.size()-fade;
+        for(std::size_t i=0;i<fade;i++){
+            const double alpha=static_cast<double>(i+1)/static_cast<double>(fade+1);
+            const double mixed=static_cast<double>(output[start+i])*(1.0-alpha)+
+                               static_cast<double>(part[i])*alpha;
+            output[start+i]=static_cast<std::int16_t>(std::clamp(mixed,-32768.0,32767.0));
+        }
+        output.insert(output.end(),part.begin()+static_cast<std::ptrdiff_t>(fade),part.end());
+    }
+    return output;
+}
+
 }
