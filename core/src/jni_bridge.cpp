@@ -371,7 +371,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                     // Fallback: preserve one coarse whole-utterance acoustic pattern when
                     // no stable subword boundary was detected.
                     gCurrentUtteranceSegments.push_back({acousticPattern(gLastUtteranceCue)});
-                    gRecentAcousticSegments.push_back(gCurrentUtteranceSegments.back().front());
+                    gRecentAcousticSegments.push_back(gCurrentUtteranceSegments.back());
                     while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
                 }
                 if (!gCurrentUtteranceSegments.empty()) {
