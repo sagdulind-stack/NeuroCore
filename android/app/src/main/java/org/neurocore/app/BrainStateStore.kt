@@ -341,7 +341,10 @@ object BrainStateStore {
                 setStatus(context, "Обучающая часть резервной копии повреждена. Текущая память сохранена.")
                 return false
             }
-            if (!stagedLearning.exists() && learningCandidates(context).any { it.exists() }) {
+            val existingLearningData = learningCandidates(context).any { it.exists() } ||
+                LearningShardStore.hasAnyShardFiles(context) ||
+                try { LearningShardStore.records(context).isNotEmpty() } catch (_: Exception) { true }
+            if (!stagedLearning.exists() && existingLearningData) {
                 stagingRoot.deleteRecursively()
                 setStatus(context, "Это старая копия без LearningCortex. Импорт отменён, чтобы не смешать разные поколения обучения.")
                 return false
