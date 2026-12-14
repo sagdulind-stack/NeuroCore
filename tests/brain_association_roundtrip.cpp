@@ -325,6 +325,17 @@ int main() {
 
     const auto legacyPath = (std::filesystem::temp_directory_path() / "neurocore-legacy-v3-test.ncr").string();
     const auto migratedPath = (std::filesystem::temp_directory_path() / "neurocore-migrated-v4-test.ncr").string();
+    neurocore::Brain editable(64);
+    const auto engramId = editable.teachMemory("редактируемое воспоминание", {2, 7, 11});
+    assert(engramId != 0);
+    assert(editable.relabelMemory(engramId, "исправленная подпись"));
+    assert(editable.matchMemory({2, 7, 11}).label == "исправленная подпись");
+    const auto synapsesBeforeForget = editable.synapses().size();
+    assert(editable.forgetMemory(engramId));
+    assert(editable.memories().empty());
+    assert(editable.synapses().size() < synapsesBeforeForget);
+    assert(!editable.forgetMemory(engramId));
+
     std::remove(legacyPath.c_str());
     std::remove(migratedPath.c_str());
 
