@@ -74,7 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         engineStatus = NeuroCoreBridge.status()
         setContent {
-            var teachingLabel by remember { mutableStateOf("") }\n            var phraseMeaning by remember { mutableStateOf("") }
+            var teachingLabel by remember { mutableStateOf("") }
+            var phraseMeaning by remember { mutableStateOf("") }
             var dialogueUserText by remember { mutableStateOf("") }
             var dialogueResponse by remember { mutableStateOf("") }
             var teachingResponseMode by remember { mutableStateOf(false) }
