@@ -172,7 +172,7 @@ object BrainStateStore {
         if (candidates.none { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }) {
             if (restoreLatestNeuralShard(context)) hasNeuralFiles = true
         }
-        if (candidates.any { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) } &&
+        if (main.isFile && NeuroCoreBridge.validateState(main.absolutePath) &&
             sidecars.none { it.isFile && NeuroCoreBridge.validateLearning(it.absolutePath) } && hasLearningArchive) {
             restoreLatestLearningShard(context)
         }
