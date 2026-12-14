@@ -284,6 +284,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     std::lock_guard<std::mutex> lock(gMutex);
     const auto events = gVisual.processGrayFrame(transientPixels.data(),
         static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    gCurrentVisualDescriptor = gVisual.describeGrayFrame(transientPixels.data(), static_cast<std::size_t>(width), static_cast<std::size_t>(height));
     gVisualCue.clear();
     for (const auto& event : events) {
         gVisualCue.push_back(static_cast<neurocore::NeuronId>(256 + event.channel));
@@ -299,6 +300,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeResetVisual(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
     gVisual.reset();
     gVisualCue.clear();
+    gCurrentVisualDescriptor.clear();
 }
 extern "C" JNIEXPORT jintArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecentCue(JNIEnv* env, jobject) {
