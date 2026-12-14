@@ -38,6 +38,10 @@ struct VisualPrototype {
     std::uint32_t repetitions{1};
 };
 struct VisualMatch { std::uint64_t id{}; float confidence{}; std::string userLabel; };
+struct VisualSequenceTrace { std::uint64_t id{}; std::vector<std::vector<float>> frames; std::uint32_t repetitions{1}; };
+struct VisualSequenceMatch { std::uint64_t id{}; float confidence{}; };
+struct CrossModalTrace { std::uint64_t id{}; std::uint64_t visualId{}; std::vector<std::uint64_t> soundIds; std::uint32_t repetitions{1}; };
+struct CrossModalMatch { std::uint64_t id{}; float confidence{}; std::vector<std::uint64_t> soundIds; };
 struct DialogueTurn { std::uint64_t id{}; std::uint64_t previousTurnId{}; std::vector<std::uint64_t> recognizedSoundIds; std::string userText; std::string learnedResponse; std::uint32_t repetitions{1}; };
 struct DialogueMatch { std::uint64_t id{}; float confidence{}; std::string response; };
 struct VoiceProfile {
@@ -59,6 +63,10 @@ public:
     PhraseMatch recognizePhrase(const std::vector<std::uint64_t>& soundIds) const;
     std::uint64_t teachVisual(const std::string& userLabel, const std::vector<float>& descriptor);
     VisualMatch recognizeVisual(const std::vector<float>& descriptor) const;
+    std::uint64_t teachVisualSequence(const std::vector<std::vector<float>>& frames);
+    VisualSequenceMatch recognizeVisualSequence(const std::vector<std::vector<float>>& frames) const;
+    std::uint64_t teachCrossModalAssociation(std::uint64_t visualId, const std::vector<std::uint64_t>& soundIds);
+    CrossModalMatch recallCrossModalAssociation(std::uint64_t visualId, const std::vector<std::uint64_t>& soundIds) const;
     std::uint64_t teachDialogueTurn(std::uint64_t previousTurnId, const std::vector<std::uint64_t>& soundIds, const std::string& userText, const std::string& response);
     DialogueMatch recallDialogueTurn(std::uint64_t previousTurnId, const std::vector<std::uint64_t>& soundIds) const;
     DialogueMatch recallDialogueText(std::uint64_t previousTurnId, const std::string& userText) const;
@@ -70,6 +78,8 @@ public:
     const LearnedSound* findSound(std::uint64_t id) const noexcept;
     const std::vector<PhraseTrace>& phrases() const noexcept { return phrases_; }
     const std::vector<VisualPrototype>& visuals() const noexcept { return visuals_; }
+    const std::vector<VisualSequenceTrace>& visualSequences() const noexcept { return visualSequences_; }
+    const std::vector<CrossModalTrace>& crossModalTraces() const noexcept { return crossModalTraces_; }
     bool save(const std::filesystem::path& file) const;
     bool load(const std::filesystem::path& file);
 private:
@@ -78,6 +88,8 @@ private:
     std::vector<LearnedSound> sounds_;
     std::vector<PhraseTrace> phrases_;
     std::vector<VisualPrototype> visuals_;
+    std::vector<VisualSequenceTrace> visualSequences_;
+    std::vector<CrossModalTrace> crossModalTraces_;
     std::vector<DialogueTurn> dialogueTurns_;
     VoiceProfile voice_{};
     std::uint64_t nextId_{1};
