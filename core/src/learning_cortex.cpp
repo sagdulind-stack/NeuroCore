@@ -12,7 +12,7 @@ template<class T> void put(std::ostream& o,const T& v){o.write(reinterpret_cast<
 template<class T> bool get(std::istream& i,T& v){return static_cast<bool>(i.read(reinterpret_cast<char*>(&v),sizeof(T)));}
 bool putString(std::ostream& o,const std::string& s){if(s.size()>65536)return false;std::uint32_t n=static_cast<std::uint32_t>(s.size());put(o,n);o.write(s.data(),n);return static_cast<bool>(o);}
 bool getString(std::istream& i,std::string& s){std::uint32_t n{};if(!get(i,n)||n>65536)return false;s.resize(n);return static_cast<bool>(i.read(s.data(),n));}
-constexpr std::uint32_t kVersion=1;
+constexpr std::uint32_t kVersion=2;
 }
 float LearningCortex::acousticSimilarity(const AcousticPattern&a,const AcousticPattern&b) noexcept {
  double dot=0,aa=0,bb=0;
@@ -61,6 +61,25 @@ std::uint64_t LearningCortex::teachVisual(const std::string&label,const std::vec
 VisualMatch LearningCortex::recognizeVisual(const std::vector<float>&d)const{
  VisualMatch out;for(const auto&v:visuals_){float s=vectorSimilarity(d,v.descriptor);if(s>out.confidence)out={v.id,s,v.userLabel};}if(out.confidence<.85F)return {};return out;
 }
+
+std::uint64_t LearningCortex::teachDialogueTurn(std::uint64_t previous,const std::vector<std::uint64_t>& ids,const std::string& userText,const std::string& response){
+ if(ids.empty()||ids.size()>128||userText.empty()||userText.size()>4096||response.empty()||response.size()>8192)return 0;
+ if(previous&&std::none_of(dialogueTurns_.begin(),dialogueTurns_.end(),[&](const auto&t){return t.id==previous;}))return 0;
+ for(auto id:ids)if(std::none_of(sounds_.begin(),sounds_.end(),[&](const auto&s){return s.id==id;}))return 0;
+ for(auto&turn:dialogueTurns_)if(turn.previousTurnId==previous&&turn.recognizedSoundIds==ids){turn.userText=userText;turn.learnedResponse=response;++turn.repetitions;return turn.id;}
+ DialogueTurn turn;turn.id=nextId_++;turn.previousTurnId=previous;turn.recognizedSoundIds=ids;turn.userText=userText;turn.learnedResponse=response;dialogueTurns_.push_back(std::move(turn));return dialogueTurns_.back().id;
+}
+DialogueMatch LearningCortex::recallDialogueTurn(std::uint64_t previous,const std::vector<std::uint64_t>& ids)const{
+ DialogueMatch best;
+ for(const auto&t:dialogueTurns_){if(t.previousTurnId!=previous||t.recognizedSoundIds.empty()||ids.empty())continue;
+  const std::size_t n=std::max(t.recognizedSoundIds.size(),ids.size());
+  std::vector<std::vector<float>> dp(t.recognizedSoundIds.size()+1,std::vector<float>(ids.size()+1,0.0F));
+  for(size_t i=1;i<dp.size();++i)for(size_t j=1;j<dp[i].size();++j){float m=t.recognizedSoundIds[i-1]==ids[j-1]?1.0F:0.0F;dp[i][j]=std::max({dp[i-1][j-1]+m,dp[i-1][j],dp[i][j-1]});}
+  float score=dp.back().back()/static_cast<float>(n);if(score>best.confidence)best={t.id,score,t.learnedResponse};
+ }
+ if(best.confidence<0.8F)return {};return best;
+}
+
 void LearningCortex::teachVoiceSample(float measuredPitch,float targetPitch,float measuredTilt,float targetTilt){
  if(!std::isfinite(measuredPitch)||!std::isfinite(targetPitch)||!std::isfinite(measuredTilt)||!std::isfinite(targetTilt)||measuredPitch<=0||targetPitch<=0)return;
  float p=std::clamp(targetPitch/measuredPitch,.5F,2.0F),f=std::clamp(targetTilt-measuredTilt,-1.0F,1.0F);
@@ -75,16 +94,18 @@ bool LearningCortex::save(const std::filesystem::path&path)const{
  if(!count(sounds_.size()))return false;for(const auto&s:sounds_){put(o,s.id);put(o,s.repetitions);if(!putString(o,s.userLabel)||!putString(o,s.writtenForm))return false;for(float x:s.prototype.spectrum)put(o,x);put(o,s.prototype.pitchHz);put(o,s.prototype.pitchConfidence);put(o,s.prototype.onset);}
  if(!count(phrases_.size()))return false;for(const auto&p:phrases_){put(o,p.id);put(o,p.repetitions);if(!putString(o,p.userMeaning))return false;put(o,static_cast<std::uint32_t>(p.soundIds.size()));for(auto id:p.soundIds)put(o,id);}
  if(!count(visuals_.size()))return false;for(const auto&v:visuals_){put(o,v.id);put(o,v.repetitions);if(!putString(o,v.userLabel))return false;put(o,static_cast<std::uint32_t>(v.descriptor.size()));for(float x:v.descriptor)put(o,x);}
+ if(!count(dialogueTurns_.size()))return false;for(const auto&t:dialogueTurns_){put(o,t.id);put(o,t.previousTurnId);put(o,t.repetitions);if(!putString(o,t.userText)||!putString(o,t.learnedResponse))return false;put(o,static_cast<std::uint32_t>(t.recognizedSoundIds.size()));for(auto id:t.recognizedSoundIds)put(o,id);}
  put(o,voice_.pitchScale);put(o,voice_.formantScale);put(o,voice_.breathiness);put(o,voice_.samples);o.flush();if(!o)return false;o.close();std::error_code ec;auto previous=path;previous += ".previous";std::filesystem::remove(previous,ec);ec.clear();if(std::filesystem::exists(path,ec)){ec.clear();std::filesystem::rename(path,previous,ec);if(ec)return false;}ec.clear();std::filesystem::rename(tmp,path,ec);if(ec){std::error_code restore;if(std::filesystem::exists(previous,restore))std::filesystem::rename(previous,path,restore);return false;}std::filesystem::remove(previous,ec);return true;
 }
 bool LearningCortex::load(const std::filesystem::path&path){
- std::ifstream i(path,std::ios::binary);if(!i)return false;char magic[8]{};i.read(magic,8);const char expected[8]={'N','C','L','E','A','R','N','1'};std::uint32_t ver{};std::uint64_t next{};if(!i||std::memcmp(magic,expected,8)||!get(i,ver)||ver!=kVersion||!get(i,next))return false;
- std::vector<LearnedSound> sounds;std::vector<PhraseTrace> phrases;std::vector<VisualPrototype> visuals;
+ std::ifstream i(path,std::ios::binary);if(!i)return false;char magic[8]{};i.read(magic,8);const char expected[8]={'N','C','L','E','A','R','N','1'};std::uint32_t ver{};std::uint64_t next{};if(!i||std::memcmp(magic,expected,8)||!get(i,ver)||(ver!=1&&ver!=kVersion)||!get(i,next))return false;
+ std::vector<LearnedSound> sounds;std::vector<PhraseTrace> phrases;std::vector<VisualPrototype> visuals;std::vector<DialogueTurn> dialogue;
  auto count=[&](std::uint32_t&n){return get(i,n)&&n<=1000000;};std::uint32_t n{};
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){LearnedSound s;if(!get(i,s.id)||!get(i,s.repetitions)||!getString(i,s.userLabel)||!getString(i,s.writtenForm))return false;for(auto&f:s.prototype.spectrum)if(!get(i,f)||!std::isfinite(f)||f<0)return false;if(!get(i,s.prototype.pitchHz)||!get(i,s.prototype.pitchConfidence)||!get(i,s.prototype.onset))return false;sounds.push_back(std::move(s));}
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){PhraseTrace p;uint32_t m{};if(!get(i,p.id)||!get(i,p.repetitions)||!getString(i,p.userMeaning)||!get(i,m)||m>128)return false;for(uint32_t j=0;j<m;j++){uint64_t id{};if(!get(i,id))return false;p.soundIds.push_back(id);}phrases.push_back(std::move(p));}
  if(!count(n))return false;for(uint32_t x=0;x<n;x++){VisualPrototype v;uint32_t m{};if(!get(i,v.id)||!get(i,v.repetitions)||!getString(i,v.userLabel)||!get(i,m)||m>65536)return false;v.descriptor.resize(m);for(auto&f:v.descriptor)if(!get(i,f)||!std::isfinite(f))return false;visuals.push_back(std::move(v));}
+ if(ver>=2){if(!count(n))return false;for(uint32_t x=0;x<n;x++){DialogueTurn t;uint32_t m{};if(!get(i,t.id)||!get(i,t.previousTurnId)||!get(i,t.repetitions)||!getString(i,t.userText)||!getString(i,t.learnedResponse)||!get(i,m)||m==0||m>128)return false;for(uint32_t z=0;z<m;z++){uint64_t id{};if(!get(i,id))return false;t.recognizedSoundIds.push_back(id);}dialogue.push_back(std::move(t));}}
  VoiceProfile voice{};if(!get(i,voice.pitchScale)||!get(i,voice.formantScale)||!get(i,voice.breathiness)||!get(i,voice.samples)||!i)return false;
- sounds_=std::move(sounds);phrases_=std::move(phrases);visuals_=std::move(visuals);voice_=voice;nextId_=std::max<std::uint64_t>(1,next);return true;
+ sounds_=std::move(sounds);phrases_=std::move(phrases);visuals_=std::move(visuals);dialogueTurns_=std::move(dialogue);voice_=voice;nextId_=std::max<std::uint64_t>(1,next);return true;
 }
 } // namespace neurocore
