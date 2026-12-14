@@ -32,6 +32,8 @@ int main() {
     const auto regions = encoder.detectAndTrackRegions(objectFrame.data(), width, height);
     assert(!regions.empty());
     const auto trackId = regions.front().trackId;
+    assert(regions.front().descriptor.size() == 27);
+    for (float value : regions.front().descriptor) assert(value >= 0.0F && value <= 1.0F);
     assert(trackId != 0);
     const auto repeatedRegions = encoder.detectAndTrackRegions(objectFrame.data(), width, height);
     assert(!repeatedRegions.empty());
