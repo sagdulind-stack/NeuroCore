@@ -68,4 +68,58 @@ std::vector<std::int16_t> VoiceSynth::generateOpenVowel(int durationMs,float pit
     }
     return pcm;
 }
+
+std::vector<std::int16_t> VoiceSynth::generateLearnedSound(
+    const std::array<float,24>& spectrum,float pitchHz,float pitchConfidence,float onset,
+    int durationMs,float pitchScale) const {
+    const int duration=std::clamp(durationMs,60,900);
+    const std::size_t count=static_cast<std::size_t>(sampleRate_)*static_cast<std::size_t>(duration)/1000U;
+    std::vector<std::int16_t> pcm(count);
+    if(count==0)return pcm;
+    std::array<double,24> bands{};
+    double bandTotal=0.0;
+    for(std::size_t i=0;i<bands.size();i++){
+        bands[i]=std::isfinite(spectrum[i])?std::clamp(static_cast<double>(spectrum[i]),0.0,1.0):0.0;
+        bandTotal+=bands[i];
+    }
+    if(bandTotal<1e-8)return pcm;
+    const bool voiced=pitchConfidence>=0.35F&&pitchHz>=55.0F&&pitchHz<=500.0F;
+    const double f0=voiced?std::clamp(static_cast<double>(pitchHz)*std::clamp(pitchScale,0.5F,2.0F),55.0,400.0):0.0;
+    double peak=0.0;
+    std::vector<double> signal(count,0.0);
+    for(std::size_t i=0;i<count;i++){
+        const double t=static_cast<double>(i)/sampleRate_;
+        const double attack=std::min(1.0,t/(onset>0.5F?0.004:0.012));
+        const double release=std::min(1.0,(static_cast<double>(count)/sampleRate_-t)/0.025);
+        const double envelope=std::clamp(std::min(attack,release),0.0,1.0);
+        std::uint32_t state=static_cast<std::uint32_t>(i)*747796405U+2891336453U;
+        state^=state>>16U;state*=2246822519U;state^=state>>13U;
+        const double noise=(static_cast<double>(state&0xffffU)/32767.5)-1.0;
+        double sample=0.0;
+        if(voiced){
+            const double phase=2.0*kPi*f0*t;
+            for(int harmonic=1;harmonic<=48;harmonic++){
+                const double frequency=f0*harmonic;
+                if(frequency>=sampleRate_*0.48)break;
+                const std::size_t band=std::min<std::size_t>(23,static_cast<std::size_t>(frequency/(sampleRate_*0.5)*24.0));
+                sample+=std::sin(phase*harmonic)*bands[band]/harmonic;
+            }
+            sample+=noise*0.025;
+        }else{
+            sample=noise*0.0;
+            for(std::size_t band=0;band<24;band++){
+                const double frequency=(static_cast<double>(band)+0.5)*(sampleRate_*0.5)/24.0;
+                const double phaseOffset=static_cast<double>((band*7919U)%997U)/997.0;
+                sample+=std::sin(2.0*kPi*frequency*t+phaseOffset*2.0*kPi)*bands[band];
+            }
+            sample+=noise*0.08;
+        }
+        signal[i]=sample*envelope;
+        peak=std::max(peak,std::abs(signal[i]));
+    }
+    const double scale=peak>1e-9?0.8/peak:0.0;
+    for(std::size_t i=0;i<count;i++)pcm[i]=static_cast<std::int16_t>(std::clamp(signal[i]*scale,-1.0,1.0)*32767.0);
+    return pcm;
+}
+
 }
