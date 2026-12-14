@@ -114,6 +114,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     var previousWall = SystemClock.elapsedRealtime()
                     var previousCpu = Process.getElapsedCpuTime()
+                    var previousPowerMw = Double.NaN
+                    var previousPowerAt = previousWall
+                    var estimatedEnergyMwh = 0.0
                     while (true) {
                         delay(1000)
                         dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
@@ -131,9 +134,21 @@ class MainActivity : ComponentActivity() {
                         Debug.getMemoryInfo(memory)
                         val pssMb = memory.totalPss / 1024.0
                         val nativeMb = Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
-                        val battery = (getSystemService(BATTERY_SERVICE) as BatteryManager)
-                            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                        val batteryManager = getSystemService(BATTERY_SERVICE) as BatteryManager
+                        val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                        val currentMicroAmp = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
                         val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                        val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+                        val powerMw = if (currentMicroAmp != Int.MIN_VALUE && voltageMv > 0)
+                            kotlin.math.abs(currentMicroAmp.toDouble()) * voltageMv / 1_000_000.0 else Double.NaN
+                        if (powerMw.isFinite()) {
+                            if (previousPowerMw.isFinite()) {
+                                val elapsed = (wall - previousPowerAt).coerceAtLeast(0L)
+                                estimatedEnergyMwh += ((previousPowerMw + powerMw) * 0.5) * elapsed / 3_600_000.0
+                            }
+                            previousPowerMw = powerMw
+                            previousPowerAt = wall
+                        }
                         val rawTemperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
                         val temperature = if (rawTemperature >= 0) String.format("%.1f°C", rawTemperature / 10.0) else "н/д"
                         val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -152,6 +167,9 @@ class MainActivity : ComponentActivity() {
                             String.format("%.1f", pssMb) + " МБ · native heap: " +
                             String.format("%.1f", nativeMb) + " МБ · батарея: " +
                             (if (battery >= 0) "$battery%" else "н/д") +
+                            " · ток батареи: " + (if (currentMicroAmp != Int.MIN_VALUE) String.format("%.0f мА", currentMicroAmp / 1000.0) else "н/д") +
+                            " · мощность всего устройства: " + (if (powerMw.isFinite()) String.format("%.0f мВт", powerMw) else "н/д") +
+                            " · оценка энергии за сеанс: " + String.format("%.3f мВт·ч", estimatedEnergyMwh) +
                             " · температура батареи: $temperature · тепловой статус: $thermal"
                     }
                 }
@@ -552,7 +570,7 @@ class MainActivity : ComponentActivity() {
                         HorizontalDivider()
                         Text("Производительность", style = MaterialTheme.typography.titleLarge)
                         Text(performanceText, style = MaterialTheme.typography.bodySmall)
-                        Text("CPU показывает загрузку процесса приложения относительно одного ядра; температура берётся с датчика батареи, а тепловой статус — из Android API.", style = MaterialTheme.typography.bodySmall)
+                        Text("CPU и RAM относятся к процессу NeuroCore. Ток, мощность и накопленная энергия оценивают всё устройство по датчику батареи, а не только мозг; точность зависит от доступности датчика.", style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
                         Text("NeuroCore создаёт звук напрямую из математической модели голосового тракта. Это не готовый синтезатор и пока не произнесение выученных слов.")
