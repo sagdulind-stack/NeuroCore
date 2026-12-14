@@ -132,13 +132,17 @@ class BrainService : Service() {
                         val observed = NeuroCoreBridge.observeLatestUtterance()
                         if (observed.isNotBlank()) {
                             BrainStateStore.save(this)
-                            val matureIds = observed.split(';').mapNotNull { item ->
+                            val observations = observed.split(';').mapNotNull { item ->
                                 val fields = item.split('|')
                                 val id = fields.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
                                 val repetitions = fields.getOrNull(1)?.toIntOrNull() ?: 0
-                                if (selfSpeechRequested && repetitions >= 3 && alreadyVocalized.add(id)) id else null
+                                id to repetitions
                             }
-                            if (selfSpeechRequested && matureIds.isNotEmpty()) {
+                            val readyToVocalize = selfSpeechRequested && observations.isNotEmpty() &&
+                                observations.all { it.second >= 3 } &&
+                                observations.any { !alreadyVocalized.contains(it.first) }
+                            if (readyToVocalize) {
+                                observations.forEach { alreadyVocalized.add(it.first) }
                                 val samples = NeuroCoreBridge.generateLatestUtterance()
                                 if (samples.isNotEmpty()) playSelfSpeech(samples)
                             }
