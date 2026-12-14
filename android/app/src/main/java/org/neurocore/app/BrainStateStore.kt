@@ -172,6 +172,10 @@ object BrainStateStore {
         if (candidates.none { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) }) {
             if (restoreLatestNeuralShard(context)) hasNeuralFiles = true
         }
+        if (candidates.any { it.isFile && NeuroCoreBridge.validateState(it.absolutePath) } &&
+            sidecars.none { it.isFile && NeuroCoreBridge.validateLearning(it.absolutePath) } && hasLearningArchive) {
+            restoreLatestLearningShard(context)
+        }
         val hasLearningFiles = sidecars.any { it.exists() } || hasLearningArchive
         if (!hasNeuralFiles && !hasLearningFiles) {
             activeStateLoaded = true
@@ -256,12 +260,12 @@ object BrainStateStore {
                 .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).apply()
             val graphArchived = archiveSnapshot(context, main, "neural-graph")
             val learningArchived = archiveSnapshot(context, learn, "learning-cortex")
-            if (!graphArchived || !learningArchived) {
-                setStatus(context, "Локальные контрольные копии сохранены, но один из архивов обучения/нейронного графа не обновлён. Проверь свободное место и манифест.")
-            }
             try {
                 writeMetadata(context)
-                setStatus(context, "Память сохранена. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT.")
+                setStatus(context, if (graphArchived && learningArchived)
+                    "Память сохранена и оба архива обновлены. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT."
+                else
+                    "Локальные контрольные копии сохранены, но один из архивов обучения/нейронного графа не обновлён. Проверь свободное место и манифест.")
             } catch (_: Exception) {
                 setStatus(context, "Нейронное состояние сохранено; не удалось обновить только служебные метаданные.")
             }
