@@ -58,6 +58,7 @@ public:
     SoundMatch recognizeSound(const AcousticPattern& pattern) const;
     std::uint64_t teachSoundSequence(const std::string& userLabel, const std::string& writtenForm, const std::vector<AcousticPattern>& frames);
     SoundMatch recognizeSoundSequence(const std::vector<AcousticPattern>& frames) const;
+    std::vector<std::uint64_t> composeWrittenForm(const std::string& text) const;
     std::uint64_t teachPhrase(const std::vector<std::uint64_t>& soundIds,
                               const std::string& userMeaning);
     PhraseMatch recognizePhrase(const std::vector<std::uint64_t>& soundIds) const;
