@@ -109,3 +109,13 @@ This only discovers candidate acoustic regions. It does not yet learn stable pho
 - Logical quota: 90 GiB, with 64 MiB immutable chunks, SHA-256 verification, fsynced temporary writes and an atomically replaced manifest.
 - It checks free disk space before each chunk and never silently deletes old learning data.
 - The current native checkpoint loader remains capped at 256 MiB; the shard store is a generic append-only large-record facility and is not yet wired to serialize the live neural graph or LearningCortex snapshots. It does not automatically migrate existing checkpoint bytes or make the entire neural graph streamable. Integration of sharded records into neural-state loading, compaction, backup/export and restore remains outstanding.
+
+
+## Dialogue context and segmented sound units
+- Change-point segments are retained only as compact acoustic feature summaries (24 spectral bands, pitch estimate/confidence and onset); raw PCM is not stored.
+- A user may label the latest segment as a sound/sub-word unit. The detected boundary is a signal-change candidate, not a guaranteed phoneme boundary.
+- Dialogue turns form a directed chain: previous learned turn ID, current recognized sound ID, user-provided text and user-provided response. Retrieval is conditioned on the previous turn.
+- The current Android flow follows the latest stored dialogue turn. Branch selection and explicit conversation reset are not yet implemented.
+- LearningCortex sidecar format v2 stores dialogue turns and continues to load v1 sidecars.
+- Visual exemplars now use a 256-value descriptor: 8x8 average luminance, 8x8 horizontal-gradient magnitude, 8x8 vertical-gradient magnitude and a 64-bin intensity histogram. This is a simple appearance descriptor, not semantic object understanding.
+- The procedural voice generator applies learned pitch/formant/breathiness controls, but still generates only an open-vowel-like sound; it cannot yet synthesize arbitrary learned phonemes or words.
