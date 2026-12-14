@@ -547,6 +547,14 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Произнести первый звук «А»") }
                         Text(voiceMessage, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = {
+                            val samples = NeuroCoreBridge.generateRecentSegment()
+                            playGeneratedAudio(samples) { voiceMessage = it }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последний обученный звук или слог") }
+                        OutlinedButton(onClick = {
+                            val samples = NeuroCoreBridge.generateRecentPhrase()
+                            playGeneratedAudio(samples) { voiceMessage = it }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последние знакомые слова") }
                         HorizontalDivider()
                         Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
                         Text("Камера обрабатывает уменьшенные серые кадры в оперативной памяти. Фото и видеофайлы не создаются; для работы камеры приложение должно оставаться открытым.")
@@ -556,6 +564,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    private fun playGeneratedAudio(samples: ShortArray, onResult: (String) -> Unit) {
+        if (samples.isEmpty()) {
+            onResult("Нет подходящего обученного звука. Сначала обучи звуковой фрагмент или отдельные слова.")
+            return
+        }
+        thread(name = "NeuroCore-LearnedVoice") {
+            var track: AudioTrack? = null
+            try {
+                val format = AudioFormat.Builder().setSampleRate(16000)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+                val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+                track = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
+                    .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
+                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                track.play()
+                Thread.sleep((samples.size * 1000L / 16000L) + 100L)
+                track.stop()
+                runOnUiThread { onResult("Звук сформирован из пользовательского акустического образца. Это приблизительный синтез, не естественная речь.") }
+            } catch (error: Exception) {
+                runOnUiThread { onResult("Не удалось воспроизвести обученный звук: " + (error.message ?: "ошибка AudioTrack")) }
+            } finally {
+                try { track?.release() } catch (_: Exception) { }
+            }
+        }
+    }
 
     private fun requestCamera() {
         if (!brainRunning) startBrain()
