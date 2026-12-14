@@ -83,9 +83,11 @@
 
 ## First user-learning phase
 
-The current source is prepared for an initial supervised learning session. The main word-learning action stores a neural temporal engram and, when an acoustic candidate segment is available, also stores the temporal acoustic sequence with the user's written form in LearningCortex. Visual-region recognition now uses the same 27-value descriptor during teaching and recall. The memory summary includes native and LearningCortex records, and the README contains the phone-side first-session instructions.
+The current source is prepared for an initial supervised and autonomous learning session. The main word-learning action stores a neural temporal engram and, when an acoustic candidate segment is available, also stores the temporal acoustic sequence with an optional written form. Anonymous listening does not require text. The synthesizer now reconstructs learned temporal acoustic frames, composes a recent utterance, and can pronounce an optional typed word only from user-taught grapheme mappings.
 
-This is a deliberately limited first phase: teach isolated sounds/short words, repeat examples, provide written forms, teach simple visual regions, and collect phrase/dialogue associations. It does not require the deferred 90 GiB active-graph pager, natural TTS, semantic vision or generative reasoning.
+The visual path stores eight-frame temporal patterns containing whole-frame descriptors and tracked-region geometry. When microphone and camera are simultaneously enabled, completed utterances are linked to the current visual prototype and recognized sound units. LearningCortex sidecar v4 persists these traces and remains backward-compatible with v1-v3.
+
+This is a first-learning foundation: teach and reinforce sounds, optionally map written forms, test approximate pronunciation, observe visual changes and collect audiovisual co-occurrence examples. It does not claim natural TTS, semantic scene understanding, causal reasoning or free-form language understanding.
 
 **The source has not been built or tested.** Do not install an update until a signed build using the original production signing key is explicitly authorized and verified. Preserve the existing app data and export a backup before any update experiment.
 
