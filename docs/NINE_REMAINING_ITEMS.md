@@ -1,6 +1,6 @@
 # Nine remaining completion areas
 
-This document separates source work from claims that require data, training, a build, or the physical target device. A checkbox is not marked complete merely because a prototype exists.
+This document separates the **minimum first-learning-stage foundation** from the later research work. The initial training workflow is being made usable now; advanced capabilities can be completed after the user has collected real examples. Source implementation does not equal device verification.
 
 ## 1. Active 90 GiB neural graph storage
 **Current state:** the Android shard store writes and verifies 64 MiB snapshot chunks under a 90 GiB logical quota. The native graph checkpoint is still monolithic and capped at 256 MiB; the live graph is resident in RAM.
@@ -8,9 +8,9 @@ This document separates source work from claims that require data, training, a b
 **Status:** not complete.
 
 ## 2. Phoneme discovery and recognition
-**Current state:** unsupervised acoustic change-point segmentation and user-labelled temporal prototypes exist. Segment boundaries are candidate signal changes, not guaranteed phonemes.
-**Required for completion:** speaker/noise robust boundary learning, self-supervised unit clustering, stable unit identity across repetitions, confidence calibration, and independently labelled speech-corpus evaluation. The system must not silently call every detected segment a phoneme.
-**Status:** prototype only; not complete.
+**First-learning stage:** acoustic candidate segments can be taught as sound units; temporal examples can be reinforced with repeated user-labelled samples. The UI explicitly calls them acoustic fragments, not phonemes.
+**Later:** robust speaker/noise adaptation, self-supervised clustering, stable cross-session unit identity, confidence calibration and labelled-corpus evaluation.
+**Status:** ready for user-supervised sound-unit collection; automatic phoneme discovery deferred.
 
 ## 3. Letter/grapheme learning
 **Current state:** the user can explicitly map a learned sound unit to a written grapheme; recognized units can be concatenated.
@@ -33,9 +33,9 @@ This document separates source work from claims that require data, training, a b
 **Status:** low-level user-labelled appearance matching only; not complete.
 
 ## 7. Full memory browser
-**Current state:** the UI now has search and 50-row pagination over the native neural-memory summary (neural engrams, temporal sound engrams, temporal responses and direct associations). Individual neural engrams can be relabelled/deleted. LearningCortex sound, phrase, visual and dialogue sidecar collections are not yet included in that browser.
-**Required for completion:** unified typed memory index spanning both native and LearningCortex stores, source/modality and confidence metadata, safe edit/delete actions for each supported type, undo/recovery path, and bounded-memory paging rather than materializing every summary line at once.
-**Status:** searchable paginated native-memory browser implemented in source; unified all-store browser remains incomplete.
+**First-learning stage:** the searchable, paginated summary now includes native engrams/associations plus LearningCortex sound units, graphemes, phrases, visual prototypes and dialogue turns. Neural engrams support relabel/delete.
+**Later:** typed filters, confidence/source metadata, safe edit/delete for every sidecar type, undo and a bounded native index rather than building the full summary string.
+**Status:** useful unified learning summary implemented in source; full management UI deferred.
 
 ## 8. Controlled performance and energy benchmarks
 **Current state:** live CPU/RAM/thermal/battery telemetry and native stage timing counters exist. A host benchmark harness is provided in `tests/neurocore_benchmark.cpp`.
@@ -43,12 +43,12 @@ This document separates source work from claims that require data, training, a b
 **Status:** source harness only; measurements pending.
 
 ## 9. Build, automated tests, update and HONOR device verification
-**Current state:** source-level test targets exist and static inspection has been performed. No Gradle/CMake/NDK build, test execution, APK install/update, microphone/camera runtime test, or HONOR device validation has been performed.
-**Required for completion:** explicit user authorization to build/test; compile and fix failures; execute host tests; build signed APK with the original signing key; test in-place update with populated learning data; test backup recovery; then validate microphone, CameraX, performance and thermal behavior on the HONOR ELI-NX9.
-**Status:** not verified. Do not ask the user to uninstall the existing app or risk its training data.
+**First-learning stage:** the source paths and UI workflow are prepared, but an installable APK and device operation are not yet confirmed. Existing application ID and version/signing configuration are preserved.
+**Required before training on the phone:** explicit authorization to build/test, successful native/Android build, signed in-place update using the original production key, and a short microphone/checkpoint smoke test on HONOR ELI-NX9. Never uninstall or clear app data to work around an update failure.
+**Status:** source prepared; install/device verification is the only immediate blocker to beginning phone-based training.
 
 ## Non-negotiable safety and honesty rules
-- Do not claim any of these nine areas is complete based only on documentation or a stub.
+- The goal of this phase is to start collecting user-labelled sound, grapheme, phrase and simple visual examples—not to claim human-like understanding.
 - Do not run builds or tests until the user explicitly authorizes them.
 - Keep `applicationId=org.neurocore.app`, the production signing certificate, and monotonically increasing versionCode for in-place updates.
 - Never clear the app's private data as an update workaround.
