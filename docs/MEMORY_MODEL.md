@@ -43,14 +43,16 @@ Connect cue neurons to assembly                     |
 
 ## Important limits
 
-This is a deliberately small experimental engram abstraction. It does not yet model hippocampal indexing, cortical consolidation, sleep replay, forgetting, inhibitory circuits or context-dependent recall. The auditory channel pattern is not a phoneme representation. The Android app still needs to collect a temporally meaningful cue, let the user teach a label, call the C++ memory API, and show recall confidence.
+This is a deliberately small experimental engram abstraction. It does not yet model hippocampal indexing, cortical consolidation, sleep replay, forgetting, inhibitory circuits or context-dependent recall. The auditory channel pattern is not a validated phoneme representation. The Android app collects transient feature frames, lets the user teach a sound label and separate written grapheme, performs temporal sequence matching, and can display a concatenated grapheme sequence. These are supervised feature associations, not autonomous alphabet discovery.
 
-## Next coding task
+## Current additional layers
 
-Implement a short rolling auditory cue window, then add a teaching screen:
-1. User starts the brain and enables microphone.
-2. App collects only recent auditory event IDs in RAM.
-3. User types the label for the sound/word and presses Teach.
-4. JNI passes the cue IDs and label to `Brain::teachMemory`.
-5. Repeated examples reinforce an existing assembly.
-6. Later examples are compared with stored cue signatures; uncertain matches must be shown as uncertain, not guessed.
+- `LearningCortex` retains up to 64 per-frame acoustic feature vectors for a user-labelled segment and aligns them with a DTW-like matcher.
+- A user supplies both the sound label and the written letter/grapheme. Recognized graphemes can be concatenated in segment order; boundaries are candidate signal changes, not guaranteed phonemes.
+- The visual encoder emits low-level region descriptors and short-lived track IDs. The user can label a selected region; this is not semantic object recognition.
+- Dialogue turns are linked to parent turns, can branch, and support sound-sequence or exact-text retrieval. They do not perform free-form reasoning.
+- Learned acoustic prototypes can be rendered as approximate spectral/pitch sounds and concatenated, but this is not natural TTS.
+
+## Remaining core work
+
+A true streaming serializer for neuron/synapse graph pages is still needed. The 90 GiB store currently archives verified whole-checkpoint snapshots; the native checkpoint remains limited to 256 MiB. Semantic vision, validated phoneme alignment, natural word synthesis, controlled benchmarks and target-device tests are also outstanding.
