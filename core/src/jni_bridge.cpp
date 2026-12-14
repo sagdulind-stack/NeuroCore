@@ -297,6 +297,27 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     std::sort(gVisualCue.begin(), gVisualCue.end());
     gVisualCue.erase(std::unique(gVisualCue.begin(), gVisualCue.end()), gVisualCue.end());
 }
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachVisualRegion(JNIEnv* env,jobject,jstring label,jlong trackId){
+ const auto name=toUtf8(env,label);if(name.empty()||trackId<=0)return 0;
+ std::lock_guard<std::mutex> lock(gMutex);
+ for(const auto& r:gVisual.regions())if(r.trackId==static_cast<std::uint64_t>(trackId)){
+  const std::vector<float> descriptor={r.width,r.height,r.areaFraction,r.meanLuminance,r.edgeStrength};
+  return static_cast<jlong>(gLearning.teachVisual(name,descriptor));
+ }
+ return 0;
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeVisualRegions(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);std::ostringstream out;
+ for(const auto& r:gVisual.regions()){
+  const std::vector<float> descriptor={r.width,r.height,r.areaFraction,r.meanLuminance,r.edgeStrength};
+  const auto match=gLearning.recognizeVisual(descriptor);
+  if(out.tellp()>0)out<<" ; ";
+  out<<r.trackId<<"|"<<match.id<<"|"<<std::fixed<<std::setprecision(3)<<match.confidence<<"|"<<match.userLabel;
+ }
+ return env->NewStringUTF(out.str().c_str());
+}
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeVisualRegionSummary(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(gMutex);std::ostringstream out;
