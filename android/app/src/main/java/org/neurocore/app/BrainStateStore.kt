@@ -144,6 +144,15 @@ object BrainStateStore {
         }
     }
 
+    private fun hasLearningShardData(context: Context): Boolean {
+        return try {
+            LearningShardStore.records(context).any { it.kind == "learning-cortex" } ||
+                LearningShardStore.hasOrphanedShardFiles(context)
+        } catch (_: Exception) {
+            LearningShardStore.hasAnyShardFiles(context)
+        }
+    }
+
     fun hasAnyState(context: Context): Boolean =
         primary(context).exists() || (1..BACKUP_COUNT).any { backup(context, it).exists() } ||
             learningCandidates(context).any { it.exists() } || LearningShardStore.hasAnyShardFiles(context)
@@ -153,7 +162,7 @@ object BrainStateStore {
         val candidates = listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) }
         val sidecars = learningCandidates(context)
         var hasNeuralFiles = candidates.any { it.exists() }
-        val hasLearningArchive = try { LearningShardStore.records(context).isNotEmpty() || LearningShardStore.hasAnyShardFiles(context) } catch (_: Exception) { true }
+        val hasLearningArchive = hasLearningShardData(context)
         if (main.isFile && NeuroCoreBridge.validateState(main.absolutePath) &&
             sidecars.none { it.isFile && NeuroCoreBridge.validateLearning(it.absolutePath) } && hasLearningArchive) {
             // Recover the latest cortex snapshot only when the primary neural
@@ -382,13 +391,8 @@ object BrainStateStore {
                 setStatus(context, "Обучающая часть резервной копии повреждена. Текущая память сохранена.")
                 return false
             }
-            val archivedRecordsExist = try {
-                LearningShardStore.records(context).isNotEmpty()
-            } catch (_: Exception) {
-                true
-            }
             val existingLearningData = learningCandidates(context).any { it.exists() } ||
-                LearningShardStore.hasAnyShardFiles(context) || archivedRecordsExist
+                hasLearningShardData(context)
             if (!stagedLearning.exists() && existingLearningData) {
                 stagingRoot.deleteRecursively()
                 setStatus(context, "Это старая копия без LearningCortex. Импорт отменён, чтобы не смешать разные поколения обучения.")
