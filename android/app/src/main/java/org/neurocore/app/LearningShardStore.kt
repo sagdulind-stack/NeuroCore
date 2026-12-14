@@ -33,7 +33,7 @@ object LearningShardStore {
     private fun manifest(context: Context) = File(root(context), "manifest.bin")
 
     private fun isChunkFile(name: String): Boolean =
-        name.endsWith(".shard") || (name.endsWith(".tmp") && name != "manifest.tmp")
+        name.endsWith(".shard") || (name.endsWith(".tmp") && !name.startsWith("manifest"))
 
     @Synchronized
     fun usedBytes(context: Context): Long = root(context).listFiles { _, name -> isChunkFile(name) }?.sumOf { it.length() } ?: 0L
@@ -174,22 +174,8 @@ object LearningShardStore {
         throw IllegalStateException("Основной и резервный манифесты обучения повреждены.", lastFailure)
     }
 
-    private fun atomicCopy(source: File, destination: File) {
-        val temp = File(destination.parentFile, destination.name + ".tmp")
-        FileInputStream(source).use { input ->
-            FileOutputStream(temp).use { output ->
-                input.copyTo(output)
-                output.fd.sync()
-            }
-        }
-        Files.move(temp.toPath(), destination.toPath(),
-            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }
-
-    private fun writeRecords(context: Context, records: List<Record>) {
-        val dir = root(context)
-        val temp = File(dir, "manifest.tmp")
-        DataOutputStream(FileOutputStream(temp).buffered()).use { output ->
+    private fun writeManifestFile(file: File, records: List<Record>) {
+        DataOutputStream(FileOutputStream(file).buffered()).use { output ->
             output.writeInt(MAGIC)
             output.writeInt(VERSION)
             output.writeInt(records.size)
@@ -202,12 +188,21 @@ object LearningShardStore {
             }
             output.flush()
         }
-        FileOutputStream(temp, true).use { it.fd.sync() }
+        FileOutputStream(file, true).use { it.fd.sync() }
+    }
+
+    private fun writeRecords(context: Context, records: List<Record>) {
+        val dir = root(context)
+        val temp = File(dir, "manifest.tmp")
+        val backupTemp = File(dir, "manifest.previous.tmp")
         val target = manifest(context)
         val backup = File(dir, "manifest.previous")
-        if (target.isFile) atomicCopy(target, backup)
-        // The old primary remains valid until the new, fsynced manifest is
-        // atomically moved into place. The previous generation remains available.
+        writeManifestFile(temp, records)
+        writeManifestFile(backupTemp, records.dropLast(1))
+        Files.move(backupTemp.toPath(), backup.toPath(),
+            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        // The old primary remains intact until the new, fsynced manifest is
+        // atomically moved into place; the previous record list is already durable.
         Files.move(temp.toPath(), target.toPath(),
             StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
