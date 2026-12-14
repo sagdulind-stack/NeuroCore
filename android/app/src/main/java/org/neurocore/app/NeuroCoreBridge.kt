@@ -8,6 +8,8 @@ object NeuroCoreBridge {
 
     external fun nativeTeachSound(label: String, written: String, cue: IntArray): Long
     external fun nativeRecognizeSound(cue: IntArray): String
+    external fun nativeTeachRecentDialogue(userText: String, response: String): Long
+    external fun nativeRecallRecentDialogue(): String
     external fun nativeTeachRecentPhrase(meaning: String): Long
     external fun nativeTeachPhrase(soundIds: LongArray, meaning: String): Long
     external fun nativeRecognizePhrase(soundIds: LongArray): String
@@ -41,6 +43,8 @@ object NeuroCoreBridge {
 
     fun teachSound(label: String, written: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachSound(label, written, cue) } else 0L
     fun recognizeSound(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecognizeSound(cue) } else "0|0||"
+    fun teachRecentDialogue(userText: String, response: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentDialogue(userText, response) } else 0L
+    fun recallRecentDialogue(): String = if (loaded) synchronized(stateLock) { nativeRecallRecentDialogue() } else "0|0|"
     fun teachRecentPhrase(meaning: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentPhrase(meaning) } else 0L
     fun teachPhrase(ids: LongArray, meaning: String): Long = if (loaded) synchronized(stateLock) { nativeTeachPhrase(ids, meaning) } else 0L
     fun recognizePhrase(ids: LongArray): String = if (loaded) synchronized(stateLock) { nativeRecognizePhrase(ids) } else "0|0|"
