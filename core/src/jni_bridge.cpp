@@ -25,6 +25,7 @@ neurocore::VoiceSynth gVoice(16000);
 neurocore::VisualEncoder gVisual;
 std::vector<float> gCurrentVisualDescriptor;
 neurocore::LearningCortex gLearning;
+std::uint64_t gDialogueContextId = 0;
 neurocore::SubwordSegmenter gSubwordSegmenter;
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
 constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
@@ -507,19 +508,33 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeSound(JNIEnv* env,jobject,
 
 
 extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeGetDialogueContext(JNIEnv*,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);return static_cast<jlong>(gDialogueContextId);
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeSetDialogueContext(JNIEnv*,jobject,jlong id){
+ if(id<0)return JNI_FALSE;std::lock_guard<std::mutex> lock(gMutex);
+ if(id!=0&&std::none_of(gLearning.dialogueTurns().begin(),gLearning.dialogueTurns().end(),[&](const auto& turn){return turn.id==static_cast<std::uint64_t>(id);}))return JNI_FALSE;
+ gDialogueContextId=static_cast<std::uint64_t>(id);return JNI_TRUE;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeResetDialogueContext(JNIEnv*,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);gDialogueContextId=0;
+}
+extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentDialogue(JNIEnv* env,jobject,jstring userText,jstring response){
  auto user=toUtf8(env,userText),answer=toUtf8(env,response);if(user.empty()||answer.empty())return 0;
  std::lock_guard<std::mutex> lock(gMutex);if(gRecentUtterances.empty())return 0;
  auto sound=gLearning.recognizeSound(acousticPattern(gRecentUtterances.back()));if(!sound.id)return 0;
- const std::uint64_t previous=gLearning.dialogueTurns().empty()?0:gLearning.dialogueTurns().back().id;
- return static_cast<jlong>(gLearning.teachDialogueTurn(previous,{sound.id},user,answer));
+ const auto id=gLearning.teachDialogueTurn(gDialogueContextId,{sound.id},user,answer);
+ if(id)gDialogueContextId=static_cast<std::uint64_t>(id);
+ return static_cast<jlong>(id);
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecallRecentDialogue(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(gMutex);if(gRecentUtterances.empty())return env->NewStringUTF("0|0|");
  auto sound=gLearning.recognizeSound(acousticPattern(gRecentUtterances.back()));if(!sound.id)return env->NewStringUTF("0|0|");
- const std::uint64_t previous=gLearning.dialogueTurns().empty()?0:gLearning.dialogueTurns().back().id;
- const auto match=gLearning.recallDialogueTurn(previous,{sound.id});
+ const auto match=gLearning.recallDialogueTurn(gDialogueContextId,{sound.id});
  std::ostringstream out;out<<match.id<<"|"<<std::fixed<<std::setprecision(3)<<match.confidence<<"|"<<match.response;
  return env->NewStringUTF(out.str().c_str());
 }
@@ -564,7 +579,9 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeSaveLearning(JNIEnv* env,jobject,js
 }
 extern "C" JNIEXPORT jboolean JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeLoadLearning(JNIEnv* env,jobject,jstring path){
- auto p=toUtf8(env,path);if(p.empty())return JNI_FALSE;std::lock_guard<std::mutex> lock(gMutex);return gLearning.load(p)?JNI_TRUE:JNI_FALSE;
+ auto p=toUtf8(env,path);if(p.empty())return JNI_FALSE;std::lock_guard<std::mutex> lock(gMutex);
+ const bool ok=gLearning.load(p);if(ok)gDialogueContextId=gLearning.dialogueTurns().empty()?0:gLearning.dialogueTurns().back().id;
+ return ok?JNI_TRUE:JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
