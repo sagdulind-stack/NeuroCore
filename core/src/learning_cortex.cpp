@@ -139,6 +139,15 @@ DialogueMatch LearningCortex::recallDialogueTurn(std::uint64_t previous,const st
  if(best.confidence<0.8F)return {};return best;
 }
 
+DialogueMatch LearningCortex::recallDialogueText(std::uint64_t previous,const std::string& userText) const {
+ if(userText.empty()||userText.size()>4096)return {};
+ const DialogueTurn* best=nullptr;
+ for(const auto& turn:dialogueTurns_){
+  if(turn.previousTurnId==previous&&turn.userText==userText&&(!best||turn.repetitions>best->repetitions))best=&turn;
+ }
+ return best?DialogueMatch{best->id,1.0F,best->learnedResponse}:DialogueMatch{};
+}
+
 void LearningCortex::teachVoiceSample(float measuredPitch,float targetPitch,float measuredTilt,float targetTilt){
  if(!std::isfinite(measuredPitch)||!std::isfinite(targetPitch)||!std::isfinite(measuredTilt)||!std::isfinite(targetTilt)||measuredPitch<=0||targetPitch<=0)return;
  float p=std::clamp(targetPitch/measuredPitch,.5F,2.0F),f=std::clamp(targetTilt-measuredTilt,-1.0F,1.0F);
