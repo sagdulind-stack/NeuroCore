@@ -208,6 +208,9 @@ object BrainStateStore {
                 val main = primary(context)
                 if (!main.isFile || !NeuroCoreBridge.validateState(main.absolutePath)) return@synchronized false
                 val learn = learning(context)
+                val archivedLearning = LearningShardStore.latestRecord(context, "learning-cortex")
+                if (archivedLearning != null && (!learn.isFile || !NeuroCoreBridge.validateLearning(learn.absolutePath)))
+                    return@synchronized false
                 if (learn.exists() && !NeuroCoreBridge.validateLearning(learn.absolutePath)) return@synchronized false
                 val raw = context.contentResolver.openOutputStream(uri, "wt") ?: return@synchronized false
                 ZipOutputStream(raw.buffered()).use { zip ->
