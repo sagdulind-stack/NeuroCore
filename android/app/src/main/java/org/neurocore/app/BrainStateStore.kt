@@ -132,6 +132,18 @@ object BrainStateStore {
     private fun learningCandidates(context: Context) =
         listOf(learning(context)) + (1..BACKUP_COUNT).map { learningBackup(context, it) }
 
+    private fun archiveSnapshot(context: Context, file: File, kind: String): Boolean {
+        if (!file.isFile || file.length() <= 0L) return false
+        return try {
+            val hash = sha256(file)
+            if (LearningShardStore.latestRecord(context, kind)?.sha256 == hash) return true
+            LearningShardStore.append(context, FileInputStream(file), kind)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun hasAnyState(context: Context): Boolean =
         primary(context).exists() || (1..BACKUP_COUNT).any { backup(context, it).exists() } ||
             learningCandidates(context).any { it.exists() } || LearningShardStore.hasAnyShardFiles(context)
@@ -233,15 +245,10 @@ object BrainStateStore {
             FileOutputStream(learn, true).use { it.fd.sync() }
             context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
                 .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).apply()
-            val learningHash = sha256(learn)
-            val latestShard = LearningShardStore.latestRecord(context, "learning-cortex")
-            if (latestShard?.sha256 != learningHash) {
-                try {
-                    LearningShardStore.append(context, FileInputStream(learn), "learning-cortex")
-                } catch (_: Exception) {
-                    setStatus(context, "Основная память и резервные копии сохранены, но архив 90 ГиБ не обновлён. Проверь свободное место и манифест.")
-                    return@synchronized true
-                }
+            val graphArchived = archiveSnapshot(context, main, "neural-graph")
+            val learningArchived = archiveSnapshot(context, learn, "learning-cortex")
+            if (!graphArchived || !learningArchived) {
+                setStatus(context, "Локальные контрольные копии сохранены, но один из архивов обучения/нейронного графа не обновлён. Проверь свободное место и манифест.")
             }
             try {
                 writeMetadata(context)
