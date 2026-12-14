@@ -31,19 +31,23 @@ class BrainService : Service() {
         when (intent?.action) {
             STOP_MIC -> {
                 stopAudioCapture()
+                currentMicEnabled = false
                 enterForeground()
             }
             SELF_SPEECH_ON -> {
                 selfSpeechRequested = true
+                currentSelfSpeechEnabled = true
                 enterForeground()
                 if (startLoop()) startObservationLoop()
             }
             SELF_SPEECH_OFF -> {
                 selfSpeechRequested = false
+                currentSelfSpeechEnabled = false
                 enterForeground()
             }
             START_WITH_MIC -> {
                 micRequested = true
+                currentMicEnabled = true
                 enterForeground()
                 if (startLoop()) {
                     startAudioCapture()
@@ -55,6 +59,7 @@ class BrainService : Service() {
             }
             START_BRAIN, null -> {
                 micRequested = false
+                currentMicEnabled = false
                 stopAudioCapture(clearRequest = false)
                 enterForeground()
                 if (!startLoop())
@@ -91,12 +96,14 @@ class BrainService : Service() {
         when (BrainStateStore.load(this)) {
             BrainStateStore.LoadResult.RECOVERY_REQUIRED -> {
                 brainReady = false
+                currentBrainRunning = false
                 return false
             }
             else -> Unit
         }
         brainReady = true
         running = true
+        currentBrainRunning = true
         simulationThread = Thread {
             var last = System.nanoTime()
             var lastSave = last
@@ -189,7 +196,7 @@ class BrainService : Service() {
             val minBytes = AudioRecord.getMinBufferSize(
                 sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
-            if (minBytes <= 0) { micRequested = false; return@Thread }
+            if (minBytes <= 0) { micRequested = false; currentMicEnabled = false; return@Thread }
             val frameSamples = sampleRate / 50
             val recorder = try {
                 AudioRecord(
@@ -201,15 +208,17 @@ class BrainService : Service() {
                 )
             } catch (_: SecurityException) {
                 micRequested = false
+                currentMicEnabled = false
                 return@Thread
             } catch (_: IllegalArgumentException) {
                 micRequested = false
                 return@Thread
             }
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                recorder.release(); micRequested = false; return@Thread
+                recorder.release(); micRequested = false; currentMicEnabled = false; return@Thread
             }
             audioRecord = recorder
+            currentMicEnabled = true
             val pcm = ShortArray(frameSamples)
             val normalized = FloatArray(frameSamples)
             try {
@@ -221,6 +230,7 @@ class BrainService : Service() {
                         NeuroCoreBridge.processAudioFrame(normalized, read)
                     } else if (read < 0) {
                         micRequested = false
+                        currentMicEnabled = false
                         break
                     }
                 }
@@ -235,7 +245,10 @@ class BrainService : Service() {
     }
 
     private fun stopAudioCapture(clearRequest: Boolean = true) {
-        if (clearRequest) micRequested = false
+        if (clearRequest) {
+            micRequested = false
+            currentMicEnabled = false
+        }
         val oldThread = audioThread
         oldThread?.interrupt()
         audioRecord?.let { recorder ->
@@ -261,6 +274,9 @@ class BrainService : Service() {
     override fun onDestroy() {
         micRequested = false
         selfSpeechRequested = false
+        currentMicEnabled = false
+        currentSelfSpeechEnabled = false
+        currentBrainRunning = false
         stopAudioCapture()
         running = false
         observationThread?.interrupt()
@@ -286,6 +302,12 @@ class BrainService : Service() {
         const val STOP_MIC = "org.neurocore.STOP_MIC"
         const val SELF_SPEECH_ON = "org.neurocore.SELF_SPEECH_ON"
         const val SELF_SPEECH_OFF = "org.neurocore.SELF_SPEECH_OFF"
+        @Volatile var currentMicEnabled: Boolean = false
+            private set
+        @Volatile var currentSelfSpeechEnabled: Boolean = false
+            private set
+        @Volatile var currentBrainRunning: Boolean = false
+            private set
         private const val CHANNEL = "neurocore_brain"
         private const val NOTIFICATION_ID = 4101
     }
