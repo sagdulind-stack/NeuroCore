@@ -27,6 +27,7 @@ android {
         if (neuroCoreReleaseSigningReady) {
             create("release") {
                 storeFile = file(neuroCoreKeystorePath!!)
+                storeType = "PKCS12"
                 storePassword = neuroCoreKeystorePassword
                 keyAlias = neuroCoreKeyAlias
                 keyPassword = neuroCoreKeyPassword
