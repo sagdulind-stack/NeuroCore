@@ -14,7 +14,7 @@ int main() {
         for (std::size_t x = 0; x < width; ++x)
             checker[y * width + x] = ((x / 8 + y / 8) % 2 == 0) ? 0 : 255;
 
-    const auto first = encoder.processGrayFrame(checker.data(), width, height);
+    const auto descriptor = encoder.describeGrayFrame(checker.data(), width, height);\n    assert(descriptor.size() == 256);\n    for (float value : descriptor) assert(value >= 0.0F && value <= 1.0F);\n\n    const auto first = encoder.processGrayFrame(checker.data(), width, height);
     assert(!first.empty());
 
     std::vector<std::uint8_t> changed(width * height, 0);
