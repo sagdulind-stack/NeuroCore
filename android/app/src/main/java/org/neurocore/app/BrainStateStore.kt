@@ -142,6 +142,7 @@ object BrainStateStore {
                 val restoredBrain = copyAtomically(candidate, main)
                 val restoredLearning = !hasLearningFiles || copyAtomically(sidecar, learning(context))
                 val restored = restoredBrain && restoredLearning
+                if (restored) restoreDialogueContext(context)
                 activeStateLoaded = restored
                 setStatus(context, if (restored)
                     "Нейронная сеть и обучение восстановлены из резервного поколения №$index. Исходные копии сохранены."
@@ -374,6 +375,7 @@ object BrainStateStore {
                 setStatus(context, "Импорт не завершён. Резервные поколения не удалены; приложение остановило дальнейшее сохранение для защиты данных.")
                 return false
             }
+            restoreDialogueContext(context)
             activeStateLoaded = true
             try { writeMetadata(context) } catch (_: Exception) { }
             setStatus(context, "Нейронная сеть и весь приложенный обучающий профиль успешно восстановлены.")
