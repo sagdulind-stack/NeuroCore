@@ -125,7 +125,10 @@ class MainActivity : ComponentActivity() {
                         delay(1000)
                         dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
                         if (!dialogueContextTouched) dialogueContextInput = dialogueContextDisplay.toString()
-                        if (cameraEnabled) visualRegionText = listOf(NeuroCoreBridge.visualRegionSummary(), NeuroCoreBridge.recognizeVisualRegions()).filter { it.isNotBlank() }.joinToString("\nВыученные совпадения: ").ifBlank { "Выделенных регионов пока нет." }
+                        if (cameraEnabled) {
+                            NeuroCoreBridge.observeVisualFrame()
+                            visualRegionText = listOf(NeuroCoreBridge.visualRegionSummary(), NeuroCoreBridge.recognizeVisualRegions()).filter { it.isNotBlank() }.joinToString("\nВыученные совпадения: ").ifBlank { "Выделенных регионов пока нет." }
+                        }
                         if (brainRunning) graphSnapshot = NeuroCoreBridge.graphSnapshot()
                         val wall = SystemClock.elapsedRealtime()
                         val cpu = Process.getElapsedCpuTime()
