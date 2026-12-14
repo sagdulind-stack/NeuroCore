@@ -37,6 +37,8 @@ struct VisualPrototype {
     std::uint32_t repetitions{1};
 };
 struct VisualMatch { std::uint64_t id{}; float confidence{}; std::string userLabel; };
+struct DialogueTurn { std::uint64_t id{}; std::uint64_t previousTurnId{}; std::vector<std::uint64_t> recognizedSoundIds; std::string userText; std::string learnedResponse; std::uint32_t repetitions{1}; };
+struct DialogueMatch { std::uint64_t id{}; float confidence{}; std::string response; };
 struct VoiceProfile {
     float pitchScale{1.0F};
     float formantScale{1.0F};
@@ -54,6 +56,9 @@ public:
     PhraseMatch recognizePhrase(const std::vector<std::uint64_t>& soundIds) const;
     std::uint64_t teachVisual(const std::string& userLabel, const std::vector<float>& descriptor);
     VisualMatch recognizeVisual(const std::vector<float>& descriptor) const;
+    std::uint64_t teachDialogueTurn(std::uint64_t previousTurnId, const std::vector<std::uint64_t>& soundIds, const std::string& userText, const std::string& response);
+    DialogueMatch recallDialogueTurn(std::uint64_t previousTurnId, const std::vector<std::uint64_t>& soundIds) const;
+    const std::vector<DialogueTurn>& dialogueTurns() const noexcept { return dialogueTurns_; }
     void teachVoiceSample(float measuredPitchHz, float targetPitchHz,
                           float measuredSpectralTilt, float targetSpectralTilt);
     VoiceProfile voiceProfile() const noexcept { return voice_; }
@@ -68,6 +73,7 @@ private:
     std::vector<LearnedSound> sounds_;
     std::vector<PhraseTrace> phrases_;
     std::vector<VisualPrototype> visuals_;
+    std::vector<DialogueTurn> dialogueTurns_;
     VoiceProfile voice_{};
     std::uint64_t nextId_{1};
 };
