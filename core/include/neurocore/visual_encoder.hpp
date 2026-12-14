@@ -1,12 +1,14 @@
 #pragma once
 #include "neurocore/types.hpp"
 #include <cstddef>
+#include <array>
 #include <cstdint>
 #include <vector>
 namespace neurocore {
 struct VisualRegion {
     std::uint64_t trackId{};
     float centerX{}, centerY{}, width{}, height{}, areaFraction{}, meanLuminance{}, edgeStrength{};
+    std::array<float,27> descriptor{};
 };
 class VisualEncoder {
 public:
