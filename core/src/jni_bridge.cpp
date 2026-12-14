@@ -489,19 +489,17 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeSound(JNIEnv* env,jobject,
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentDialogue(JNIEnv* env,jobject,jstring userText,jstring response){
  auto user=toUtf8(env,userText),answer=toUtf8(env,response);if(user.empty()||answer.empty())return 0;
- std::lock_guard<std::mutex> lock(gMutex);std::vector<std::uint64_t> ids;
- for(const auto& cue:gRecentUtterances){auto m=gLearning.recognizeSound(acousticPattern(cue));if(!m.id)return 0;ids.push_back(m.id);}
- if(ids.empty())return 0;
- const auto previous=gLearning.dialogueTurns().empty()?0:gLearning.dialogueTurns().back().id;
- return static_cast<jlong>(gLearning.teachDialogueTurn(previous,ids,user,answer));
+ std::lock_guard<std::mutex> lock(gMutex);if(gRecentUtterances.empty())return 0;
+ auto sound=gLearning.recognizeSound(acousticPattern(gRecentUtterances.back()));if(!sound.id)return 0;
+ const std::uint64_t previous=gLearning.dialogueTurns().empty()?0:gLearning.dialogueTurns().back().id;
+ return static_cast<jlong>(gLearning.teachDialogueTurn(previous,{sound.id},user,answer));
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecallRecentDialogue(JNIEnv* env,jobject){
- std::lock_guard<std::mutex> lock(gMutex);std::vector<std::uint64_t> ids;
- for(const auto& cue:gRecentUtterances){auto m=gLearning.recognizeSound(acousticPattern(cue));if(!m.id)return env->NewStringUTF("0|0|");ids.push_back(m.id);}
- if(ids.empty())return env->NewStringUTF("0|0|");
- const auto previous=gLearning.dialogueTurns().empty()?0:gLearning.dialogueTurns().back().id;
- const auto match=gLearning.recallDialogueTurn(previous,ids);
+ std::lock_guard<std::mutex> lock(gMutex);if(gRecentUtterances.empty())return env->NewStringUTF("0|0|");
+ auto sound=gLearning.recognizeSound(acousticPattern(gRecentUtterances.back()));if(!sound.id)return env->NewStringUTF("0|0|");
+ const std::uint64_t previous=gLearning.dialogueTurns().empty()?0:gLearning.dialogueTurns().back().id;
+ const auto match=gLearning.recallDialogueTurn(previous,{sound.id});
  std::ostringstream out;out<<match.id<<"|"<<std::fixed<<std::setprecision(3)<<match.confidence<<"|"<<match.response;
  return env->NewStringUTF(out.str().c_str());
 }
