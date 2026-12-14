@@ -46,7 +46,7 @@ float LearningCortex::acousticSimilarity(const AcousticPattern&a,const AcousticP
  double pitch=0.5;
  if(a.pitchConfidence>=.3F&&b.pitchConfidence>=.3F&&a.pitchHz>0&&b.pitchHz>0)
    pitch=std::exp(-std::abs(std::log(a.pitchHz/b.pitchHz)));
- double onset=1.0-std::min(1.0,std::abs(a.onset-b.onset));
+ double onset=1.0-std::min(1.0,static_cast<double>(std::abs(a.onset-b.onset)));
  return static_cast<float>(std::clamp(.72*spectral+.18*pitch+.10*onset,0.0,1.0));
 }
 float LearningCortex::vectorSimilarity(const std::vector<float>&a,const std::vector<float>&b) noexcept {
@@ -86,7 +86,7 @@ float sequenceFrameSimilarity(const AcousticPattern& a,const AcousticPattern& b)
  for(size_t i=0;i<24;i++){double x=std::max(0.0F,a.spectrum[i]),y=std::max(0.0F,b.spectrum[i]);dot+=x*y;aa+=x*x;bb+=y*y;}
  const double spectral=aa*bb>1e-12?dot/std::sqrt(aa*bb):((aa+bb<1e-12)?1.0:0.0);
  double pitch=.5;if(a.pitchConfidence>=.3F&&b.pitchConfidence>=.3F&&a.pitchHz>0&&b.pitchHz>0)pitch=std::exp(-std::abs(std::log(a.pitchHz/b.pitchHz)));
- const double onset=1.0-std::min(1.0,std::abs(a.onset-b.onset));
+ const double onset=1.0-std::min(1.0,static_cast<double>(std::abs(a.onset-b.onset)));
  return static_cast<float>(std::clamp(.72*spectral+.18*pitch+.10*onset,0.0,1.0));
 }
 float sequenceSimilarity(const std::vector<AcousticPattern>& a,const std::vector<AcousticPattern>& b) {
