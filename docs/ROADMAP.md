@@ -81,6 +81,9 @@
 - [x] Archive both neural-graph checkpoints and LearningCortex snapshots in the append-only 90 GiB shard store with verification, paired-generation manifests and recovery; [ ] replace the 256 MiB native whole-payload checkpoint with a true streaming/sharded graph serializer and transactional restore
 - [ ] Cross-platform state-format tests and later desktop front ends
 
+## Completion tracking for the nine remaining areas
+See [NINE_REMAINING_ITEMS.md](NINE_REMAINING_ITEMS.md) for the exact acceptance criteria and honest status of active graph paging, phoneme discovery, grapheme generalization, natural TTS, generative reasoning, semantic vision, unified memory browsing, controlled benchmarks, and build/device verification. A manual host benchmark source target is now available in `tests/neurocore_benchmark.cpp`; it has not been built or run. Protocol: [BENCHMARK_PROTOCOL.md](BENCHMARK_PROTOCOL.md).
+
 No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target-device test has been executed.
 
 
