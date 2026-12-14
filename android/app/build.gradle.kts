@@ -19,8 +19,8 @@ android {
         applicationId = "org.neurocore.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8.0-dev"
+        versionCode = 9
+        versionName = "0.9.0-dev"
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++20", "-fexceptions", "-frtti") } }
     }
     signingConfigs {
