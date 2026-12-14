@@ -32,6 +32,7 @@ object NeuroCoreBridge {
     external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
     external fun nativeProcessVisualFrame(pixels: ByteArray, width: Int, height: Int)
     external fun nativeResetVisual()
+    external fun nativeVisualRegionSummary(): String
     external fun nativeRecentCue(): IntArray
     external fun nativeRecentSequence(): String
     external fun nativeClearCue()
@@ -82,6 +83,7 @@ object NeuroCoreBridge {
             synchronized(stateLock) { nativeProcessVisualFrame(pixels, width, height) }
     }
     fun resetVisual() { if (loaded) synchronized(stateLock) { nativeResetVisual() } }
+    fun visualRegionSummary(): String = if (loaded) synchronized(stateLock) { nativeVisualRegionSummary() } else ""
     fun recentCue(): IntArray = if (loaded) synchronized(stateLock) { nativeRecentCue() } else intArrayOf()
     fun recentSequence(): String = if (loaded) synchronized(stateLock) { nativeRecentSequence() } else ""
     fun clearCue() { if (loaded) synchronized(stateLock) { nativeClearCue() } }
