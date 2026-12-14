@@ -76,3 +76,5 @@ The C++ core now contains a first source-filter voice generator that can synthes
 ## Android APK build
 
 A GitHub Actions workflow builds the Android debug APK on pushes to `main` and on manual workflow dispatch. The generated APK and the matching debug signing key are uploaded together as the `neurocore-debug-apk` artifact. Keep that signing key private and backed up; future update APKs must use the same signing identity to install over an existing app without uninstalling it.
+
+<!-- Trigger Android APK workflow after SDK setup fix. -->
