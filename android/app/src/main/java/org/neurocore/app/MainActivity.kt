@@ -234,6 +234,12 @@ class MainActivity : ComponentActivity() {
                         Text("Экспериментальный искусственный мозг")
                         Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
                         Text(engineStatus)
+                        Text("Первое обучение: включи микрофон, произнеси один звук или слово, подожди полсекунды, обнови слуховой образ, введи подпись и нажми «Обучить нейронную память».")
+                        OutlinedButton(
+                            onClick = { requestMic() },
+                            enabled = !micEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (micEnabled) "Микрофон уже включён" else "Начать обучение — включить микрофон") }
                         if (storageMessage.isNotBlank()) Text(storageMessage, style = MaterialTheme.typography.bodySmall)
                         Text("Защита обученной памяти", style = MaterialTheme.typography.titleMedium)
                         Text("Обновление поверх установленного приложения сохраняет внутренние данные. На случай переустановки периодически экспортируй копию обучения в выбранное место.")
