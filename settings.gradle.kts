@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "NeuroCore"
-include(":android:app")
+include(":android:app", ":keygen")
