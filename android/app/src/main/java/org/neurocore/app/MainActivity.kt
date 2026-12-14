@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
             var graphPanX by remember { mutableFloatStateOf(0f) }
             var graphPanY by remember { mutableFloatStateOf(0f) }
             var selectedTab by remember { mutableIntStateOf(0) }
-            var darkTheme by remember { mutableStateOf(false) }
+            var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
             val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос")
 
             MaterialTheme(
@@ -268,7 +268,11 @@ class MainActivity : ComponentActivity() {
                             Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                                 Text(if (darkTheme) "Тёмная тема" else "Светлая тема",
                                     style = MaterialTheme.typography.labelSmall)
-                                Switch(checked = darkTheme, onCheckedChange = { darkTheme = it })
+                                Switch(checked = darkTheme, onCheckedChange = { enabled ->
+                                    darkTheme = enabled
+                                    getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE)
+                                        .edit().putBoolean("dark_theme", enabled).apply()
+                                })
                             }
                         }
                         ScrollableTabRow(
