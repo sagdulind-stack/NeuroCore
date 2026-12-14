@@ -40,6 +40,7 @@ object NeuroCoreBridge {
     external fun nativeRecognizeVisualRegions(): String
     external fun nativeRecentCue(): IntArray
     external fun nativeRecentSequence(): String
+    external fun nativeRecentSpelling(): String
     external fun nativeClearCue()
     external fun nativeTeachMemory(label: String, cue: IntArray): Long
     external fun nativeTeachAssociation(response: String, cue: IntArray): Long
@@ -98,6 +99,7 @@ object NeuroCoreBridge {
     fun recognizeVisualRegions(): String = if (loaded) synchronized(stateLock) { nativeRecognizeVisualRegions() } else ""
     fun recentCue(): IntArray = if (loaded) synchronized(stateLock) { nativeRecentCue() } else intArrayOf()
     fun recentSequence(): String = if (loaded) synchronized(stateLock) { nativeRecentSequence() } else ""
+    fun recentSpelling(): String = if (loaded) synchronized(stateLock) { nativeRecentSpelling() } else ""
     fun clearCue() { if (loaded) synchronized(stateLock) { nativeClearCue() } }
     fun teachMemory(label: String, cue: IntArray): Long =
         if (loaded) synchronized(stateLock) { nativeTeachMemory(label, cue) } else 0L
