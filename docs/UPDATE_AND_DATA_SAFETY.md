@@ -11,7 +11,7 @@
 
 ## Brain-state persistence
 
-The native state file has its own format version, independent of the Android app version. The C++ loader accepts state formats 1 through 6. Version 4 added direct response associations, version 5 added temporal response associations, and version 6 added ordered temporal sound engrams. New formats must remain append-only or provide explicit migration paths, and the previous file must be retained until the migrated file has been validated.
+The native state file has its own format version, independent of the Android app version. The C++ loader accepts native brain-state formats 1 through 6. Version 4 added direct response associations, version 5 added temporal response associations, and version 6 added ordered temporal sound engrams. The separate LearningCortex sidecar now uses format v3, adding temporal acoustic prototypes while retaining v1/v2 loading. New formats must remain append-only or provide explicit migration paths, and the previous file must be retained until the migrated file has been validated.
 
 Android storage currently:
 - Writes the active checkpoint to `files/neurocore-state.bin`.
@@ -19,12 +19,14 @@ Android storage currently:
 - Writes each backup through a temporary file, syncs it to storage, then atomically renames it. The primary checkpoint is also synced after the native save.
 - Saves after successful teaching, periodically while the service is running, and after the simulation thread has stopped during service shutdown.
 - Serializes all JNI access to the brain behind one lock so a checkpoint cannot race a simulation step or a teaching operation.
-- Tries the main state and then each backup on startup. If all existing copies are invalid, it refuses to start a fresh network over them and reports a recovery-required status instead.
+- Archives both neural-graph checkpoints and LearningCortex sidecars in the 90 GiB logical shard store using 64 MiB chunks and SHA-256 verification; duplicate latest snapshots are skipped.
+- Tries the main state and then each backup on startup. If local neural copies fail, it can restore a verified `neural-graph` shard snapshot. If the primary neural checkpoint is valid but the learning sidecar is missing/corrupt, it can restore a verified `learning-cortex` snapshot.
+- If all existing copies are invalid, it refuses to start a fresh network over them and reports a recovery-required status instead.
 - Validates an imported backup before replacing current data; the old state is retained as a backup.
 
 ## User-controlled backup
 
-The Android UI provides export and restore through the system document picker. A `.ncr` backup is a ZIP container holding the neural checkpoint and the `LearningCortex` sidecar together; restore validates both parts before installing them. Legacy raw neural checkpoints are still accepted only when they cannot silently replace an existing learning sidecar.
+The Android UI provides export and restore through the system document picker. A `.ncr` backup is a ZIP container holding the neural checkpoint and the `LearningCortex` sidecar together; restore validates both parts before installing them. The current import code limits the combined extracted archive to 512 MiB, so very large future archives will need a streaming import/export path. Legacy raw neural checkpoints are still accepted only when they cannot silently replace an existing learning sidecar.
 
 `android:allowBackup="false"` remains intentional for now: system cloud/device backup is not assumed to be available or appropriate for potentially large learned data. The user-controlled export is the recovery route before uninstalling, clearing app data, changing devices, or changing the signing identity.
 
@@ -44,4 +46,4 @@ No APK, Gradle, CMake, NDK or runtime test has been executed for the current sou
 
 
 ## 90 GiB learning store
-The learning-data quota is 90 GiB (not preallocated). The append-only store uses 64 MiB immutable shards, SHA-256 verification, a transactional version-2 manifest (with version-1 compatibility), and counts orphaned shard files against quota after interrupted writes. `LearningCortex` snapshots are archived by content hash and can recover a missing/corrupt sidecar when the primary neural checkpoint is valid. This is not yet a full neural-graph shard serializer: the native brain checkpoint and its import path remain limited to roughly 256 MiB. The neuron/synapse graph is therefore not yet covered by the 90 GiB archive. Keep app ID and signing certificate unchanged for in-place upgrades; export a backup before uninstalling or clearing app data.
+The learning-data quota is 90 GiB (not preallocated). The append-only store uses 64 MiB immutable shards, SHA-256 verification, a transactional version-2 manifest (with version-1 compatibility), and counts orphaned shard files against quota after interrupted writes. Both `neural-graph` and `learning-cortex` snapshots are archived by content hash and can be recovered after local corruption. This is still snapshot archiving, not an active graph serializer: the native brain checkpoint remains limited to roughly 256 MiB, and the import archive currently has a 512 MiB aggregate limit. The 90 GiB value is a logical archive quota, not a promise that 90 GiB of active graph can be loaded into device RAM. Keep app ID and signing certificate unchanged for in-place upgrades; export a backup before uninstalling or clearing app data.
