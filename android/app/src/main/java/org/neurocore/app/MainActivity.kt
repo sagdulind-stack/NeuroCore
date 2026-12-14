@@ -477,9 +477,9 @@ class MainActivity : ComponentActivity() {
                                 .toList()
                             val pageSize = 50
                             val pageCount = ((filteredEntries.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-                            memoryPage = memoryPage.coerceIn(0, pageCount - 1)
-                            Text("Записей: ${filteredEntries.size} · страница ${memoryPage + 1} из $pageCount")
-                            filteredEntries.drop(memoryPage * pageSize).take(pageSize).forEach { entry ->
+                            val safeMemoryPage = memoryPage.coerceIn(0, pageCount - 1)
+                            Text("Записей: ${filteredEntries.size} · страница ${safeMemoryPage + 1} из $pageCount")
+                            filteredEntries.drop(safeMemoryPage * pageSize).take(pageSize).forEach { entry ->
                                 Text(entry, style = MaterialTheme.typography.bodySmall)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
