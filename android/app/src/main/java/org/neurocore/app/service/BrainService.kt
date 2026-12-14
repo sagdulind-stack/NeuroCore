@@ -136,7 +136,7 @@ class BrainService : Service() {
                                 val fields = item.split('|')
                                 val id = fields.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
                                 val repetitions = fields.getOrNull(1)?.toIntOrNull() ?: 0
-                                if (repetitions >= 3 && alreadyVocalized.add(id)) id else null
+                                if (selfSpeechRequested && repetitions >= 3 && alreadyVocalized.add(id)) id else null
                             }
                             if (selfSpeechRequested && matureIds.isNotEmpty()) {
                                 val samples = NeuroCoreBridge.generateLatestUtterance()
