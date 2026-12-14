@@ -49,6 +49,8 @@ std::vector<std::vector<neurocore::AcousticPattern>> gCurrentUtteranceSegments;
 std::deque<std::vector<std::vector<neurocore::AcousticPattern>>> gRecentUtteranceSegments;
 std::uint64_t gUtteranceRevision = 0;
 std::int64_t gLastVisualObservationMs = 0;
+std::uint64_t gVisualFrameRevision = 0;
+std::uint64_t gLastObservedVisualFrameRevision = 0;
 std::vector<neurocore::AcousticPattern> toAcousticSequence(const neurocore::AcousticSegment& segment);
 neurocore::AcousticPattern acousticPattern(const std::vector<neurocore::NeuronId>& cue);
 
@@ -385,6 +387,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessVisualFrame(
     const auto events = gVisual.processGrayFrame(transientPixels.data(),
         static_cast<std::size_t>(width), static_cast<std::size_t>(height));
     gCurrentVisualDescriptor = gVisual.describeGrayFrame(transientPixels.data(), static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    ++gVisualFrameRevision;
     (void)gVisual.detectAndTrackRegions(transientPixels.data(), static_cast<std::size_t>(width), static_cast<std::size_t>(height));
     gVisualCue.clear();
     for (const auto& event : events) {
@@ -831,11 +834,12 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeTeachVisual(JNIEnv* env,jobject,jst
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeObserveVisualFrame(JNIEnv*,jobject){
  std::lock_guard<std::mutex> lock(gMutex);
- if(gCurrentVisualDescriptor.empty())return 0;
+ if(gCurrentVisualDescriptor.empty()||gVisualFrameRevision==gLastObservedVisualFrameRevision)return 0;
  const auto now=std::chrono::duration_cast<std::chrono::milliseconds>(
   std::chrono::steady_clock::now().time_since_epoch()).count();
  if(now-gLastVisualObservationMs<1500)return 0;
  gLastVisualObservationMs=now;
+ gLastObservedVisualFrameRevision=gVisualFrameRevision;
  double energy=0.0;
  for(const float value:gCurrentVisualDescriptor)energy+=static_cast<double>(value)*value;
  if(energy<1e-8)return 0;
