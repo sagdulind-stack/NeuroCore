@@ -173,9 +173,9 @@ extern "C" JNIEXPORT jshortArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentPhrase(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(gMutex);std::vector<std::int16_t> output;
  const auto profile=gLearning.voiceProfile();
- if(gRecentUtteranceSegments.size()<2)return env->NewShortArray(0);
- for(const auto& utterance:gRecentUtteranceSegments){
-  for(const auto& sequence:utterance){
+ if(gRecentUtteranceSegments.empty())return env->NewShortArray(0);
+ const auto& utterance=gRecentUtteranceSegments.back();
+ for(const auto& sequence:utterance){
    const auto match=gLearning.recognizeSoundSequence(sequence);
    const auto* sound=gLearning.findSound(match.id);if(!sound)return env->NewShortArray(0);
    const std::vector<neurocore::AcousticPattern> fallback{sound->prototype};
@@ -184,8 +184,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateRecentPhrase(JNIEnv* env,jo
    output.insert(output.end(),unit.begin(),unit.end());
    output.insert(output.end(),static_cast<std::size_t>(16000*35/1000),0);
   }
-  output.insert(output.end(),static_cast<std::size_t>(16000*80/1000),0);
- }
+ output.insert(output.end(),static_cast<std::size_t>(16000*80/1000),0);
  if(output.empty()||output.size()>16000U*8U)return env->NewShortArray(0);
  jshortArray result=env->NewShortArray(static_cast<jsize>(output.size()));
  if(result)env->SetShortArrayRegion(result,0,static_cast<jsize>(output.size()),reinterpret_cast<const jshort*>(output.data()));
