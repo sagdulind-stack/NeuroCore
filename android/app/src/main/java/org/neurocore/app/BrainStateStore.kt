@@ -182,25 +182,26 @@ object BrainStateStore {
                     ZipInputStream(pushback.buffered()).use { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
-                            if (entry.isDirectory) continue
-                            val target = when (entry.name) {
-                                "state.bin" -> stagedBrain.also { sawBrain = true }
-                                "learning-cortex.bin" -> stagedLearning
-                                "backup-info.txt" -> null
-                                else -> throw IllegalArgumentException("В архиве обнаружен неизвестный файл.")
-                            }
-                            if (target != null) {
-                                FileOutputStream(target).use { output ->
-                                    val buffer = ByteArray(64 * 1024)
-                                    while (true) {
-                                        val count = zip.read(buffer)
-                                        if (count < 0) break
-                                        total += count
-                                        if (total > 512L * 1024L * 1024L)
-                                            throw IllegalArgumentException("Архив превышает текущий лимит импорта 512 МиБ.")
-                                        output.write(buffer, 0, count)
+                            if (!entry.isDirectory) {
+                                val target = when (entry.name) {
+                                    "state.bin" -> stagedBrain.also { sawBrain = true }
+                                    "learning-cortex.bin" -> stagedLearning
+                                    "backup-info.txt" -> null
+                                    else -> throw IllegalArgumentException("В архиве обнаружен неизвестный файл.")
+                                }
+                                if (target != null) {
+                                    FileOutputStream(target).use { output ->
+                                        val buffer = ByteArray(64 * 1024)
+                                        while (true) {
+                                            val count = zip.read(buffer)
+                                            if (count < 0) break
+                                            total += count
+                                            if (total > 512L * 1024L * 1024L)
+                                                throw IllegalArgumentException("Архив превышает текущий лимит импорта 512 МиБ.")
+                                            output.write(buffer, 0, count)
+                                        }
+                                        output.fd.sync()
                                     }
-                                    output.fd.sync()
                                 }
                             }
                             zip.closeEntry()
@@ -272,7 +273,7 @@ object BrainStateStore {
             val brainCopied = copyAtomically(stagedBrain, main)
             val learningCopied = !stagedLearning.exists() || copyAtomically(stagedLearning, learn)
             val loadedBrain = brainCopied && NeuroCoreBridge.loadState(main.absolutePath)
-            val loadedLearning = loadedBrain && (!stagedLearning.exists() || NeuroCoreBridge.loadLearning(learn.absolutePath))
+            val loadedLearning = loadedBrain && learningCopied && (!stagedLearning.exists() || NeuroCoreBridge.loadLearning(learn.absolutePath))
             stagingRoot.deleteRecursively()
             if (!loadedBrain || !loadedLearning) {
                 activeStateLoaded = false
