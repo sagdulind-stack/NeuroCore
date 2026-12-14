@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
             var teachingLabel by remember { mutableStateOf("") }
             var writtenForm by remember { mutableStateOf("") }
             var phraseMeaning by remember { mutableStateOf("") }
+            var writtenSpeechInput by remember { mutableStateOf("") }
             var visualTrackInput by remember { mutableStateOf("") }
             var visualRegionLabel by remember { mutableStateOf("") }
             var visualRegionText by remember { mutableStateOf("Объекты пока не выделены.") }
@@ -712,6 +713,21 @@ class MainActivity : ComponentActivity() {
                             val samples = NeuroCoreBridge.generateRecentPhrase()
                             playGeneratedAudio(samples) { voiceMessage = it }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последнюю выученную последовательность") }
+                        OutlinedTextField(
+                            value = writtenSpeechInput,
+                            onValueChange = { writtenSpeechInput = it },
+                            label = { Text("Слово из выученных письменных форм (необязательно)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val samples = NeuroCoreBridge.generateWrittenForm(writtenSpeechInput.trim())
+                                playGeneratedAudio(samples) { voiceMessage = it }
+                            },
+                            enabled = writtenSpeechInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Произнести слово из выученных звуков") }
                         HorizontalDivider()
                         Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
                         Text("Камера обрабатывает уменьшенные серые кадры и отслеживает до 16 визуальных областей между кадрами. Восьмикадровые временные образцы сохраняют изменения сцены и траектории областей; при одновременно включённых камере и микрофоне образцы связываются с совпавшими звуковыми единицами. Это низкоуровневое обучение движениям и совместным событиям, а не готовое семантическое распознавание объектов. Фото и видеофайлы не создаются. Камера работает только пока приложение открыто на экране.")
