@@ -109,6 +109,6 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [x] Use learned voice-profile pitch, formant and breathiness parameters in the procedural vowel generator
 - [ ] Replace the current coarse acoustic prototype with temporal feature-sequence alignment for robust phoneme/syllable recognition
 - [ ] Learn and synthesize user-taught consonants, coarticulation and arbitrary words; current synthesizer still generates only an open-vowel-like sound
-- [x] Add explicit dialogue parent-turn selection, branch continuation and reset-to-root controls; the active branch pointer is restored to the latest saved turn after app restart
+- [x] Add explicit dialogue parent-turn selection, branch continuation and reset-to-root controls; the selected branch pointer is persisted across app restarts and validated against the loaded dialogue graph
 - [ ] Persist and stream the full neural graph, synapses, dialogue graph and visual exemplars through the 90 GiB shard store; LearningCortex snapshots are archived, but the native graph checkpoint remains capped at 256 MiB and is not yet sharded
 - [ ] Add robust object segmentation, invariance across camera angle/lighting and multi-object tracking
