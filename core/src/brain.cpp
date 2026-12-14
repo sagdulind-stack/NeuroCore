@@ -128,7 +128,7 @@ void Brain::connect(NeuronId source, NeuronId target, float weight, bool inhibit
     if (!std::isfinite(weight)) throw std::invalid_argument("Synapse weight must be finite");
     const auto index = synapses_.size();
     synapses_.push_back({source, target, std::clamp(weight, 0.0F, kMaxSynapticWeight),
-                         0.0F, -1.0, -1.0, inhibitory});
+                         0.0F, inhibitory, -1.0, -1.0});
     outgoingSynapses_[source].push_back(index);
     incomingSynapses_[target].push_back(index);
 }
