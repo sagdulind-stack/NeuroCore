@@ -171,7 +171,8 @@ class MainActivity : ComponentActivity() {
                             " · ток батареи: " + (if (currentMicroAmp != Int.MIN_VALUE) String.format("%.0f мА", currentMicroAmp / 1000.0) else "н/д") +
                             " · мощность всего устройства: " + (if (powerMw.isFinite()) String.format("%.0f мВт", powerMw) else "н/д") +
                             " · оценка энергии за сеанс: " + String.format("%.3f мВт·ч", estimatedEnergyMwh) +
-                            " · температура батареи: $temperature · тепловой статус: $thermal"
+                            " · температура батареи: $temperature · тепловой статус: $thermal" +
+                            " · задержки ядра: " + NeuroCoreBridge.timingSummary()
                     }
                 }
                 LaunchedEffect(micEnabled, brainRunning, teachingResponseMode, cameraEnabled) {
@@ -573,7 +574,7 @@ class MainActivity : ComponentActivity() {
                         HorizontalDivider()
                         Text("Производительность", style = MaterialTheme.typography.titleLarge)
                         Text(performanceText, style = MaterialTheme.typography.bodySmall)
-                        Text("CPU и RAM относятся к процессу NeuroCore. Ток, мощность и накопленная энергия оценивают всё устройство по датчику батареи, а не только мозг; точность зависит от доступности датчика.", style = MaterialTheme.typography.bodySmall)
+                        Text("CPU и RAM относятся к процессу NeuroCore. Ток, мощность и накопленная энергия оценивают всё устройство по датчику батареи, а не только мозг. Задержки ядра — средние времена нативного шага, обработки аудиоблока и кадра камеры; это измерения текущей нагрузки, не контролируемый бенчмарк.", style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
                         Text("NeuroCore создаёт звук напрямую из математической модели голосового тракта. Это не готовый синтезатор и пока не произнесение выученных слов.")
