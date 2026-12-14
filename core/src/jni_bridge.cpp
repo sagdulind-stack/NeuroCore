@@ -37,7 +37,7 @@ bool gSpeechActive = false;
 std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
 std::vector<neurocore::NeuronId> gLastUtteranceCue;
 std::vector<neurocore::NeuronId> gVisualCue;
-std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;
+std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;\nstd::deque<neurocore::AcousticPattern> gRecentAcousticSegments;
 
 std::string toUtf8(JNIEnv* env, jstring value) {
     if (!value) return {};
@@ -102,7 +102,7 @@ void clearCue() {
     for (auto& bin : gUtteranceCue) bin.clear();
     gLastUtteranceCue.clear();
     gVisualCue.clear();
-    gRecentUtterances.clear();
+    gRecentUtterances.clear();\n    gRecentAcousticSegments.clear();\n    gSubwordSegmenter.reset();
     gUtteranceSamples = 0;
     gSilenceSamples = 0;
     gSpeechActive = false;
@@ -200,7 +200,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
             neurocore::AcousticSegment completedSegment;
             const bool acousticBoundary = speechFrame &&
                 gSubwordSegmenter.push(acousticFrame, completedSegment);
-            if (acousticBoundary) {
+            if (acousticBoundary) {\n                if (!completedSegment.frames.empty()) { gRecentAcousticSegments.push_back(summarizeSegment(completedSegment)); while(gRecentAcousticSegments.size()>32)gRecentAcousticSegments.pop_front(); }
                 const auto boundaryBin = static_cast<std::size_t>(
                     std::min<std::uint64_t>(7, gUtteranceSamples / kSamplesPerBin));
                 const auto boundaryNeuron = static_cast<neurocore::NeuronId>(224 + boundaryBin * 4 + 3);
@@ -242,7 +242,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                     gLastUtteranceCue.erase(
                         std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),
                         gLastUtteranceCue.end());
-                    if (!gLastUtteranceCue.empty()) {
+                    neurocore::AcousticSegment trailing; if(gSubwordSegmenter.flush(trailing)&&!trailing.frames.empty()){gRecentAcousticSegments.push_back(summarizeSegment(trailing));while(gRecentAcousticSegments.size()>32)gRecentAcousticSegments.pop_front();}\n                    if (!gLastUtteranceCue.empty()) {
                         gRecentUtterances.push_back(gLastUtteranceCue);
                         while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
                     }
@@ -458,7 +458,13 @@ std::vector<float> visualDescriptor(const std::vector<neurocore::NeuronId>& cue)
     for (auto id : cue) if (id >= 256 && id < 512) d[id - 256] = 1.0F;
     return d;
 }
-std::vector<std::uint64_t> toSoundIds(JNIEnv* env, jlongArray array) {
+
+neurocore::AcousticPattern summarizeSegment(const neurocore::AcousticSegment& segment) {
+ neurocore::AcousticPattern p{};if(segment.frames.empty())return p;
+ for(const auto& frame:segment.frames){for(size_t i=0;i<24;i++)p.spectrum[i]+=frame.bands[i];if(frame.pitchConfidence>p.pitchConfidence){p.pitchHz=frame.pitchHz;p.pitchConfidence=frame.pitchConfidence;}p.onset=std::max(p.onset,frame.onset);}
+ const float n=static_cast<float>(segment.frames.size());for(auto&v:p.spectrum)v/=n;return p;
+}
+\nstd::vector<std::uint64_t> toSoundIds(JNIEnv* env, jlongArray array) {
     std::vector<std::uint64_t> ids; if (!array) return ids;
     jsize n=env->GetArrayLength(array); if(n<=0||n>128)return ids;
     std::vector<jlong> raw(static_cast<size_t>(n));env->GetLongArrayRegion(array,0,n,raw.data());
