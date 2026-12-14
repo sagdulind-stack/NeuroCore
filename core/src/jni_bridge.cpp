@@ -338,6 +338,13 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                     gRecentUtterances.push_back(gLastUtteranceCue);
                     while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
                 }
+                if (gCurrentUtteranceSegments.empty() && !gLastUtteranceCue.empty()) {
+                    // Fallback: preserve one coarse whole-utterance acoustic pattern when
+                    // no stable subword boundary was detected.
+                    gCurrentUtteranceSegments.push_back({acousticPattern(gLastUtteranceCue)});
+                    gRecentAcousticSegments.push_back(gCurrentUtteranceSegments.back().front());
+                    while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
+                }
                 if (!gCurrentUtteranceSegments.empty()) {
                     gRecentUtteranceSegments.push_back(gCurrentUtteranceSegments);
                     while (gRecentUtteranceSegments.size() > 8) gRecentUtteranceSegments.pop_front();
