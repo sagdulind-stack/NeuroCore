@@ -24,6 +24,7 @@ class BrainService : Service() {
     @Volatile private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
     private var observationThread: Thread? = null
+    @Volatile private var activeSpeechTrack: AudioTrack? = null
 
     override fun onCreate() { super.onCreate(); createChannel() }
 
@@ -43,6 +44,7 @@ class BrainService : Service() {
             SELF_SPEECH_OFF -> {
                 selfSpeechRequested = false
                 currentSelfSpeechEnabled = false
+                try { activeSpeechTrack?.stop() } catch (_: IllegalStateException) { }
                 enterForeground()
             }
             START_WITH_MIC -> {
@@ -150,9 +152,10 @@ class BrainService : Service() {
                                 observations.all { it.second >= 3 } &&
                                 observations.any { !alreadyVocalized.contains(it.first) }
                             if (readyToVocalize) {
-                                observations.forEach { alreadyVocalized.add(it.first) }
                                 val samples = NeuroCoreBridge.generateLatestUtterance()
-                                if (samples.isNotEmpty()) playSelfSpeech(samples)
+                                if (samples.isNotEmpty() && playSelfSpeech(samples)) {
+                                    observations.forEach { alreadyVocalized.add(it.first) }
+                                }
                             }
                         }
                     }
@@ -162,10 +165,12 @@ class BrainService : Service() {
         }.apply { name = "NeuroCore-AutonomousLearning"; isDaemon = true; start() }
     }
 
-    private fun playSelfSpeech(samples: ShortArray) {
+    private fun playSelfSpeech(samples: ShortArray): Boolean {
+        if (!selfSpeechRequested || samples.isEmpty()) return false
         // Stop listening while speaking so the microphone cannot learn an echo loop.
         stopAudioCapture(clearRequest = false)
         var track: AudioTrack? = null
+        var completed = false
         try {
             val format = AudioFormat.Builder().setSampleRate(16000)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -174,16 +179,25 @@ class BrainService : Service() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
             track = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
+            activeSpeechTrack = track
             track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+            if (!selfSpeechRequested) return false
             track.play()
-            Thread.sleep(samples.size * 1000L / 16000L + 120L)
-            track.stop()
+            while (selfSpeechRequested && track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                Thread.sleep(50)
+            }
+            if (selfSpeechRequested) {
+                track.stop()
+                completed = true
+            }
         } catch (_: Exception) {
-            // A failed playback must not stop perception or damage saved learning.
+            // A failed or cancelled playback must not stop perception or damage saved learning.
         } finally {
             try { track?.release() } catch (_: Exception) { }
+            if (activeSpeechTrack === track) activeSpeechTrack = null
             if (running && micRequested) startAudioCapture()
         }
+        return completed
     }
 
     /**
@@ -280,6 +294,7 @@ class BrainService : Service() {
     override fun onDestroy() {
         micRequested = false
         selfSpeechRequested = false
+        try { activeSpeechTrack?.stop() } catch (_: IllegalStateException) { }
         currentMicEnabled = false
         currentSelfSpeechEnabled = false
         currentBrainRunning = false
