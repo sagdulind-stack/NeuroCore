@@ -50,3 +50,13 @@ target_include_directories(neurocore_learning_cortex_tests PRIVATE ../core/inclu
 target_compile_features(neurocore_learning_cortex_tests PRIVATE cxx_std_20)
 target_compile_options(neurocore_learning_cortex_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME neurocore_learning_cortex COMMAND neurocore_learning_cortex_tests)
+
+add_executable(neurocore_voice_synth_tests
+    voice_synth_test.cpp
+    ../core/src/voice_synth.cpp
+)
+target_include_directories(neurocore_voice_synth_tests PRIVATE ../core/include)
+target_compile_features(neurocore_voice_synth_tests PRIVATE cxx_std_20)
+target_compile_options(neurocore_voice_synth_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME neurocore_voice_synthesis COMMAND neurocore_voice_synth_tests)
+
