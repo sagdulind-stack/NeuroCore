@@ -483,7 +483,7 @@ object BrainStateStore {
             return false
         }
 
-        synchronized(NeuroCoreBridge.stateLock) {
+        return synchronized(NeuroCoreBridge.stateLock) {
             if (!NeuroCoreBridge.validateState(stagedBrain.absolutePath)) {
                 stagingRoot.deleteRecursively()
                 setStatus(context, "Файл не является совместимой резервной копией NeuroCore. Текущая память сохранена.")
