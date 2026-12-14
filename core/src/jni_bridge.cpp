@@ -149,6 +149,22 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
         std::to_string(gBrain->totalSpikes());
     return env->NewStringUTF(status.c_str());
 }
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeGraphSnapshot(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);
+ const auto& neurons=gBrain->neurons();const auto& synapses=gBrain->synapses();
+ const std::size_t n=std::min<std::size_t>(neurons.size(),2048);
+ const std::size_t e=std::min<std::size_t>(synapses.size(),4096);
+ std::vector<jfloat> values;values.reserve(2+n*2+e*3);
+ values.push_back(static_cast<float>(n));values.push_back(static_cast<float>(e));
+ std::uint64_t maxSpikes=1;for(std::size_t i=0;i<n;i++)maxSpikes=std::max(maxSpikes,neurons[i].spikeCount);
+ for(std::size_t i=0;i<n;i++)values.push_back(static_cast<float>(std::clamp((neurons[i].membranePotential+90.0)/50.0,0.0,1.0)));
+ for(std::size_t i=0;i<n;i++)values.push_back(static_cast<float>(neurons[i].spikeCount)/static_cast<float>(maxSpikes));
+ for(std::size_t i=0;i<e;i++){values.push_back(static_cast<float>(synapses[i].source));values.push_back(static_cast<float>(synapses[i].target));values.push_back(synapses[i].inhibitory?-std::abs(synapses[i].weight):synapses[i].weight);}
+ jfloatArray result=env->NewFloatArray(static_cast<jsize>(values.size()));
+ if(result&&!values.empty())env->SetFloatArrayRegion(result,0,static_cast<jsize>(values.size()),values.data());
+ return result;
+}
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeStep(JNIEnv*, jobject, jdouble dt) {
     std::lock_guard<std::mutex> lock(gMutex);
