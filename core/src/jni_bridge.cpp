@@ -402,7 +402,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeVisualRegions(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(gMutex);std::ostringstream out;
  for(const auto& r:gVisual.regions()){
-  const std::vector<float> descriptor={r.width,r.height,r.areaFraction,r.meanLuminance,r.edgeStrength};
+  const std::vector<float> descriptor(r.descriptor.begin(), r.descriptor.end());
   const auto match=gLearning.recognizeVisual(descriptor);
   if(out.tellp()>0)out<<" ; ";
   out<<r.trackId<<"|"<<match.id<<"|"<<std::fixed<<std::setprecision(3)<<match.confidence<<"|"<<match.userLabel;
@@ -582,6 +582,31 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeMemorySummary(JNIEnv* env, jobject)
         if (!summary.empty()) summary += "\n";
         summary += "A" + std::to_string(association.id) + " | response: " + association.response +
             " | repeats=" + std::to_string(association.repetitions);
+    }
+    for (const auto& sound : gLearning.sounds()) {
+        if (!summary.empty()) summary += "\n";
+        summary += "S" + std::to_string(sound.id) + " | sound: " + sound.userLabel +
+            " | grapheme=" + sound.writtenForm + " | repeats=" +
+            std::to_string(sound.repetitions) + " | frames=" +
+            std::to_string(sound.temporalPrototype.size());
+    }
+    for (const auto& phrase : gLearning.phrases()) {
+        if (!summary.empty()) summary += "\n";
+        summary += "P" + std::to_string(phrase.id) + " | learned phrase: " +
+            phrase.userMeaning + " | repeats=" + std::to_string(phrase.repetitions) +
+            " | units=" + std::to_string(phrase.soundIds.size());
+    }
+    for (const auto& visual : gLearning.visuals()) {
+        if (!summary.empty()) summary += "\n";
+        summary += "V" + std::to_string(visual.id) + " | visual: " + visual.userLabel +
+            " | repeats=" + std::to_string(visual.repetitions) +
+            " | descriptor=" + std::to_string(visual.descriptor.size());
+    }
+    for (const auto& turn : gLearning.dialogueTurns()) {
+        if (!summary.empty()) summary += "\n";
+        summary += "D" + std::to_string(turn.id) + " | dialogue: " + turn.userText +
+            " -> " + turn.learnedResponse + " | repeats=" +
+            std::to_string(turn.repetitions);
     }
     return env->NewStringUTF(summary.c_str());
 }
