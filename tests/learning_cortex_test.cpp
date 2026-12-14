@@ -8,6 +8,8 @@ int main(){
  auto p=c.teachPhrase({id},"пользовательское значение");assert(p);assert(c.recognizePhrase({id}).id==p);
  auto v=c.teachVisual("чашка",{.1F,.9F,.2F});assert(v);assert(c.recognizeVisual({.1F,.9F,.2F}).id==v);
  c.teachVoiceSample(120,130,.2F,.3F);assert(c.voiceProfile().samples==1);
+ auto turn=c.teachDialogueTurn(0,{id},"привет","Здравствуй!");assert(turn);assert(c.recallDialogueTurn(0,{id}).response=="Здравствуй!");
+ auto next=c.teachDialogueTurn(turn,{id},"как дела","Хорошо.");assert(next);assert(c.recallDialogueTurn(turn,{id}).response=="Хорошо.");
  auto path=std::filesystem::temp_directory_path()/"neurocore-learning-test.bin";assert(c.save(path));
- neurocore::LearningCortex d;assert(d.load(path));assert(d.recognizeSound(a).id==id);assert(d.recognizePhrase({id}).id==p);std::filesystem::remove(path);
+ neurocore::LearningCortex d;assert(d.load(path));assert(d.recognizeSound(a).id==id);assert(d.recognizePhrase({id}).id==p);assert(d.dialogueTurns().size()==2);assert(d.recallDialogueTurn(turn,{id}).response=="Хорошо.");std::filesystem::remove(path);
 }
