@@ -173,6 +173,26 @@ std::uint64_t LearningCortex::teachSoundSequence(const std::string& label,const 
  }
  LearnedSound sound;sound.id=nextId_++;sound.userLabel=label;sound.writtenForm=written;sound.temporalPrototype=frames;sound.prototype=averageSequence(frames);sounds_.push_back(std::move(sound));return sounds_.back().id;
 }
+std::vector<std::uint64_t> LearningCortex::composeWrittenForm(const std::string& text) const {
+ if(text.empty()||text.size()>256)return {};
+ std::vector<std::uint64_t> result;
+ std::size_t position=0;
+ while(position<text.size()){
+  const LearnedSound* best=nullptr;
+  for(const auto& sound:sounds_){
+   const auto& form=sound.writtenForm;
+   if(form.empty()||form.size()>text.size()-position)continue;
+   if(text.compare(position,form.size(),form)!=0)continue;
+   if(!best||form.size()>best->writtenForm.size()||
+      (form.size()==best->writtenForm.size()&&sound.repetitions>best->repetitions))best=&sound;
+  }
+  if(!best)return {};
+  result.push_back(best->id);
+  if(result.size()>64)return {};
+  position+=best->writtenForm.size();
+ }
+ return result;
+}
 std::uint64_t LearningCortex::teachPhrase(const std::vector<std::uint64_t>&ids,const std::string&meaning){
  if(ids.empty()||ids.size()>128||meaning.size()>4096)return 0;
  for(auto id:ids)if(std::none_of(sounds_.begin(),sounds_.end(),[&](const auto&s){return s.id==id;}))return 0;
