@@ -38,6 +38,7 @@ std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
 std::vector<neurocore::NeuronId> gLastUtteranceCue;
 std::vector<neurocore::NeuronId> gVisualCue;
 std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;\nstd::deque<neurocore::AcousticPattern> gRecentAcousticSegments;
+neurocore::AcousticPattern summarizeSegment(const neurocore::AcousticSegment& segment);
 
 std::string toUtf8(JNIEnv* env, jstring value) {
     if (!value) return {};
@@ -472,6 +473,16 @@ neurocore::AcousticPattern summarizeSegment(const neurocore::AcousticSegment& se
     for(auto x:raw){if(x<=0)return {};ids.push_back(static_cast<std::uint64_t>(x));}
     return ids;
 }
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentSegment(JNIEnv* env,jobject,jstring label,jstring written){
+ const auto l=toUtf8(env,label),w=toUtf8(env,written);if(l.empty())return 0;
+ std::lock_guard<std::mutex> lock(gMutex);if(gRecentAcousticSegments.empty())return 0;
+ return static_cast<jlong>(gLearning.teachSound(l,w,gRecentAcousticSegments.back()));
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecentSegmentStatus(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);return env->NewStringUTF(std::to_string(gRecentAcousticSegments.size()).c_str());
 }
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachSound(JNIEnv* env,jobject,jstring label,jstring written,jintArray cueArray){
