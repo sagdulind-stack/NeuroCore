@@ -6,7 +6,9 @@ object NeuroCoreBridge {
     private val loaded = try { System.loadLibrary("neurocore"); true }
         catch (_: UnsatisfiedLinkError) { false }
 
-    external fun nativeTeachRecentSegment(label: String, written: String): Long\n    external fun nativeRecentSegmentStatus(): String\n    external fun nativeTeachSound(label: String, written: String, cue: IntArray): Long
+    external fun nativeTeachRecentSegment(label: String, written: String): Long
+    external fun nativeRecentSegmentStatus(): String
+    external fun nativeTeachSound(label: String, written: String, cue: IntArray): Long
     external fun nativeRecognizeSound(cue: IntArray): String
     external fun nativeTeachRecentDialogue(userText: String, response: String): Long
     external fun nativeRecallRecentDialogue(): String
@@ -41,7 +43,9 @@ object NeuroCoreBridge {
     external fun nativeSaveState(path: String): Boolean
     external fun nativeLoadState(path: String): Boolean
 
-    fun teachRecentSegment(label: String, written: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentSegment(label, written) } else 0L\n    fun recentSegmentStatus(): String = if (loaded) synchronized(stateLock) { nativeRecentSegmentStatus() } else "0"\n    fun teachSound(label: String, written: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachSound(label, written, cue) } else 0L
+    fun teachRecentSegment(label: String, written: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentSegment(label, written) } else 0L
+    fun recentSegmentStatus(): String = if (loaded) synchronized(stateLock) { nativeRecentSegmentStatus() } else "0"
+    fun teachSound(label: String, written: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachSound(label, written, cue) } else 0L
     fun recognizeSound(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecognizeSound(cue) } else "0|0||"
     fun teachRecentDialogue(userText: String, response: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentDialogue(userText, response) } else 0L
     fun recallRecentDialogue(): String = if (loaded) synchronized(stateLock) { nativeRecallRecentDialogue() } else "0|0|"
