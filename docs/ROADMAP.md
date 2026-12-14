@@ -78,7 +78,7 @@
 - [x] Add a live zoomable/pannable neuron-synapse visualizer and individual engram editing; richer memory browsing and learning diagnostics remain outstanding
 - [x] Add live app-process CPU/RAM, native heap, battery/thermal, estimated whole-device power/energy and native step/audio/vision latency diagnostics
 - [ ] Run controlled repeatable throughput, per-stage latency and energy benchmarks; live timing estimates are present but are not a benchmark
-- [x] Archive both neural-graph checkpoints and LearningCortex snapshots in the append-only 90 GiB shard store with verification and recovery; [ ] replace the 256 MiB native whole-payload checkpoint with a true streaming/sharded graph serializer and transactional restore
+- [x] Archive both neural-graph checkpoints and LearningCortex snapshots in the append-only 90 GiB shard store with verification, paired-generation manifests and recovery; [ ] replace the 256 MiB native whole-payload checkpoint with a true streaming/sharded graph serializer and transactional restore
 - [ ] Cross-platform state-format tests and later desktop front ends
 
 No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target-device test has been executed.
