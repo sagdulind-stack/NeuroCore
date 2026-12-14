@@ -20,6 +20,7 @@ struct LearnedSound {
     std::string userLabel;       // e.g. user-entered "А" or "ма"
     std::string writtenForm;     // user-entered grapheme/word
     AcousticPattern prototype{};
+    std::vector<AcousticPattern> temporalPrototype;
     std::uint32_t repetitions{1};
 };
 struct SoundMatch { std::uint64_t id{}; float confidence{}; std::string userLabel; std::string writtenForm; };
@@ -51,6 +52,8 @@ public:
     std::uint64_t teachSound(const std::string& userLabel, const std::string& writtenForm,
                              const AcousticPattern& pattern);
     SoundMatch recognizeSound(const AcousticPattern& pattern) const;
+    std::uint64_t teachSoundSequence(const std::string& userLabel, const std::string& writtenForm, const std::vector<AcousticPattern>& frames);
+    SoundMatch recognizeSoundSequence(const std::vector<AcousticPattern>& frames) const;
     std::uint64_t teachPhrase(const std::vector<std::uint64_t>& soundIds,
                               const std::string& userMeaning);
     PhraseMatch recognizePhrase(const std::vector<std::uint64_t>& soundIds) const;
