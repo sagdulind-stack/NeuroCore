@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
                         HorizontalDivider()
                         Text("Обучение многоходовому диалогу", style = MaterialTheme.typography.titleLarge)
                         Text("Каждый ход связан с выбранным родительским ходом. Можно продолжать разные ветви или вернуться к корню (0). Это память контекста, а не свободное рассуждение.")
-                        Text("Текущий родительский ход: \${dialogueContextDisplay}")
+                        Text("Текущий родительский ход: ${dialogueContextDisplay}")
                         OutlinedTextField(value = dialogueContextInput, onValueChange = { dialogueContextInput = it.filter(Char::isDigit) },
                             label = { Text("ID родительского хода (0 — корень)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -349,7 +349,7 @@ class MainActivity : ComponentActivity() {
                                 teachingMessage = "Контекст сброшен к корню диалога."
                             }, modifier = Modifier.weight(1f)) { Text("Сбросить") }
                         }
-                        Text("Каждый обученный ход связывается с предыдущим ходом. Это память контекста и пользовательских ответов, а не свободное рассуждение.")
+                        Text("Текущий звук ищется только среди ответов, привязанных к выбранному родительскому ходу. Для нового ответвления выбери другой ID.")
                         OutlinedTextField(value = dialogueUserText, onValueChange = { dialogueUserText = it },
                             label = { Text("Текст текущего хода пользователя") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = dialogueResponse, onValueChange = { dialogueResponse = it },
