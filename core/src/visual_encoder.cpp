@@ -102,6 +102,32 @@ std::vector<VisualRegion> VisualEncoder::detectAndTrackRegions(const std::uint8_
         r.areaFraction=static_cast<float>(queue.size())/static_cast<float>(area);
         r.meanLuminance=static_cast<float>(std::clamp(0.5+(lum/static_cast<double>(queue.size())-mean)/(6.0*globalStd),0.0,1.0));
         r.edgeStrength=static_cast<float>(std::clamp(edgeSum/(queue.size()*std::max(48.0,globalStd*3.0)),0.0,1.0));
+        r.descriptor[0]=r.width;r.descriptor[1]=r.height;r.descriptor[2]=r.areaFraction;
+        std::array<float,8> luminanceHistogram{},orientationHistogram{},occupancy{};
+        double orientationTotal=0.0;
+        const double boxW=std::max<std::size_t>(1,maxX-minX+1),boxH=std::max<std::size_t>(1,maxY-minY+1);
+        for(const auto pixelIndex:queue){
+            const std::size_t px=pixelIndex%w,py=pixelIndex/w;
+            const float normalized=static_cast<float>(std::clamp(0.5+(static_cast<double>(p[pixelIndex])-mean)/(6.0*globalStd),0.0,1.0));
+            const std::size_t lumBin=std::min<std::size_t>(7,static_cast<std::size_t>(normalized*8.0F));
+            luminanceHistogram[lumBin]+=1.0F;
+            const int gx=static_cast<int>(p[std::min(w-1,px+1)+py*w])-static_cast<int>(p[(px?px-1:px)+py*w]);
+            const int gy=static_cast<int>(p[px+std::min(h-1,py+1)*w])-static_cast<int>(p[px+(py?py-1:py)*w]);
+            const double magnitude=std::sqrt(static_cast<double>(gx*gx+gy*gy));
+            double angle=std::atan2(static_cast<double>(gy),static_cast<double>(gx));
+            if(angle<0)angle+=2.0*3.14159265358979323846;
+            const std::size_t edgeBin=std::min<std::size_t>(7,static_cast<std::size_t>(angle/(2.0*3.14159265358979323846)*8.0));
+            orientationHistogram[edgeBin]+=static_cast<float>(magnitude);orientationTotal+=magnitude;
+            const std::size_t cellX=std::min<std::size_t>(3,static_cast<std::size_t>((px-minX)/boxW*4.0));
+            const std::size_t cellY=std::min<std::size_t>(1,static_cast<std::size_t>((py-minY)/boxH*2.0));
+            occupancy[cellY*4+cellX]+=1.0F;
+        }
+        const float regionPixels=static_cast<float>(queue.size());
+        for(std::size_t bin=0;bin<8;bin++){
+            r.descriptor[3+bin]=luminanceHistogram[bin]/regionPixels;
+            r.descriptor[11+bin]=orientationTotal>0.0?static_cast<float>(orientationHistogram[bin]/orientationTotal):0.0F;
+            r.descriptor[19+bin]=occupancy[bin]/regionPixels;
+        }
         found.push_back(r);
     }
     std::sort(found.begin(),found.end(),[](const auto&a,const auto&b){return a.areaFraction>b.areaFraction;});
