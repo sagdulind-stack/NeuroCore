@@ -264,6 +264,7 @@ class MainActivity : ComponentActivity() {
                             Switch(cameraEnabled, onCheckedChange = { if (it) requestCamera() else stopCamera() })
                         }
                         Text(cameraStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("При включённой камере NeuroCore автоматически запоминает редкие низкоуровневые зрительные образцы без названий. Позже можно подписать выбранную область вручную. Камера не записывает фото или видео.", style = MaterialTheme.typography.bodySmall)
                         Text("Выделенные визуальные области и треки", style = MaterialTheme.typography.titleMedium)
                         Text(visualRegionText, style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(value = visualTrackInput, onValueChange = { visualTrackInput = it.filter(Char::isDigit) },
