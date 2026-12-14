@@ -66,6 +66,7 @@ public:
                           float measuredSpectralTilt, float targetSpectralTilt);
     VoiceProfile voiceProfile() const noexcept { return voice_; }
     const std::vector<LearnedSound>& sounds() const noexcept { return sounds_; }
+    const LearnedSound* findSound(std::uint64_t id) const noexcept;
     const std::vector<PhraseTrace>& phrases() const noexcept { return phrases_; }
     const std::vector<VisualPrototype>& visuals() const noexcept { return visuals_; }
     bool save(const std::filesystem::path& file) const;
