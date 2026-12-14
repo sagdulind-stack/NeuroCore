@@ -60,8 +60,10 @@ std::vector<VisualRegion> VisualEncoder::detectAndTrackRegions(const std::uint8_
     if(!p||w<8||h<8||w>(16U*1024U*1024U)/h){regions_.clear();return found;}
     const std::size_t area=w*h;
     double mean=0.0;for(std::size_t i=0;i<area;i++)mean+=p[i];mean/=static_cast<double>(area);
+    double variance=0.0;for(std::size_t i=0;i<area;i++){const double delta=p[i]-mean;variance+=delta*delta;}
+    const double globalStd=std::max(8.0,std::sqrt(variance/static_cast<double>(area)));
     std::vector<std::uint8_t> mask(area,0),visited(area,0);
-    const double threshold=std::max(18.0, std::sqrt(std::max(0.0,mean*(255.0-mean)))*0.22);
+    const double threshold=std::max(18.0, globalStd*0.42);
     for(std::size_t y=1;y+1<h;y++)for(std::size_t x=1;x+1<w;x++){
         const std::size_t i=y*w+x;
         const double contrast=std::abs(static_cast<double>(p[i])-mean);
@@ -98,8 +100,8 @@ std::vector<VisualRegion> VisualEncoder::detectAndTrackRegions(const std::uint8_
         r.width=static_cast<float>(maxX-minX+1)/static_cast<float>(w);
         r.height=static_cast<float>(maxY-minY+1)/static_cast<float>(h);
         r.areaFraction=static_cast<float>(queue.size())/static_cast<float>(area);
-        r.meanLuminance=static_cast<float>(lum/(255.0*queue.size()));
-        r.edgeStrength=static_cast<float>(std::min(1.0,edgeSum/(255.0*queue.size())));
+        r.meanLuminance=static_cast<float>(std::clamp(0.5+(lum/static_cast<double>(queue.size())-mean)/(6.0*globalStd),0.0,1.0));
+        r.edgeStrength=static_cast<float>(std::clamp(edgeSum/(queue.size()*std::max(48.0,globalStd*3.0)),0.0,1.0));
         found.push_back(r);
     }
     std::sort(found.begin(),found.end(),[](const auto&a,const auto&b){return a.areaFraction>b.areaFraction;});
