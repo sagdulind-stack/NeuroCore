@@ -23,6 +23,7 @@ object NeuroCoreBridge {
     external fun nativeRecognizePhrase(soundIds: LongArray): String
     external fun nativeTeachVisual(label: String, cue: IntArray): Long
     external fun nativeRecognizeVisual(cue: IntArray): String
+    external fun nativeObserveVisualFrame(): Long
     external fun nativeTeachVoiceSample(measuredPitch: Float, targetPitch: Float, measuredTilt: Float, targetTilt: Float)
     external fun nativeSaveLearning(path: String): Boolean
     external fun nativeLoadLearning(path: String): Boolean
@@ -80,6 +81,7 @@ object NeuroCoreBridge {
     fun recognizePhrase(ids: LongArray): String = if (loaded) synchronized(stateLock) { nativeRecognizePhrase(ids) } else "0|0|"
     fun teachVisual(label: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachVisual(label, cue) } else 0L
     fun recognizeVisual(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecognizeVisual(cue) } else "0|0|"
+    fun observeVisualFrame(): Long = if (loaded) synchronized(stateLock) { nativeObserveVisualFrame() } else 0L
     fun teachVoiceSample(measuredPitch: Float, targetPitch: Float, measuredTilt: Float, targetTilt: Float) { if (loaded) synchronized(stateLock) { nativeTeachVoiceSample(measuredPitch, targetPitch, measuredTilt, targetTilt) } }
     fun saveLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeSaveLearning(path) }
     fun loadLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeLoadLearning(path) }
