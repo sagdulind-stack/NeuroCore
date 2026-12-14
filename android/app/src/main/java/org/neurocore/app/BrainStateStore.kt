@@ -274,9 +274,14 @@ object BrainStateStore {
                 if (isZip) {
                     var total = 0L
                     var sawBrain = false
+                    var entryCount = 0
+                    val seenEntries = mutableSetOf<String>()
                     ZipInputStream(pushback.buffered()).use { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
+                            entryCount++
+                            if (entryCount > 4 || !seenEntries.add(entry.name))
+                                throw IllegalArgumentException("Слишком много или повторяются файлы резервной копии.")
                             if (!entry.isDirectory) {
                                 val target = when (entry.name) {
                                     "state.bin" -> stagedBrain.also { sawBrain = true }
