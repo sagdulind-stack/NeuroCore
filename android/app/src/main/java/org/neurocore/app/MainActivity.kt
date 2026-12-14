@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
             var memoryEditMessage by remember { mutableStateOf("") }
             var liveRecognition by remember { mutableStateOf("Ожидаю включения микрофона.") }
             var liveSequence by remember { mutableStateOf("") }
+            var liveSpelling by remember { mutableStateOf("") }
             var liveCueCount by remember { mutableIntStateOf(0) }
             var voiceMessage by remember { mutableStateOf("Голос пока умеет создавать только первый гласный звук.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
@@ -182,6 +183,7 @@ class MainActivity : ComponentActivity() {
                         while (micEnabled && brainRunning) {
                             val currentCue = NeuroCoreBridge.recentCue()
                             liveSequence = NeuroCoreBridge.recentSequence()
+                            liveSpelling = NeuroCoreBridge.recentSpelling()
                             liveCueCount = currentCue.size
                             if (currentCue.isNotEmpty()) {
                                 val parts = (if (teachingResponseMode)
@@ -275,6 +277,7 @@ class MainActivity : ComponentActivity() {
                             style = MaterialTheme.typography.labelMedium)
                         Text(liveRecognition, style = MaterialTheme.typography.bodyLarge)
                         if (liveSequence.isNotBlank()) Text("Последовательность выученных слов: $liveSequence", style = MaterialTheme.typography.bodyLarge)
+                        if (liveSpelling.isNotBlank()) Text("Сборка выученных букв/знаков: $liveSpelling", style = MaterialTheme.typography.bodyLarge)
                         Text("Говори слова по одному с паузой не менее 450 мс — мозг пока соединяет только отдельно зафиксированные знакомые слова.")
                         Text("Активных слуховых и зрительных признаков: $liveCueCount (до 512)",
                             style = MaterialTheme.typography.bodySmall)
