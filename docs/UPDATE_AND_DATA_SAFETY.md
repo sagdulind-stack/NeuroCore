@@ -24,7 +24,7 @@ Android storage currently:
 
 ## User-controlled backup
 
-The Android UI provides export and restore through the system document picker. Export creates a standalone `.ncr` file outside app-private storage. Restore validates the file before installing it.
+The Android UI provides export and restore through the system document picker. A `.ncr` backup is a ZIP container holding the neural checkpoint and the `LearningCortex` sidecar together; restore validates both parts before installing them. Legacy raw neural checkpoints are still accepted only when they cannot silently replace an existing learning sidecar.
 
 `android:allowBackup="false"` remains intentional for now: system cloud/device backup is not assumed to be available or appropriate for potentially large learned data. The user-controlled export is the recovery route before uninstalling, clearing app data, changing devices, or changing the signing identity.
 
@@ -44,4 +44,4 @@ No APK, Gradle, CMake, NDK or runtime test has been executed for the current sou
 
 
 ## 90 GiB learning store
-The learning-data quota is 90 GiB (not preallocated). Large records use separate 64 MiB immutable shards, SHA-256 verification and a transactional manifest. The compact native brain checkpoint remains limited to 256 MiB until the streaming neural-graph serializer is implemented. Keep app ID and signing certificate unchanged for in-place upgrades; export a backup before uninstalling or clearing app data.
+The learning-data quota is 90 GiB (not preallocated). The append-only store uses 64 MiB immutable shards, SHA-256 verification, a transactional version-2 manifest (with version-1 compatibility), and counts orphaned shard files against quota after interrupted writes. `LearningCortex` snapshots are archived by content hash and can recover a missing/corrupt sidecar when the primary neural checkpoint is valid. This is not yet a full neural-graph shard serializer: the native brain checkpoint and its import path remain limited to roughly 256 MiB. The neuron/synapse graph is therefore not yet covered by the 90 GiB archive. Keep app ID and signing certificate unchanged for in-place upgrades; export a backup before uninstalling or clearing app data.
