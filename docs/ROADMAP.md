@@ -95,7 +95,7 @@ No Gradle, CMake, NDK, APK or desktop build has been run. No host test or target
 - [ ] Build a semantic visual descriptor producer; current 8x8 appearance descriptors and five-value region descriptors remain low-level
 - [x] Archive the existing native neural checkpoint as 64 MiB verified shard chunks and restore a verified snapshot if local copies fail; [ ] replace the 256 MiB native checkpoint format with a truly streaming/sharded graph serializer and transactional restore
 - [x] Add temporal acoustic sequence alignment, explicit user-taught grapheme mapping and branch-aware multi-turn retrieval; [ ] add validated phoneme/letter alignment, self-supervised learning and generative reasoning
-- [x] Add grayscale connected-component region segmentation, centroid/shape tracking and user-labelled region prototypes; [ ] add semantic object recognition and robust tracking across angle, lighting and occlusion
+- [x] Add grayscale connected-component region segmentation, centroid/shape tracking and user-labelled 27-value region prototypes; [ ] add semantic object recognition and robust tracking across angle, lighting and occlusion
 - [ ] Implement a full trainable neural vocoder/TTS; current voice profile is only adaptation metadata
 
 
