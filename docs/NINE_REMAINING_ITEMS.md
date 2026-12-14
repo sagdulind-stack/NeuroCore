@@ -17,10 +17,10 @@ This document separates the **minimum first-learning-stage foundation** from the
 **Required for completion:** many-to-many sound/grapheme alignment, correction and ambiguity handling, word-boundary learning, held-out evaluation, and a user-visible distinction between a directly taught mapping and a generalized mapping. Automatic alphabet discovery cannot be inferred from manually entered labels.
 **Status:** supervised mapping exists; generalized grapheme learning is not complete.
 
-## 4. Natural speech synthesis
-**Current state:** a procedural vowel and approximate spectral/pitch reconstruction of learned units exist.
-**Required for completion:** voiced/unvoiced excitation, trainable time-varying spectral envelope, consonant transitions, coarticulation, prosody, duration modelling, and listening evaluation across speakers and unseen taught phrases. Concatenating units is not natural TTS.
-**Status:** sound prototype only; not complete.
+## 4. Word-level learned speech
+**First-learning stage:** the synthesizer reconstructs stored acoustic prototypes frame by frame, smooths joins, composes a recent utterance from recognized learned units, and composes an optional typed word through longest-match lookup over written forms explicitly taught by the user. Unknown chunks are not guessed.
+**Later:** natural consonant articulation, coarticulation, prosody, stable speaker identity, robust phoneme segmentation and listening evaluation remain research work.
+**Status:** the first user-taught word-composition path is implemented in source; natural TTS is not claimed.
 
 ## 5. Self-generated speech and learned meaning
 **First-learning stage:** autonomous playback can attempt newly observed learned acoustic sequences after repeated observations; user-taught sound units can be assembled into a word through explicit written-form mappings. Existing phrase and dialogue associations preserve user-taught meaning and context.
