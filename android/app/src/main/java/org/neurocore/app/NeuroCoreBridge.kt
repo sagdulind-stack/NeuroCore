@@ -8,6 +8,7 @@ object NeuroCoreBridge {
 
     external fun nativeTeachRecentSegment(label: String, written: String): Long
     external fun nativeRecentSegmentStatus(): String
+    external fun nativeRecognizeRecentSegment(): String
     external fun nativeTeachSound(label: String, written: String, cue: IntArray): Long
     external fun nativeRecognizeSound(cue: IntArray): String
     external fun nativeTeachRecentDialogue(userText: String, response: String): Long
@@ -16,6 +17,7 @@ object NeuroCoreBridge {
     external fun nativeSetDialogueContext(id: Long): Boolean
     external fun nativeResetDialogueContext()
     external fun nativeTeachRecentPhrase(meaning: String): Long
+    external fun nativeRecognizeRecentPhrase(): String
     external fun nativeTeachPhrase(soundIds: LongArray, meaning: String): Long
     external fun nativeRecognizePhrase(soundIds: LongArray): String
     external fun nativeTeachVisual(label: String, cue: IntArray): Long
@@ -49,6 +51,7 @@ object NeuroCoreBridge {
 
     fun teachRecentSegment(label: String, written: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentSegment(label, written) } else 0L
     fun recentSegmentStatus(): String = if (loaded) synchronized(stateLock) { nativeRecentSegmentStatus() } else "0"
+    fun recognizeRecentSegment(): String = if (loaded) synchronized(stateLock) { nativeRecognizeRecentSegment() } else "0|0||"
     fun teachSound(label: String, written: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachSound(label, written, cue) } else 0L
     fun recognizeSound(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecognizeSound(cue) } else "0|0||"
     fun teachRecentDialogue(userText: String, response: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentDialogue(userText, response) } else 0L
@@ -57,6 +60,7 @@ object NeuroCoreBridge {
     fun setDialogueContext(id: Long): Boolean = loaded && synchronized(stateLock) { nativeSetDialogueContext(id) }
     fun resetDialogueContext() { if (loaded) synchronized(stateLock) { nativeResetDialogueContext() } }
     fun teachRecentPhrase(meaning: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentPhrase(meaning) } else 0L
+    fun recognizeRecentPhrase(): String = if (loaded) synchronized(stateLock) { nativeRecognizeRecentPhrase() } else "0|0|"
     fun teachPhrase(ids: LongArray, meaning: String): Long = if (loaded) synchronized(stateLock) { nativeTeachPhrase(ids, meaning) } else 0L
     fun recognizePhrase(ids: LongArray): String = if (loaded) synchronized(stateLock) { nativeRecognizePhrase(ids) } else "0|0|"
     fun teachVisual(label: String, cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeTeachVisual(label, cue) } else 0L
