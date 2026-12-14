@@ -530,10 +530,24 @@ object BrainStateStore {
                 setStatus(context, "Импорт не завершён. Резервные поколения не удалены; приложение остановило дальнейшее сохранение для защиты данных.")
                 return false
             }
+            if (!stagedLearning.exists()) {
+                if (!NeuroCoreBridge.saveLearning(learn.absolutePath)) {
+                    activeStateLoaded = false
+                    setStatus(context, "Нейронная сеть загружена, но не удалось создать пустой обучающий профиль для согласованной пары.")
+                    return false
+                }
+                FileOutputStream(learn, true).use { it.fd.sync() }
+            }
             restoreDialogueContext(context)
             activeStateLoaded = true
+            val graphArchived = archiveSnapshot(context, main, "neural-graph")
+            val learningArchived = archiveSnapshot(context, learn, "learning-cortex")
+            val pairArchived = graphArchived && learningArchived && archiveSnapshotPair(context)
             try { writeMetadata(context) } catch (_: Exception) { }
-            setStatus(context, "Нейронная сеть и весь приложенный обучающий профиль успешно восстановлены.")
+            setStatus(context, if (graphArchived && learningArchived && pairArchived)
+                "Нейронная сеть и весь приложенный обучающий профиль успешно восстановлены и архивированы."
+            else
+                "Локальная пара успешно восстановлена, но архивная пара не обновилась. Проверь свободное место и манифест.")
             true
         }
     }
