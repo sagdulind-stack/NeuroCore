@@ -206,3 +206,4 @@ object LearningShardStore {
         Files.move(temp.toPath(), target.toPath(),
             StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
+}
