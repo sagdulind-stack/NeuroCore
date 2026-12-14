@@ -46,6 +46,15 @@ object LearningShardStore {
         root(context).listFiles { _, name -> isChunkFile(name) }?.isNotEmpty() == true
 
     @Synchronized
+    fun hasOrphanedShardFiles(context: Context): Boolean {
+        val records = readRecords(context)
+        val known = records.mapTo(HashSet()) { it.id }
+        return root(context).listFiles { _, name -> isChunkFile(name) }?.any { file ->
+            !file.name.startsWith("manifest") && file.name.substringBefore('.') !in known
+        } == true
+    }
+
+    @Synchronized
     fun latestRecord(context: Context, kind: String): Record? = readRecords(context).lastOrNull { it.kind == kind }
 
     @Synchronized
