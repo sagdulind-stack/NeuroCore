@@ -76,6 +76,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             var teachingLabel by remember { mutableStateOf("") }
             var phraseMeaning by remember { mutableStateOf("") }
+            var visualTrackInput by remember { mutableStateOf("") }
+            var visualRegionLabel by remember { mutableStateOf("") }
+            var visualRegionText by remember { mutableStateOf("Объекты пока не выделены.") }
             var dialogueUserText by remember { mutableStateOf("") }
             var dialogueResponse by remember { mutableStateOf("") }
             var dialogueContextInput by remember { mutableStateOf("0") }
@@ -100,6 +103,7 @@ class MainActivity : ComponentActivity() {
                         delay(1000)
                         dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
                         if (!dialogueContextTouched) dialogueContextInput = dialogueContextDisplay.toString()
+                        if (cameraEnabled) visualRegionText = NeuroCoreBridge.visualRegionSummary().ifBlank { "Выделенных регионов пока нет." }
                         val wall = SystemClock.elapsedRealtime()
                         val cpu = Process.getElapsedCpuTime()
                         val cpuPercent = if (wall > previousWall)
@@ -208,6 +212,21 @@ class MainActivity : ComponentActivity() {
                             Switch(cameraEnabled, onCheckedChange = { if (it) requestCamera() else stopCamera() })
                         }
                         Text(cameraStatus, style = MaterialTheme.typography.bodySmall)
+                        Text("Выделенные визуальные области и треки", style = MaterialTheme.typography.titleMedium)
+                        Text(visualRegionText, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(value = visualTrackInput, onValueChange = { visualTrackInput = it.filter(Char::isDigit) },
+                            label = { Text("ID визуального трека") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = visualRegionLabel, onValueChange = { visualRegionLabel = it },
+                            label = { Text("Название выделенной области") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            val track = visualTrackInput.toLongOrNull() ?: 0L
+                            val id = if (visualRegionLabel.isNotBlank()) NeuroCoreBridge.teachVisualRegion(visualRegionLabel.trim(), track) else 0L
+                            val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                            storageMessage = BrainStateStore.status(this@MainActivity)
+                            teachingMessage = if (saved) "Визуальная область обучена как «" + visualRegionLabel.trim() + "» (№" + id + ")."
+                                else "Не удалось обучить область: проверь ID активного трека и подпись."
+                        }, enabled = cameraEnabled && visualTrackInput.isNotBlank() && visualRegionLabel.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()) { Text("Обучить выделенную визуальную область") }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Слуховой вход — микрофон")
                             Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
