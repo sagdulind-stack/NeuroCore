@@ -27,6 +27,7 @@ object NeuroCoreBridge {
     external fun nativeLoadLearning(path: String): Boolean
     external fun nativeValidateLearning(path: String): Boolean
     external fun nativeStatus(): String
+    external fun nativeTimingSnapshot(): String
     external fun nativeGraphSnapshot(): FloatArray
     external fun nativeGenerateVoice(durationMs: Int): ShortArray
     external fun nativeGenerateRecentSegment(): ShortArray
@@ -83,6 +84,7 @@ object NeuroCoreBridge {
     fun generateRecentSegment(): ShortArray = if (loaded) synchronized(stateLock) { nativeGenerateRecentSegment() } else shortArrayOf()
     fun generateRecentPhrase(): ShortArray = if (loaded) synchronized(stateLock) { nativeGenerateRecentPhrase() } else shortArrayOf()
     fun graphSnapshot(): FloatArray = if (loaded) synchronized(stateLock) { nativeGraphSnapshot() } else floatArrayOf()
+    fun timingSummary(): String = if (loaded) synchronized(stateLock) { nativeTimingSnapshot() } else "native timings unavailable"
     fun status(): String = if (loaded) synchronized(stateLock) { nativeStatus() }
         else "Исходники ядра добавлены; нативная библиотека появится после разрешённой сборки."
     fun step(dt: Double) { if (loaded) synchronized(stateLock) { nativeStep(dt) } }
