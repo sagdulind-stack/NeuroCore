@@ -25,6 +25,7 @@ data class DrawingLessonRecord(
  */
 class DrawingLessonStore(private val context: Context) {
     private val maxMediaBytes = 80L * 1024L * 1024L
+    private val maxLessonMediaBytes = 512L * 1024L * 1024L
     private val root = File(context.filesDir, "drawing_lessons").apply { mkdirs() }
     private val mediaDir = File(root, "media").apply { mkdirs() }
     private val draftFile = File(root, "draft.properties")
@@ -34,6 +35,8 @@ class DrawingLessonStore(private val context: Context) {
         val extension = context.contentResolver.getType(uri)?.substringAfterLast('/')?.takeIf { it.matches(Regex("[A-Za-z0-9.+-]{1,12}")) }
             ?: if (isVideo) "mp4" else "img"
         val name = "${UUID.randomUUID()}.$extension"
+        val currentMediaBytes = mediaDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        require(currentMediaBytes < maxLessonMediaBytes) { "Достигнут общий лимит медиауроков 512 МБ. Удали ненужные материалы через управление уроками." }
         val target = File(mediaDir, name)
         try {
             context.contentResolver.openInputStream(uri).use { input ->
@@ -45,6 +48,7 @@ class DrawingLessonStore(private val context: Context) {
                             val count = source.read(buffer)
                             if (count < 0) break
                             total += count
+                            require(currentMediaBytes + total <= maxLessonMediaBytes) { "Общий лимит медиауроков — 512 МБ." }
                             require(total <= maxMediaBytes) { "Файл слишком большой: предел одного видео или изображения — 80 МБ." }
                             output.write(buffer, 0, count)
                         }
