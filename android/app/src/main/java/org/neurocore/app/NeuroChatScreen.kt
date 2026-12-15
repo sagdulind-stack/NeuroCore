@@ -236,6 +236,7 @@ fun NeuroChatScreen(
     var showTrainingPanel by remember { mutableStateOf(false) }
     var trainingText by remember { mutableStateOf("") }
     var trainingBusy by remember { mutableStateOf(false) }
+    var neuralTrainingSteps by remember { mutableStateOf(0L) }
     val voiceController = remember { NeuroChatVoiceController(context) }
     val chatListState = rememberLazyListState()
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
@@ -245,6 +246,7 @@ fun NeuroChatScreen(
             val trained = NeuroLanguageModelBridge.trainNewExamples(context, existing)
             chatStatus = if (trained) "Собственная нейросеть NeuroCore проверила новые учебные примеры." else "Не удалось обучить собственную нейросеть на новых примерах."
         }
+        neuralTrainingSteps = NeuroLanguageModelBridge.trainedSteps(context)
     }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
@@ -339,6 +341,11 @@ fun NeuroChatScreen(
         Text(
             "Ответы формирует собственная обучаемая нейросеть NeuroCore. Она начинает с пустых весов и учится на примерах, которые ты ей передаёшь. Это компактная локальная языковая сеть, а не Qwen и не готовая облачная модель.",
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "Шаги обучения собственной языковой сети: $neuralTrainingSteps",
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(
@@ -484,6 +491,7 @@ fun NeuroChatScreen(
                         chatStatus = "Проверяю ресурсы и обучаю собственную языковую сеть…"
                         val ok = NeuroLanguageModelBridge.train(context, trainingText, 1)
                         trainingBusy = false
+                        neuralTrainingSteps = NeuroLanguageModelBridge.trainedSteps(context)
                         chatStatus = if (ok) {
                             trainingText = ""
                             "Новый текст обработан и веса NeuroCore сохранены."
