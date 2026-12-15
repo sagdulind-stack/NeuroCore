@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -85,9 +86,7 @@ struct Model {
    if(token==0||token=='\n'||token=='\r')break;out.push_back((char)token);
    float next[H];for(int j=0;j<H;j++){float z=bh[j];for(int k=0;k<E;k++)z+=wx[j*E+k]*emb[token*E+k];for(int k=0;k<H;k++)z+=wh[j*H+k]*state[k];next[j]=std::tanh(z);}std::copy(next,next+H,state.begin());
   }
-  while(!out.empty() && ((unsigned char)out.back()&0xC0)==0x80)out.pop_back();
-  while(!out.empty() && ((unsigned char)out.back()&0xC0)==0xC0)out.pop_back();
-  return out;
+  std::string valid;\n  for(size_t i=0;i<out.size();){\n   unsigned char b=(unsigned char)out[i]; size_t count=b<0x80?1:(b>=0xC2&&b<=0xDF?2:(b>=0xE0&&b<=0xEF?3:(b>=0xF0&&b<=0xF4?4:0)));\n   if(count==0||i+count>out.size()){i++;continue;}\n   bool ok=true; for(size_t j=1;j<count;j++)if(((unsigned char)out[i+j]&0xC0)!=0x80)ok=false;\n   if(ok){valid.append(out,i,count);i+=count;}else i++;\n  }\n  return valid;
  }
 };
 std::mutex mutex; Model model; std::string loadedPath;
@@ -102,4 +101,4 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_neurocore_app_NeuroLanguageModelBr
  std::lock_guard<std::mutex>l(mutex);auto p=str(e,path);if(loadedPath!=p){model=Model();model.load(p);loadedPath=p;}
  auto result=model.generate(str(e,prompt),std::clamp((int)maxTokens,1,500));return e->NewStringUTF(result.c_str());
 }
-extern "C" JNIEXPORT jlong JNICALL Java_org_neurocore_app_NeuroLanguageModelBridge_nativeTrainedSteps(JNIEnv*,jobject,jstring){std::lock_guard<std::mutex>l(mutex);return (jlong)model.trained;}
+extern "C" JNIEXPORT jlong JNICALL Java_org_neurocore_app_NeuroLanguageModelBridge_nativeTrainedSteps(JNIEnv*e,jobject,jstring path){std::lock_guard<std::mutex>l(mutex);auto p=str(e,path);if(loadedPath!=p){model=Model();model.load(p);loadedPath=p;}return (jlong)model.trained;}
