@@ -2,16 +2,12 @@ package org.neurocore.app
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -85,148 +81,118 @@ private class NeuroChatHistory(context: Context) {
 }
 
 /**
- * Android speech adapter for the chat UI.
- * Speech recognition prefers offline operation; actual offline availability depends
- * on the speech service and language pack installed on the device.
+ * Raw-audio conversation adapter. Android only captures PCM and plays PCM;
+ * no Android speech recognizer or text-to-speech service is used.
+ * Acoustic decoding and learned-sound synthesis are performed by NeuroCore.
  */
-private class NeuroChatVoiceController(context: Context) {
-    private val appContext = context.applicationContext
+private class NeuroChatVoiceController {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val recognizer: SpeechRecognizer? = runCatching {
-        if (SpeechRecognizer.isRecognitionAvailable(appContext))
-            SpeechRecognizer.createSpeechRecognizer(appContext)
-        else null
-    }.getOrNull()
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     @Volatile private var active = false
+    @Volatile private var playback: AudioTrack? = null
+    @Volatile private var playbackThread: Thread? = null
+    private var lastRevision = 0L
 
     var onRecognized: ((String) -> Unit)? = null
     var onStatus: ((String) -> Unit)? = null
-
-    init {
-        recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                onStatus?.invoke("Слушаю тебя…")
-            }
-            override fun onBeginningOfSpeech() { onStatus?.invoke("Речь обнаружена…") }
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() { onStatus?.invoke("Распознаю сказанное…") }
-            override fun onError(error: Int) {
-                if (!active) return
-                onStatus?.invoke(
-                    when (error) {
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет разрешения на микрофон."
-                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Служба распознавания недоступна. Повторяю попытку…"
-                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Не расслышал. Скажи ещё раз…"
-                        else -> "Ошибка распознавания ($error). Повторяю попытку…"
-                    }
-                )
-                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                    active = false
-                    return
-                }
-                mainHandler.postDelayed({ startListening() }, 900)
-            }
-            override fun onResults(results: Bundle?) {
-                if (!active) return
-                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()?.trim().orEmpty()
-                if (text.isNotBlank()) onRecognized?.invoke(text)
-                else mainHandler.postDelayed({ startListening() }, 400)
-            }
-            override fun onPartialResults(partialResults: Bundle?) = Unit
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-
-        tts = TextToSpeech(appContext) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) {
-                val languageResult = tts?.setLanguage(Locale("ru", "RU"))
-                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    tts?.setLanguage(Locale.getDefault())
-                }
-                onStatus?.invoke("Голосовой ответ готов.")
-            } else {
-                onStatus?.invoke("Системный синтез речи недоступен.")
-            }
-        }.also { engine ->
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) {
-                    mainHandler.postDelayed({ startListening() }, 450)
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    mainHandler.postDelayed({ startListening() }, 450)
-                }
-            })
-        }
-    }
+    var onPlaybackChanged: ((Boolean) -> Unit)? = null
 
     fun start(): Boolean {
-        if (recognizer == null) {
-            onStatus?.invoke("На устройстве нет доступной службы распознавания речи.")
-            return false
-        }
         active = true
-        startListening()
+        lastRevision = NeuroCoreBridge.latestUtteranceRevision()
+        onStatus?.invoke("Слушаю напрямую через импульсный слуховой тракт NeuroCore…")
+        pollForUtterances()
         return true
+    }
+
+    private fun pollForUtterances() {
+        if (!active) return
+        val revision = NeuroCoreBridge.latestUtteranceRevision()
+        if (revision > lastRevision) {
+            lastRevision = revision
+            val decoded = NeuroCoreBridge.decodeLatestUtterance().trim()
+            if (decoded.isNotBlank()) {
+                onStatus?.invoke("Мозг распознал выученную звуковую последовательность.")
+                onRecognized?.invoke(decoded)
+            } else {
+                onStatus?.invoke("Звуки поступили в нейроны, но их письменные соответствия ещё не выучены. Обучи звуки во вкладке «Обучение слуху».")
+            }
+        }
+        mainHandler.postDelayed({ pollForUtterances() }, 100L)
     }
 
     fun stop() {
         active = false
-        runCatching { recognizer?.cancel() }
-        runCatching { tts?.stop() }
+        mainHandler.removeCallbacksAndMessages(null)
+        runCatching { playback?.pause() }
+        runCatching { playback?.flush() }
+        runCatching { playback?.stop() }
+        runCatching { playback?.release() }
+        playback = null
         onStatus?.invoke("Голосовой разговор выключен.")
     }
 
     fun speak(text: String) {
-        if (!active) return
-        if (!ttsReady || text.isBlank()) {
-            onStatus?.invoke("Не удалось озвучить ответ. Возвращаюсь к прослушиванию.")
-            mainHandler.postDelayed({ startListening() }, 500)
-            return
-        }
-        onStatus?.invoke("NeuroCore отвечает голосом…")
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "neurocore-chat-reply")
+        if (!active || text.isBlank()) return
+        playbackThread?.interrupt()
+        playbackThread = Thread {
+            val spokenText = text.take(60)
+            val samples = NeuroCoreBridge.generateWrittenForm(spokenText)
+            if (!active) return@Thread
+            if (samples.isEmpty()) {
+                mainHandler.post {
+                    onStatus?.invoke("Ответ сформирован мозгом, но для его произнесения ещё не обучены все нужные звуковые фрагменты.")
+                }
+                return@Thread
+            }
+            mainHandler.post { onPlaybackChanged?.invoke(true) }
+            var track: AudioTrack? = null
+            try {
+                val format = AudioFormat.Builder()
+                    .setSampleRate(16000)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+                val attributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(format)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(samples.size * 2)
+                    .build()
+                playback = track
+                val written = track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                if (written <= 0 || !active) return@Thread
+                track.play()
+                while (active && !Thread.currentThread().isInterrupted &&
+                    track.playbackHeadPosition < written &&
+                    track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    Thread.sleep(20L)
+                }
+            } catch (_: Exception) {
+                mainHandler.post { onStatus?.invoke("Не удалось воспроизвести обученную звуковую последовательность.") }
+            } finally {
+                runCatching { track?.stop() }
+                runCatching { track?.release() }
+                if (playback === track) playback = null
+                mainHandler.post { if (active) onPlaybackChanged?.invoke(false) }
+            }
+        }.apply { name = "NeuroCore-LearnedVoice"; isDaemon = true; start() }
     }
 
-    private fun startListening() {
-        if (!active || recognizer == null) return
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-        runCatching {
-            recognizer.startListening(intent)
-        }.onFailure {
-            onStatus?.invoke("Не удалось включить распознавание речи: ${it.message ?: "ошибка"}")
-        }
-    }
-
-    fun close() {
-        active = false
-        runCatching { recognizer?.cancel() }
-        runCatching { recognizer?.destroy() }
-        runCatching { tts?.stop() }
-        runCatching { tts?.shutdown() }
-    }
+    fun close() = stop()
 }
 
 @Composable
 fun NeuroChatScreen(
-    onVoiceSessionChanged: (Boolean) -> Unit = {}
+    onVoiceSessionChanged: (Boolean) -> Unit = {},
+    onVoicePlaybackChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val history = remember { NeuroChatHistory(context) }
-    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin").apply { parentFile?.mkdirs() } }
+    val brainStateFile = remember { File(context.filesDir, "neurocore-state.bin") }
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(history.load()) }
     var input by remember { mutableStateOf("") }
@@ -235,16 +201,16 @@ fun NeuroChatScreen(
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
     var chatStatus by remember { mutableStateOf("") }
-    val voiceController = remember { NeuroChatVoiceController(context) }
+    val voiceController = remember { NeuroChatVoiceController() }
     val chatListState = rememberLazyListState()
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            if (brainStateFile.exists() && NeuroCoreBridge.validateState(brainStateFile.absolutePath)) {
-                NeuroCoreBridge.loadState(brainStateFile.absolutePath)
-            }
+        val loaded = withContext(Dispatchers.IO) {
+            BrainStateStore.load(context) != BrainStateStore.LoadResult.RECOVERY_REQUIRED
         }
-        brainReady = true
+        brainReady = loaded
+        chatStatus = if (loaded) BrainStateStore.status(context)
+            else "Память требует восстановления; чат не будет изменять сохранённые данные."
     }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
@@ -296,9 +262,11 @@ fun NeuroChatScreen(
 
     val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String -> sendMessage(spoken) })
     val latestVoiceStatus by rememberUpdatedState(newValue = { status: String -> voiceStatus = status })
+    val latestPlaybackChanged by rememberUpdatedState(newValue = onVoicePlaybackChanged)
     SideEffect {
         voiceController.onRecognized = { latestVoiceMessage(it) }
         voiceController.onStatus = { latestVoiceStatus(it) }
+        voiceController.onPlaybackChanged = { latestPlaybackChanged(it) }
     }
     DisposableEffect(voiceController) {
         onDispose {
@@ -329,7 +297,7 @@ fun NeuroChatScreen(
     ) {
         Text("Чат NeuroCore", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Входные данные возбуждают импульсный мозг. Обученные выходные нейроны тоже срабатывают импульсами, а декодировщик определяет победивший символ и собирает UTF-8 текст. Отдельная языковая модель для ответа не используется.",
+            "Голос поступает как необработанный PCM: собственный слуховой энкодер NeuroCore превращает его в импульсы, а мозг сопоставляет выученные звуковые фрагменты с письменными формами. Ответ генерируется тем же импульсным мозгом; голос собирается из ранее выученных акустических образцов. Vosk, системное распознавание речи и системный TTS не используются.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -409,7 +377,7 @@ fun NeuroChatScreen(
                                     scope.launch {
                                         val statePath = brainStateFile.absolutePath
                                         val saved = withContext(Dispatchers.IO) {
-                                            NeuroCoreBridge.teachTextSequence(message.question, message.text, statePath) > 0
+                                            NeuroCoreBridge.teachTextSequence(message.question, message.text, statePath) > 0 && BrainStateStore.save(context)
                                         }
                                         messages = messages.map {
                                             if (it.id == message.id) it.copy(learned = saved,
