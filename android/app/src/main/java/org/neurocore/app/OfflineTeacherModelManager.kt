@@ -23,7 +23,9 @@ import java.security.MessageDigest
 data class TeacherEvaluation(
     val correct: Boolean,
     val explanation: String,
-    val improvedAnswer: String
+    val improvedAnswer: String,
+    val followUpQuestion: String = "",
+    val followUpAnswer: String = ""
 )
 
 data class OfflineTeacherDownloadState(
@@ -247,7 +249,8 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             "Сравнивай смысл, а не дословное совпадение. Если ответ пустой, не по теме или содержит ошибку — correct=false. " +
             "Если верен по смыслу — correct=true. Если неверен, объясни проще, приведи короткое понятное объяснение " +
             "и сформулируй правильный самодостаточный ответ для повторного обучения. " +
-            "Верни ТОЛЬКО JSON без Markdown: {\"correct\":true,\"explanation\":\"...\",\"improved_answer\":\"...\"}. " +
+            "Также придумай один новый, немного более простой вопрос по той же теме и правильный ответ к нему. " +
+            "Верни ТОЛЬКО JSON без Markdown: {\"correct\":true,\"explanation\":\"...\",\"improved_answer\":\"...\",\"follow_up_question\":\"...\",\"follow_up_answer\":\"...\"}. " +
             "Вопрос: " + question.take(700) + "\nЭталон: " + expectedAnswer.take(1000) +
             "\nОтвет NeuroCore: " + neuroCoreAnswer.take(1000)
         val raw = OfflineTeacherRuntime.generate(prompt, 420).trim()
@@ -259,7 +262,9 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             TeacherEvaluation(
                 correct = json.optBoolean("correct", false),
                 explanation = json.optString("explanation").trim(),
-                improvedAnswer = json.optString("improved_answer").trim().ifBlank { expectedAnswer }
+                improvedAnswer = json.optString("improved_answer").trim().ifBlank { expectedAnswer },
+                followUpQuestion = json.optString("follow_up_question").trim(),
+                followUpAnswer = json.optString("follow_up_answer").trim()
             )
         }.getOrElse {
             TeacherEvaluation(false, "Учитель не смог надёжно проверить ответ. Повторим объяснение.", expectedAnswer)
