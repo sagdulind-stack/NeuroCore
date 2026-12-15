@@ -226,7 +226,6 @@ fun NeuroChatScreen(
 ) {
     val context = LocalContext.current
     val history = remember { NeuroChatHistory(context) }
-    val teacher = remember { OfflineTeacherModelManager.get(context) }
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(history.load()) }
     var input by remember { mutableStateOf("") }
@@ -237,6 +236,14 @@ fun NeuroChatScreen(
     val voiceController = remember { NeuroChatVoiceController(context) }
     val chatListState = rememberLazyListState()
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
+    LaunchedEffect(Unit) {
+        val existing = withContext(Dispatchers.IO) { characterModel.examples() }
+        if (existing.isNotEmpty() && NeuroLanguageModelBridge.trainedSteps(context) == 0L) {
+            val corpus = existing.joinToString("\n") { "Вопрос: ${it.first}\nОтвет: ${it.second}" }
+            val trained = NeuroLanguageModelBridge.train(context, corpus, 2)
+            chatStatus = if (trained) "Собственная нейросеть NeuroCore обучена на сохранённых примерах." else "Не удалось инициализировать обучение собственной нейросети."
+        }
+    }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
     }
@@ -261,12 +268,13 @@ fun NeuroChatScreen(
                 if (learned != null) {
                     learned.second to "Выученная память NeuroCore"
                 } else {
-                    val priorContext = messages.dropLast(1).takeLast(8).map { line ->
-                        (if (line.fromUser) "Пользователь" else "NeuroCore") to line.text
-                    }
-                    val backup = teacher.generateChat(prompt, priorContext)
-                    if (backup.isNotBlank()) backup.trim() to "Резервная офлайн-модель Qwen3"
-                    else "Я пока не знаю ответ на это сообщение. Обучи меня этой фразой в разделе «Обучение» или установи и запусти резервную офлайн-модель Qwen3 в «Школьном обучении»." to "NeuroCore: пока не выучено"
+                    val generated = NeuroLanguageModelBridge.generate(
+                        context,
+                        "Вопрос: $prompt\nОтвет:",
+                        220
+                    )
+                    if (generated.isNotBlank()) generated to "Собственная нейросеть NeuroCore"
+                    else "Моя языковая сеть пока недостаточно обучена, чтобы уверенно продолжить. Обучи меня примерам в разделе «Обучение» или добавь диалог в чате." to "NeuroCore: требуется обучение"
                 }
             }
             val assistantLine = NeuroChatMessage(
@@ -319,7 +327,7 @@ fun NeuroChatScreen(
     ) {
         Text("Чат NeuroCore", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Сначала используются ответы, которые NeuroCore уже выучил. Если точного ответа нет, подключается резервная Qwen3, когда она установлена и запущена. Резервный ответ можно отдельно передать в текстовую память NeuroCore.",
+            "Ответы формирует собственная обучаемая нейросеть NeuroCore. Она начинает с пустых весов и учится на примерах, которые ты ей передаёшь. Это компактная локальная языковая сеть, а не Qwen и не готовая облачная модель.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -360,7 +368,7 @@ fun NeuroChatScreen(
                 if (messages.isEmpty()) {
                     item {
                         Text(
-                            "Начни разговор. Если NeuroCore ещё не выучил фразу, он честно сообщит об этом или обратится к резервной модели.",
+                            "Начни разговор. NeuroCore учится на примерах и постепенно улучшает генерацию текста.",
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyMedium
@@ -386,23 +394,25 @@ fun NeuroChatScreen(
                                 }
                             }
                         }
-                        if (!message.fromUser && message.source == "Резервная офлайн-модель Qwen3") {
+                        if (!message.fromUser && message.source == "Собственная нейросеть NeuroCore") {
                             if (message.learned) {
                                 Text("Передано в текстовую память NeuroCore", style = MaterialTheme.typography.labelSmall)
                             } else {
                                 TextButton(onClick = {
                                     scope.launch {
                                         val saved = withContext(Dispatchers.IO) {
-                                            characterModel.teach(message.question, message.text)
+                                            val saved = characterModel.teach(message.question, message.text)
+                                            val trained = NeuroLanguageModelBridge.train(context, "Вопрос: ${message.question}\nОтвет: ${message.text}\n", 2)
+                                            saved && trained
                                         }
                                         messages = messages.map {
                                             if (it.id == message.id) it.copy(learned = saved) else it
                                         }
                                         history.save(messages)
-                                        chatStatus = if (saved) "Ответ добавлен в текстовую память NeuroCore."
+                                        chatStatus = if (saved) "Диалог передан на обучение собственной нейросети NeuroCore."
                                             else "Не удалось сохранить ответ: проверь доступные ресурсы и лимиты памяти."
                                     }
-                                }) { Text("Обучить NeuroCore этому ответу") }
+                                }) { Text("Обучить NeuroCore на этом диалоге") }
                             }
                         }
                     }
