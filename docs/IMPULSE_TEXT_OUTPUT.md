@@ -25,3 +25,11 @@ The offline Qwen school helper, if installed, only prepares lesson questions and
 This is a first spiking character readout, not human cognition or a robust open-domain language model. It learns one next code point from a short rolling context. Similar contexts can activate competing output neurons; longer context, multi-candidate competition, semantic grounding, grammar-independent sequence objectives, and systematic evaluation remain future work. Unseen contexts may produce no output. The UTF-8 filter is a representation safeguard; it does not create meaning. Output quality depends on the examples taught to the impulse brain.
 
 The structural-plasticity tick processes only neurons present at the start of each simulation tick, so newly created neurons join the next tick without invalidating the active iteration. These source changes have not been compiled or verified on a device.
+
+
+## Conversation context and competing symbol candidates
+
+- The rolling text context now keeps up to 24 Unicode code points instead of four, so both teaching and generation can condition the next symbol on a longer local sequence.
+- The chat passes up to the eight most recent user/assistant messages into the impulse encoder. The actual neural context remains bounded by the native tail window.
+- When the same context is taught with a different next symbol, the brain now retains a separate output-neuron candidate instead of overwriting the earlier symbol. Repeated examples reinforce their matching candidate; generation compares output-neuron spike activity and uses repetition count to break ties.
+- This is a bounded character-level predictive mechanism, not semantic understanding. It can still produce weak or repetitive text when training coverage is sparse, and it must be compiled and tested on-device before being called operational.
