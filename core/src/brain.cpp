@@ -531,20 +531,35 @@ void Brain::step(double seconds) {
     for (const auto& event : pendingInputs_) if (event.neuron < neurons_.size())
         neurons_[event.neuron].membranePotential += 8.0 * event.amplitude;
     pendingInputs_.clear();
-    for (std::size_t i = 0; i < neurons_.size(); ++i) {
-        auto& n = neurons_[i];
-        if (n.refractoryRemainingMs > 0.0) {
-            n.refractoryRemainingMs = std::max(0.0, n.refractoryRemainingMs - dt);
-            n.membranePotential = n.restingPotential; currents_[i] = 0.0F; continue;
+    // Process only neurons that existed at the beginning of this tick.
+    // Neurogenesis may resize neurons_ while the tick is running; newborn neurons
+    // join the next tick, avoiding iterator/reference invalidation and same-tick cascades.
+    const std::size_t activeNeuronCount = neurons_.size();
+    for (std::size_t i = 0; i < activeNeuronCount; ++i) {
+        bool fired = false;
+        {
+            auto& n = neurons_[i];
+            if (n.refractoryRemainingMs > 0.0) {
+                n.refractoryRemainingMs = std::max(0.0, n.refractoryRemainingMs - dt);
+                n.membranePotential = n.restingPotential;
+                currents_[i] = 0.0F;
+                continue;
+            }
+            const double decay = std::exp(-dt / std::max(0.1, n.membraneTauMs));
+            n.membranePotential = n.restingPotential +
+                (n.membranePotential - n.restingPotential) * decay +
+                static_cast<double>(currents_[i]) * dt * 0.05;
+            currents_[i] = 0.0F;
+            if (n.membranePotential >= n.threshold) {
+                n.membranePotential = n.restingPotential;
+                n.refractoryRemainingMs = 2.0;
+                ++n.spikeCount;
+                ++totalSpikes_;
+                fired = true;
+            }
         }
-        const double decay = std::exp(-dt / std::max(0.1, n.membraneTauMs));
-        n.membranePotential = n.restingPotential +
-            (n.membranePotential - n.restingPotential) * decay +
-            static_cast<double>(currents_[i]) * dt * 0.05;
-        currents_[i] = 0.0F;
-        if (n.membranePotential >= n.threshold) {
-            n.membranePotential = n.restingPotential; n.refractoryRemainingMs = 2.0;
-            ++n.spikeCount; ++totalSpikes_; propagateSpike(static_cast<NeuronId>(i));
+        if (fired) {
+            propagateSpike(static_cast<NeuronId>(i));
             adaptStructure(static_cast<NeuronId>(i));
         }
     }
