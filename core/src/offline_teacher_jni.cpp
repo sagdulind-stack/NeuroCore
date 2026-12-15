@@ -75,12 +75,12 @@ Java_org_neurocore_app_OfflineTeacherRuntime_nativeGenerate(JNIEnv * env, jobjec
         "Если просят JSON, верни только корректный JSON без Markdown и комментариев.<|im_end|>\n"
         "<|im_start|>user\n" + userPrompt + "<|im_end|>\n<|im_start|>assistant\n";
     const int32_t needed = llama_tokenize(gTeacherVocab, formatted.c_str(),
-        static_cast<int32_t>(formatted.size()), nullptr, 0, true, false);
+        static_cast<int32_t>(formatted.size()), nullptr, 0, true, true);
     const int32_t tokenCapacity = -needed;
     if (tokenCapacity <= 0 || tokenCapacity > 480) return env->NewStringUTF("");
     std::vector<llama_token> tokens(static_cast<size_t>(tokenCapacity));
     const int32_t tokenCount = llama_tokenize(gTeacherVocab, formatted.c_str(),
-        static_cast<int32_t>(formatted.size()), tokens.data(), tokenCapacity, true, false);
+        static_cast<int32_t>(formatted.size()), tokens.data(), tokenCapacity, true, true);
     if (tokenCount <= 0) return env->NewStringUTF("");
 
     auto batch = llama_batch_get_one(tokens.data(), tokenCount);
