@@ -36,7 +36,7 @@ class DrawingLessonStore(private val context: Context) {
             ?: if (isVideo) "mp4" else "img"
         val name = "${UUID.randomUUID()}.$extension"
         val currentMediaBytes = mediaDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
-        require(currentMediaBytes < maxLessonMediaBytes) { "Достигнут общий лимит медиауроков 512 МБ. Удали ненужные материалы через управление уроками." }
+        require(currentMediaBytes < maxLessonMediaBytes) { "Достигнут общий лимит медиауроков 512 МБ. Освободи место перед импортом новых материалов." }
         val target = File(mediaDir, name)
         try {
             context.contentResolver.openInputStream(uri).use { input ->
