@@ -1,6 +1,7 @@
 #include "neurocore/learning_cortex.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstring>
 #include <fstream>
 #include <limits>
@@ -178,6 +179,17 @@ std::vector<std::uint64_t> LearningCortex::composeWrittenForm(const std::string&
  std::vector<std::uint64_t> result;
  std::size_t position=0;
  while(position<text.size()){
+  const unsigned char current=static_cast<unsigned char>(text[position]);
+  if(std::isspace(current)||std::ispunct(current)){++position;continue;}
+  // Ignore common UTF-8 punctuation during speech rendering; pauses are
+  // inserted between the learned acoustic units by VoiceSynth's caller.
+  if(text.compare(position,3,"—")==0||text.compare(position,3,"…")==0||
+     text.compare(position,3,"“")==0||text.compare(position,3,"”")==0||
+     text.compare(position,2,"«")==0||text.compare(position,2,"»")==0){
+   position+=text.compare(position,3,"—")==0||text.compare(position,3,"…")==0||
+             text.compare(position,3,"“")==0||text.compare(position,3,"”")==0?3:2;
+   continue;
+  }
   const LearnedSound* best=nullptr;
   for(const auto& sound:sounds_){
    const auto& form=sound.writtenForm;
