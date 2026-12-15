@@ -1,0 +1,197 @@
+package org.neurocore.app
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+data class OfflineTeacherDownloadState(
+    val installed: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+    val receivedMb: Long = 0,
+    val totalMb: Long = 0,
+    val message: String = ""
+)
+
+/**
+ * Downloads one pinned Qwen3 1.7B Q4_K_M GGUF file.
+ * Partial data is kept in app-private storage and resumed with HTTP Range.
+ */
+class OfflineTeacherModelManager private constructor(context: Context) {
+    private val appContext = context.applicationContext
+    private val modelDir = File(appContext.filesDir, "offline_teacher").apply { mkdirs() }
+    private val modelFile = File(modelDir, "qwen3-1.7b-q4_k_m.gguf")
+    private val partialFile = File(modelDir, "qwen3-1.7b-q4_k_m.gguf.part")
+    private val preferences = appContext.getSharedPreferences("offline_teacher_download", Context.MODE_PRIVATE)
+    private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
+
+    private val mutableState = MutableStateFlow(OfflineTeacherDownloadState())
+    val state: StateFlow<OfflineTeacherDownloadState> = mutableState.asStateFlow()
+
+    fun refresh() {
+        managerScope.launch {
+            val valid = withContext(Dispatchers.IO) {
+                modelFile.isFile && modelFile.length() > 0L && sha256(modelFile) == EXPECTED_SHA256
+            }
+            if (valid) {
+                mutableState.value = OfflineTeacherDownloadState(
+                    installed = true,
+                    receivedMb = modelFile.length() / MB,
+                    totalMb = modelFile.length() / MB,
+                    message = "Модель проверена по SHA-256 и сохранена на устройстве."
+                )
+            } else {
+                if (modelFile.exists()) modelFile.delete()
+                val partialMb = partialFile.length() / MB
+                mutableState.value = OfflineTeacherDownloadState(
+                    receivedMb = partialMb,
+                    message = if (partialFile.exists()) "Найден незавершённый файл. Нажми «Скачать», чтобы продолжить." else ""
+                )
+            }
+        }
+    }
+
+    fun startDownload() {
+        if (downloadJob?.isActive == true || state.value.installed) return
+        downloadJob = managerScope.launch {
+            try {
+                downloadModel()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableState.value = state.value.copy(
+                    downloading = false,
+                    message = "Загрузка не завершена: ${error.message ?: "ошибка сети"}. Частичная загрузка сохранена."
+                )
+            }
+        }
+    }
+
+    private suspend fun downloadModel() = withContext(Dispatchers.IO) {
+        modelDir.mkdirs()
+        var offset = if (partialFile.exists()) partialFile.length() else 0L
+        if (offset > MAX_MODEL_BYTES) {
+            partialFile.delete()
+            offset = 0L
+        }
+        mutableState.value = OfflineTeacherDownloadState(
+            downloading = true,
+            receivedMb = offset / MB,
+            message = "Подключение к серверу моделей…"
+        )
+
+        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "NeuroCore-Android")
+            if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+        }
+
+        try {
+            val response = connection.responseCode
+            val append = offset > 0L && response == HttpURLConnection.HTTP_PARTIAL
+            if (response != HttpURLConnection.HTTP_OK && !append) {
+                if (response == HttpURLConnection.HTTP_OK && offset > 0L) {
+                    offset = 0L
+                } else {
+                    throw IllegalStateException("HTTP $response")
+                }
+            }
+            if (!append && response != HttpURLConnection.HTTP_OK) {
+                throw IllegalStateException("Сервер не подтвердил загрузку файла.")
+            }
+            val responseLength = connection.contentLengthLong
+            val total = if (responseLength > 0L) responseLength + if (append) offset else 0L else -1L
+            if (total > MAX_MODEL_BYTES) throw IllegalStateException("Размер модели превышает допустимый предел 2 ГБ.")
+
+            FileOutputStream(partialFile, append).use { output ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    var received = if (append) offset else 0L
+                    while (true) {
+                        kotlinx.coroutines.ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        received += count
+                        val fraction = if (total > 0L) (received.toFloat() / total).coerceIn(0f, 0.999f) else 0f
+                        mutableState.value = OfflineTeacherDownloadState(
+                            downloading = true,
+                            progress = fraction,
+                            receivedMb = received / MB,
+                            totalMb = if (total > 0L) total / MB else 0L,
+                            message = "Загрузка Qwen3 1.7B…"
+                        )
+                    }
+                }
+                output.flush()
+                output.fd.sync()
+            }
+        } finally {
+            connection.disconnect()
+        }
+
+        mutableState.value = state.value.copy(message = "Проверка целостности модели…")
+        val actualHash = sha256(partialFile)
+        if (!actualHash.equals(EXPECTED_SHA256, ignoreCase = true)) {
+            partialFile.delete()
+            throw IllegalStateException("Контрольная сумма не совпала. Повтори загрузку.")
+        }
+        if (modelFile.exists()) modelFile.delete()
+        if (!partialFile.renameTo(modelFile)) {
+            throw IllegalStateException("Не удалось сохранить модель в постоянное хранилище.")
+        }
+        preferences.edit().putBoolean("downloaded", true).apply()
+        mutableState.value = OfflineTeacherDownloadState(
+            installed = true,
+            progress = 1f,
+            receivedMb = modelFile.length() / MB,
+            totalMb = modelFile.length() / MB,
+            message = "Модель скачана и проверена."
+        )
+    }
+
+    fun modelPath(): String? = if (state.value.installed && modelFile.isFile) modelFile.absolutePath else null
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private const val MB = 1024L * 1024L
+        private const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
+        private const val MODEL_URL = "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf"
+        private const val EXPECTED_SHA256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
+        @Volatile private var instance: OfflineTeacherModelManager? = null
+
+        fun get(context: Context): OfflineTeacherModelManager =
+            instance ?: synchronized(this) {
+                instance ?: OfflineTeacherModelManager(context).also { instance = it }
+            }
+    }
+}
