@@ -20,14 +20,19 @@ object NeuroLanguageModelBridge {
             parentFile?.mkdirs()
         }
 
-    suspend fun train(context: Context, text: String, epochs: Int = 2): Boolean = withContext(Dispatchers.IO) {
+    suspend fun train(context: Context, text: String, epochs: Int = 1): Boolean = withContext(Dispatchers.IO) {
         if (!available || text.length < 2) return@withContext false
-        runCatching { nativeTrain(modelFile(context).absolutePath, text.take(180_000), epochs.coerceIn(1, 5)) }
-            .getOrDefault(false)
+        val governor = ResourceGovernor(context.applicationContext)
+        if (!governor.mayRunTraining(governor.snapshot())) return@withContext false
+        runCatching {
+            nativeTrain(modelFile(context).absolutePath, text.take(12_000), epochs.coerceIn(1, 2))
+        }.getOrDefault(false)
     }
 
     suspend fun trainNewExamples(context: Context, examples: List<Pair<String, String>>): Boolean = withContext(Dispatchers.IO) {
         if (!available || examples.isEmpty()) return@withContext false
+        val governor = ResourceGovernor(context.applicationContext)
+        if (!governor.mayRunTraining(governor.snapshot())) return@withContext false
         val prefs = context.applicationContext.getSharedPreferences("neurocore_language_training", Context.MODE_PRIVATE)
         var cursor = prefs.getInt("trained_example_count", 0).coerceIn(0, examples.size)
         if (nativeTrainedSteps(modelFile(context).absolutePath) == 0L && cursor > 0) {
@@ -38,7 +43,7 @@ object NeuroLanguageModelBridge {
         while (cursor < target) {
             val end = minOf(target, cursor + 8)
             val corpus = examples.subList(cursor, end).joinToString("\n") {
-                "Вопрос: ${it.first.take(512)}\nОтвет: ${it.second.take(512)}\n"
+                "Пользователь: \${it.first.take(512)}\nNeuroCore: \${it.second.take(512)}\n"
             }
             val ok = runCatching {
                 nativeTrain(modelFile(context).absolutePath, corpus, 1)
