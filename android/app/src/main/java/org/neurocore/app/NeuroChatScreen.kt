@@ -324,7 +324,7 @@ fun NeuroChatScreen(
     ) {
         Text("Чат NeuroCore", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "NeuroCore выбирает следующий символ через импульсную активность и выученные связи. Выходной фильтр собирает символы в читаемый UTF-8 текст; отдельная языковая модель не используется.",
+            "Входные данные возбуждают импульсный мозг. Обученные выходные нейроны тоже срабатывают импульсами, а декодировщик определяет победивший символ и собирает UTF-8 текст. Отдельная языковая модель для ответа не используется.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
