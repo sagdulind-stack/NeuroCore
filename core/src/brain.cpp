@@ -471,6 +471,46 @@ void Brain::propagateSpike(NeuronId source) {
     for (const auto index : incomingSynapses_[source])
         applyStdp(synapses_[index], false, simulationTimeMs_);
 }
+bool Brain::hasSynapse(NeuronId source, NeuronId target) const {
+    if (source >= outgoingSynapses_.size()) return false;
+    for (const auto index : outgoingSynapses_[source]) {
+        if (index < synapses_.size() && synapses_[index].target == target) return true;
+    }
+    return false;
+}
+
+void Brain::adaptStructure(NeuronId justFired) {
+    // Structural plasticity is deliberately bounded for mobile devices.
+    // Repeated co-activity creates a weak connection; occasional novelty creates
+    // a new neuron with links to the current active assembly.
+    recentSpikeNeurons_.push_back(justFired);
+    if (recentSpikeNeurons_.size() > 32) recentSpikeNeurons_.erase(recentSpikeNeurons_.begin());
+
+    if ((totalSpikes_ % 8U) == 0U && recentSpikeNeurons_.size() >= 2 &&
+        synapses_.size() < kGrowthSynapseLimit) {
+        const auto source = recentSpikeNeurons_[recentSpikeNeurons_.size() - 2];
+        const auto target = recentSpikeNeurons_.back();
+        if (source != target && !hasSynapse(source, target))
+            connect(source, target, 0.06F);
+    }
+
+    if ((totalSpikes_ - lastNeurogenesisSpike_) >= 256U &&
+        neurons_.size() < kGrowthNeuronLimit &&
+        synapses_.size() + 3U <= kGrowthSynapseLimit) {
+        NeuronState newborn;
+        newborn.threshold = -53.0;
+        newborn.membraneTauMs = 18.0;
+        const auto fresh = addNeuron(newborn);
+        lastNeurogenesisSpike_ = totalSpikes_;
+        // The newborn joins the active assembly instead of receiving a fixed meaning.
+        const std::size_t links = std::min<std::size_t>(3, recentSpikeNeurons_.size());
+        for (std::size_t i = 0; i < links; ++i) {
+            const auto peer = recentSpikeNeurons_[recentSpikeNeurons_.size() - 1U - i];
+            if (peer != fresh && !hasSynapse(peer, fresh)) connect(peer, fresh, 0.08F);
+        }
+    }
+}
+
 void Brain::rebuildSynapseIndex() {
     outgoingSynapses_.assign(neurons_.size(), {});
     incomingSynapses_.assign(neurons_.size(), {});
@@ -502,6 +542,7 @@ void Brain::step(double seconds) {
         if (n.membranePotential >= n.threshold) {
             n.membranePotential = n.restingPotential; n.refractoryRemainingMs = 2.0;
             ++n.spikeCount; ++totalSpikes_; propagateSpike(static_cast<NeuronId>(i));
+            adaptStructure(static_cast<NeuronId>(i));
         }
     }
 }
@@ -799,6 +840,8 @@ bool Brain::loadState(const std::string& path) {
     nextTemporalMemoryId_ = loadedNextTemporalMemoryId;
     currents_.assign(neurons_.size(), 0.0F);
     pendingInputs_.clear();
+    recentSpikeNeurons_.clear();
+    lastNeurogenesisSpike_ = spikes - (spikes % 256U);
     simulationTimeMs_ = timeMs;
     totalSpikes_ = spikes;
     plasticityEnabled_ = plasticity != 0;
