@@ -29,6 +29,7 @@ class CharacterLanguageModel(context: Context) {
     }
 
     private val file = File(context.filesDir, "language_model/character_model.properties")
+    private val resourceGovernor = ResourceGovernor(context.applicationContext)
     private val examples = ArrayList<Pair<String, String>>()
     private val transitions = HashMap<String, HashMap<Int, Int>>()
     private var trainedCharacters = 0
@@ -37,6 +38,7 @@ class CharacterLanguageModel(context: Context) {
 
     @Synchronized
     fun teach(prompt: String, response: String): Boolean {
+        if (!resourceGovernor.mayRunTraining(resourceGovernor.snapshot())) return false
         val q = prompt.trim()
         val a = response.trim()
         if (q.isEmpty() || a.isEmpty() || q.length > MAX_TEXT_CHARS || a.length > MAX_TEXT_CHARS) return false
