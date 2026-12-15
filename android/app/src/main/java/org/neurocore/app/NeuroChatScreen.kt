@@ -238,10 +238,9 @@ fun NeuroChatScreen(
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
     LaunchedEffect(Unit) {
         val existing = withContext(Dispatchers.IO) { characterModel.examples() }
-        if (existing.isNotEmpty() && NeuroLanguageModelBridge.trainedSteps(context) == 0L) {
-            val corpus = existing.joinToString("\n") { "Вопрос: ${it.first}\nОтвет: ${it.second}" }
-            val trained = NeuroLanguageModelBridge.train(context, corpus, 2)
-            chatStatus = if (trained) "Собственная нейросеть NeuroCore обучена на сохранённых примерах." else "Не удалось инициализировать обучение собственной нейросети."
+        if (existing.isNotEmpty()) {
+            val trained = NeuroLanguageModelBridge.trainNewExamples(context, existing)
+            chatStatus = if (trained) "Собственная нейросеть NeuroCore проверила новые учебные примеры." else "Не удалось обучить собственную нейросеть на новых примерах."
         }
     }
     LaunchedEffect(messages.size) {
@@ -402,7 +401,7 @@ fun NeuroChatScreen(
                                     scope.launch {
                                         val saved = withContext(Dispatchers.IO) {
                                             val saved = characterModel.teach(message.question, message.text)
-                                            val trained = NeuroLanguageModelBridge.train(context, "Вопрос: ${message.question}\nОтвет: ${message.text}\n", 2)
+                                            val trained = if (saved) NeuroLanguageModelBridge.trainNewExamples(context, characterModel.examples()) else false
                                             saved && trained
                                         }
                                         messages = messages.map {
