@@ -89,7 +89,7 @@ fun DrawingLessonScreen() {
                 }
             }
         }
-        OutlinedButton(onClick = { stages.add(DrawingStage()); persist() }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { if (stages.size < 32) { stages.add(DrawingStage()); persist() } else message = "Максимум 32 этапа в одном уроке." }, enabled = stages.size < 32, modifier = Modifier.fillMaxWidth()) {
             Text("＋ Добавить следующий этап")
         }
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
