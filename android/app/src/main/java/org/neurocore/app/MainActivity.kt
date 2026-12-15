@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             var selectedTab by remember { mutableIntStateOf(0) }
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос", "Обучение рисованию")
+            val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос", "Обучение рисованию", "Тело и мир")
 
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
@@ -930,6 +930,9 @@ class MainActivity : ComponentActivity() {
                         if (selectedTab == 6) {
                             DrawingLessonScreen()
                         }
+                        if (selectedTab == 7) {
+                            BodyWorldScreen()
+                        }
                         if (showCameraWindow) {
                             Dialog(
                                 onDismissRequest = { showCameraWindow = false },
@@ -984,11 +987,12 @@ class MainActivity : ComponentActivity() {
                                 Triple("◇", "Возможности", 2),
                                 Triple("▤", "Журнал", 3),
                                 Triple("⚙", "Настройки", 1),
-                                Triple("✎", "Рисование", 6)
+                                Triple("✎", "Рисование", 6),
+                                Triple("◉", "Тело", 7)
                             )
                             navItems.forEach { item ->
                                 val active = when (item.third) {
-                                    2 -> selectedTab == 2 || selectedTab == 4 || selectedTab == 5 || selectedTab == 6
+                                    2 -> selectedTab == 2 || selectedTab == 4 || selectedTab == 5 || selectedTab == 6 || selectedTab == 7
                                     else -> selectedTab == item.third
                                 }
                                 Card(
