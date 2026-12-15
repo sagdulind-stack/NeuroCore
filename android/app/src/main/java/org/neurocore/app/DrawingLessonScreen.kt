@@ -103,6 +103,7 @@ fun DrawingLessonScreen() {
                         try {
                             val id = store.submitLesson(lessonTitle, lessonStages)
                             val result = DrawingTrainer.trainLesson(context.applicationContext, lessonTitle, lessonStages)
+                            store.markTrainingResult(id, result)
                             val saved = if (result.learnedPrototypes > 0) BrainStateStore.save(context.applicationContext) else false
                             stages.clear(); stages.addAll(store.loadDraft())
                             message = "Урок $id обработан. ${result.message} Кадров: ${result.processedFrames}, пропущено: ${result.skippedFrames}. " +
