@@ -108,7 +108,7 @@ class CharacterLanguageModel(context: Context) {
     }
 
     private fun predict(seed: List<Int>): Int? {
-        for (size in minOf(ORDER, seed.size) downTo 0) {
+        for (size in minOf(ORDER, seed.size) downTo 2) {
             val key = contextKey(seed.takeLast(size))
             val options = transitions[key] ?: continue
             return options.entries.maxByOrNull { it.value }?.key
