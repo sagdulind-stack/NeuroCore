@@ -991,6 +991,22 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeRecentSegment(JNIEnv* env,
  std::ostringstream out;out<<match.id<<"|"<<std::fixed<<std::setprecision(3)<<match.confidence<<"|"<<match.userLabel<<"|"<<match.writtenForm;
  return env->NewStringUTF(out.str().c_str());
 }
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeDecodeLatestUtterance(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);
+ if(gRecentUtteranceSegments.empty())return env->NewStringUTF("");
+ std::string decoded;
+ const auto& utterance=gRecentUtteranceSegments.back();
+ if(utterance.empty()||utterance.size()>64)return env->NewStringUTF("");
+ for(const auto& sequence:utterance){
+  const auto match=gLearning.recognizeSoundSequence(sequence);
+  if(!match.id||match.confidence<0.72F||match.writtenForm.empty())
+   return env->NewStringUTF("");
+  if(decoded.size()+match.writtenForm.size()>512)return env->NewStringUTF("");
+  decoded+=match.writtenForm;
+ }
+ return env->NewStringUTF(decoded.c_str());
+}
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceRevision(JNIEnv*,jobject){
  std::lock_guard<std::mutex> lock(gMutex);
