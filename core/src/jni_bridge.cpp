@@ -152,7 +152,7 @@ std::vector<std::string> utf8Units(const std::string& value) {
     }
     return units;
 }
-std::string tailContext(const std::string& text, std::size_t maxUnits = 24) {
+std::string tailContext(const std::string& text, std::size_t maxUnits = 192) {
     const auto units = utf8Units(text); const std::size_t begin = units.size() > maxUnits ? units.size()-maxUnits : 0;
     std::string tail; for (std::size_t i=begin;i<units.size();++i) tail += units[i]; return tail;
 }
