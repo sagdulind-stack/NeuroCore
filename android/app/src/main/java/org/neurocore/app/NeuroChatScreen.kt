@@ -267,7 +267,7 @@ fun NeuroChatScreen(
             val result = withContext(Dispatchers.IO) {
                 val generated = NeuroCoreBridge.generateText(prompt, 160).trim()
                 if (generated.isNotBlank()) {
-                    Triple(generated, "Символьная генерация из импульсной памяти NeuroCore", true)
+                    Triple(generated, "Символьная генерация из импульсной памяти NeuroCore · можно дообучить", false)
                 } else {
                     Triple("Пока не могу продолжить эту мысль: мне не хватает выученных связей. Объясни ответ — я обучусь продолжать его по символам.",
                         "Выходной фильтр: не найден достаточно сильный следующий символ", false)
