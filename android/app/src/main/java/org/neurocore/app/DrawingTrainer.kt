@@ -2,6 +2,7 @@ package org.neurocore.app
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,11 +33,13 @@ object DrawingTrainer {
         var processed = 0
         var learned = 0
         var skipped = 0
+        var resourcePaused = false
+        val governor = ResourceGovernor(context.applicationContext)
         val root = File(context.filesDir, "drawing_lessons/media")
         val safeTitle = title.trim().take(80).ifBlank { "Урок рисования" }
 
         fun teach(bitmap: Bitmap, label: String) {
-            if (processed >= MAX_TOTAL_FRAMES) { skipped++; return }
+            if (processed >= MAX_TOTAL_FRAMES || !governor.mayRunTraining(governor.snapshot())) { skipped++; resourcePaused = true; return }
             val scaled = Bitmap.createScaledBitmap(bitmap, INPUT_SIZE, INPUT_SIZE, true)
             try {
                 val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
@@ -64,7 +67,7 @@ object DrawingTrainer {
         }
 
         for ((stageIndex, stage) in stages.withIndex()) {
-            if (processed >= MAX_TOTAL_FRAMES) break
+            if (processed >= MAX_TOTAL_FRAMES || resourcePaused) break
             val video = File(root, stage.videoFile)
             val image = File(root, stage.imageFile)
             val label = "$safeTitle · этап ${stageIndex + 1}"
@@ -77,7 +80,10 @@ object DrawingTrainer {
                     val count = minOf(MAX_VIDEO_FRAMES, MAX_TOTAL_FRAMES - processed)
                     for (frameIndex in 0 until count) {
                         val timeUs = (durationMs * 1000L * frameIndex / count).coerceAtLeast(0L)
-                        val frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        if (resourcePaused) break
+                        val frame = if (Build.VERSION.SDK_INT >= 27)
+                            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 256, 256)
+                        else retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         if (frame != null) {
                             try { teach(frame, label) } finally { frame.recycle() }
                         } else skipped++
@@ -89,8 +95,16 @@ object DrawingTrainer {
                 }
             } else skipped++
 
-            if (processed < MAX_TOTAL_FRAMES && image.isFile && image.length() in 1..MAX_IMAGE_BYTES) {
-                val bitmap = android.graphics.BitmapFactory.decodeFile(image.absolutePath)
+            if (!resourcePaused && processed < MAX_TOTAL_FRAMES && image.isFile && image.length() in 1..MAX_IMAGE_BYTES) {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(image.absolutePath, bounds)
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > 256 || bounds.outHeight / sampleSize > 256) sampleSize *= 2
+                val options = android.graphics.BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+                val bitmap = android.graphics.BitmapFactory.decodeFile(image.absolutePath, options)
                 if (bitmap != null) {
                     try { teach(bitmap, label) } finally { bitmap.recycle() }
                 } else skipped++
@@ -98,7 +112,8 @@ object DrawingTrainer {
         }
         DrawingTrainingResult(
             processed, learned, skipped,
-            if (learned > 0) "Зрительная кора получила $learned обучающих образцов из видео и целевых изображений."
+            if (resourcePaused) "Обучение остановлено защитой ресурсов устройства."
+            else if (learned > 0) "Зрительная кора получила $learned обучающих образцов из видео и целевых изображений."
             else "Образцы не попали в зрительную память. Проверь, загружено ли нативное ядро."
         )
     }
