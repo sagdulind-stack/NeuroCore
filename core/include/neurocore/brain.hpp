@@ -83,6 +83,8 @@ private:
     void propagateSpike(NeuronId source);
     void applyStdp(Synapse& synapse, bool pre, double nowMs);
     void rebuildSynapseIndex();
+    void adaptStructure(NeuronId justFired);
+    bool hasSynapse(NeuronId source, NeuronId target) const;
     std::vector<NeuronState> neurons_;
     std::vector<Synapse> synapses_;
     std::vector<std::vector<std::size_t>> outgoingSynapses_;
@@ -97,6 +99,12 @@ private:
     std::uint64_t nextTemporalMemoryId_{1};
     std::vector<SpikeEvent> pendingInputs_;
     std::vector<float> currents_;
+    // Bounded structural plasticity: a short co-activity trace drives new synapses
+    // and occasional neurogenesis. The trace is transient; learned structure is persisted.
+    std::vector<NeuronId> recentSpikeNeurons_;
+    std::uint64_t lastNeurogenesisSpike_{0};
+    static constexpr std::size_t kGrowthNeuronLimit = 4096;
+    static constexpr std::size_t kGrowthSynapseLimit = 65536;
     double simulationTimeMs_{0.0};
     std::uint64_t totalSpikes_{0};
     bool plasticityEnabled_{true};
