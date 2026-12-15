@@ -31,7 +31,10 @@ neurocore::LearningCortex gLearning;
 std::uint64_t gDialogueContextId = 0;
 neurocore::SubwordSegmenter gSubwordSegmenter;
 constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
-constexpr std::uint64_t kMaxUtteranceSamples = kSamplesPerBin * 8ULL;
+// Keep an utterance open for up to eight seconds; the eight temporal feature bins
+// become progressively coarser after the first 2.56 seconds, without allocating
+// additional sensory-neuron IDs outside the reserved 0..255 auditory range.
+constexpr std::uint64_t kMaxUtteranceSamples = 16000ULL * 8ULL;
 constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
 float gNoiseFloorRms = 0.001F;
 constexpr float kMinimumSpeechStartRms = 0.006F;
