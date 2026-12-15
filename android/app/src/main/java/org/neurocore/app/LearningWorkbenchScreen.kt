@@ -129,6 +129,11 @@ fun LearningWorkbenchScreen() {
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {
+        val startingIndex = cards.indexOfFirst { it.id == card.id }
+        if (startingIndex >= 0) {
+            cards[startingIndex] = cards[startingIndex].copy(teacherMastered = false)
+            persist()
+        }
         if (!teachSequence(card.question, card.answer)) return false
         var attempt = card.teacherAttempts
         while (!teacherStopRequested) {
@@ -255,6 +260,7 @@ fun LearningWorkbenchScreen() {
                                         persist()
                                         var passed = 0
                                         createdCards.forEachIndexed { index, card ->
+                                            if (teacherStopRequested) return@forEachIndexed
                                             teacherProgress = "Qwen обучает по новым карточкам: " + (index + 1) + "/" + createdCards.size
                                             if (runTeacherCycle(card)) passed++
                                         }
