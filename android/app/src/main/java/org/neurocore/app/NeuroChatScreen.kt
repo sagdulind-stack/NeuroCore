@@ -436,6 +436,18 @@ fun NeuroChatScreen(
             modifier = Modifier.fillMaxWidth()
         ) { Text("Отправить") }
         if (chatStatus.isNotBlank()) Text(chatStatus, style = MaterialTheme.typography.bodySmall)
+        TextButton(
+            onClick = {
+                scope.launch {
+                    chatStatus = "Обучаю собственную нейросеть на следующих примерах…"
+                    val examples = withContext(Dispatchers.IO) { characterModel.examples() }
+                    val trained = NeuroLanguageModelBridge.trainNewExamples(context, examples)
+                    chatStatus = if (trained) "Обучение сохранено. Если есть ещё примеры, нажми продолжить снова."
+                        else "Пока нет новых примеров или обучение не удалось."
+                }
+            },
+            enabled = !sending
+        ) { Text("Продолжить обучение NeuroCore") }
         Text(
             "Голосовой ввод использует службу распознавания Android с предпочтением офлайн-режима; наличие полностью автономного распознавания зависит от установленного языкового пакета. Озвучивание ответа выполняет системный синтез речи Android.",
             style = MaterialTheme.typography.bodySmall,
