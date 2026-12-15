@@ -226,7 +226,7 @@ fun NeuroChatScreen(
 ) {
     val context = LocalContext.current
     val history = remember { NeuroChatHistory(context) }
-    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin") }
+    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin").apply { parentFile?.mkdirs() } }
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(history.load()) }
     var input by remember { mutableStateOf("") }
