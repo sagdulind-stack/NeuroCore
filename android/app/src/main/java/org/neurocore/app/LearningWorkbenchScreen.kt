@@ -1,6 +1,7 @@
 package org.neurocore.app
 
 import android.content.Context
+import org.neurocore.app.service.BrainService
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
