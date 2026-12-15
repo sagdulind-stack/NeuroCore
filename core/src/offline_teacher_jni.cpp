@@ -76,10 +76,11 @@ Java_org_neurocore_app_OfflineTeacherRuntime_nativeGenerate(JNIEnv * env, jobjec
         "<|im_start|>user\n" + userPrompt + "<|im_end|>\n<|im_start|>assistant\n";
     const int32_t needed = llama_tokenize(gTeacherVocab, formatted.c_str(),
         static_cast<int32_t>(formatted.size()), nullptr, 0, true, false);
-    if (needed <= 0 || needed > 1800) return env->NewStringUTF("");
-    std::vector<llama_token> tokens(static_cast<size_t>(needed));
+    const int32_t tokenCapacity = -needed;
+    if (tokenCapacity <= 0 || tokenCapacity > 1800) return env->NewStringUTF("");
+    std::vector<llama_token> tokens(static_cast<size_t>(tokenCapacity));
     const int32_t tokenCount = llama_tokenize(gTeacherVocab, formatted.c_str(),
-        static_cast<int32_t>(formatted.size()), tokens.data(), needed, true, false);
+        static_cast<int32_t>(formatted.size()), tokens.data(), tokenCapacity, true, false);
     if (tokenCount <= 0) return env->NewStringUTF("");
 
     auto batch = llama_batch_get_one(tokens.data(), tokenCount);
