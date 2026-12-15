@@ -10,7 +10,6 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -171,7 +170,9 @@ private class HumanBodyRenderer : GLSurfaceView.Renderer {
         fun shader(type: Int, source: String): Int {
             val id = GLES20.glCreateShader(type)
             GLES20.glShaderSource(id, source); GLES20.glCompileShader(id)
-            check(GLES20.glGetShaderiv(id, GLES20.GL_COMPILE_STATUS, IntArray(1), 0) == GLES20.GL_TRUE) { "OpenGL shader compilation failed" }
+            val status = IntArray(1)
+            GLES20.glGetShaderiv(id, GLES20.GL_COMPILE_STATUS, status, 0)
+            check(status[0] == GLES20.GL_TRUE) { "OpenGL shader compilation failed" }
             return id
         }
         val vs = shader(GLES20.GL_VERTEX_SHADER, vertex)
