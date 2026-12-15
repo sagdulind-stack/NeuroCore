@@ -649,7 +649,7 @@ class MainActivity : ComponentActivity() {
                                 val id = if (label.isNotEmpty()) NeuroCoreBridge.teachRecentSegment(label, writtenForm.trim().ifBlank { label }) else 0L
                                 val saved = id > 0L && BrainStateStore.save(this@MainActivity)
                                 storageMessage = BrainStateStore.status(this@MainActivity)
-                                teachingMessage = if (saved) "Выделенный фрагмент обучен как «$label» (№$id). Граница найдена по изменению акустических признаков, а не гарантированно по фонеме."
+                                teachingMessage = if (saved) "Акустический образ и импульсная связь со словом «${writtenForm.trim().ifBlank { label }}» обучены (№$id). Граница найдена по изменению акустических признаков, а не гарантированно по фонеме."
                                     else "Нет готового фрагмента. Включи микрофон, произнеси звук и сделай паузу."
                             }, modifier = Modifier.fillMaxWidth()) { Text("Обучить последний выделенный фрагмент") }
                             HorizontalDivider()
