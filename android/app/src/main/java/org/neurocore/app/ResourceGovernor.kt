@@ -2,6 +2,9 @@ package org.neurocore.app
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.PowerManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -17,7 +20,9 @@ data class ResourceSnapshot(
     val usedStorageMb: Long,
     val freeStorageMb: Long,
     val thermalStatus: Int,
-    val lowMemory: Boolean
+    val lowMemory: Boolean,
+    val batteryPercent: Int,
+    val charging: Boolean
 )
 
 /** Conservative admission control. It never attempts to reserve all RAM or bypass Android thermal limits. */
@@ -33,10 +38,16 @@ class ResourceGovernor(private val context: Context) {
         val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) {
             (context.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
         } else 0
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        val batteryStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING || batteryStatus == BatteryManager.BATTERY_STATUS_FULL
         return ResourceSnapshot(
             mi.availMem / (1024 * 1024), am.memoryClass,
             (total - free).coerceAtLeast(0L) / (1024 * 1024), free / (1024 * 1024),
-            thermal, mi.lowMemory
+            thermal, mi.lowMemory, percent, charging
         )
     }
     private val prefs = context.getSharedPreferences("neurocore_resource_limits", Context.MODE_PRIVATE)
@@ -50,7 +61,8 @@ class ResourceGovernor(private val context: Context) {
     fun mayRunTraining(s: ResourceSnapshot): Boolean =
         !s.lowMemory && s.availableRamMb >= minimumFreeRamMb &&
             s.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
-            s.freeStorageMb >= minimumFreeStorageMb
+            s.freeStorageMb >= minimumFreeStorageMb &&
+            (s.batteryPercent < 0 || s.batteryPercent >= 15 || s.charging)
 }
 
 @Composable
@@ -69,12 +81,13 @@ fun ResourceSettingsScreen() {
         Text("Занято на разделе накопителя: ${snapshot.usedStorageMb} МБ")
         Text("Свободно на разделе приложения: ${snapshot.freeStorageMb} МБ")
         Text("Тепловой статус Android: ${snapshot.thermalStatus}")
+        Text("Батарея: ${if (snapshot.batteryPercent >= 0) "${snapshot.batteryPercent}%" else "н/д"} · зарядка: ${if (snapshot.charging) "да" else "нет"}")
         Text("Минимальный свободный запас RAM: ${minRam.toInt()} МБ")
         Slider(value = minRam, onValueChange = { minRam = it; governor.minimumFreeRamMb = it.toInt() }, valueRange = 128f..2048f, steps = 14)
         Text("Минимальный свободный запас накопителя: ${minStorage.toInt()} МБ")
         Slider(value = minStorage, onValueChange = { minStorage = it; governor.minimumFreeStorageMb = it.toInt() }, valueRange = 128f..8192f, steps = 30)
-        Text(if (governor.mayRunTraining(snapshot)) "Тяжёлые задачи допущены по базовым ограничениям." else "Тяжёлое обучение приостановить: мало памяти, места или повышенная температура.")
+        Text(if (governor.mayRunTraining(snapshot)) "Тяжёлые задачи допущены по базовым ограничениям." else "Тяжёлое обучение приостановить: мало памяти, места, низкий заряд или повышенная температура.")
         Button(onClick = { refresh++ }) { Text("Обновить показатели") }
-        Text("Эти значения задают неприкосновенный запас свободных ресурсов: обучение останавливается, если свободной RAM или места становится меньше порога, либо Android сообщает о высокой температуре. Это не резервирование RAM — обычное приложение Android не может безопасно выделить себе произвольную долю памяти.", style = MaterialTheme.typography.bodySmall)
+        Text("Эти значения задают неприкосновенный запас свободных ресурсов: обучение останавливается, если свободной RAM или места становится меньше порога, заряд ниже 15% без зарядки, либо Android сообщает о высокой температуре. Это не резервирование RAM — обычное приложение Android не может безопасно выделить себе произвольную долю памяти.", style = MaterialTheme.typography.bodySmall)
     }
 }
