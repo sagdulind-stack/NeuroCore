@@ -263,7 +263,7 @@ fun NeuroChatScreen(
         // Keep recent dialogue turns in the impulse input, not just the newest line.
         // The native encoder then forms its longer character context from this transcript.
         val conversationPrompt = messages.takeLast(8).joinToString("\n") { line ->
-            (if (line.fromUser) "Пользователь: " else "NeuroCore: ") + line.text
+            (if (line.fromUser) "Пользователь: " else "NeuroCore: ") + line.text.takeLast(64)
         } + "\nNeuroCore:"
         input = ""
         sending = true
