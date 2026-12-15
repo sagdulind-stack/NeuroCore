@@ -1,0 +1,129 @@
+package org.neurocore.app
+
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import java.io.File
+import java.util.Properties
+import java.util.UUID
+import kotlin.math.max
+
+data class StudyCard(
+    val id: String = UUID.randomUUID().toString(),
+    val subject: String,
+    val question: String,
+    val answer: String,
+    val attempts: Int = 0,
+    val correct: Int = 0
+) {
+    val mastered: Boolean get() = attempts >= 3 && correct.toFloat() / max(1, attempts) >= 0.8f
+}
+
+/** User-authored curriculum only: no preloaded textbook facts are presented as learned knowledge. */
+class StudyStore(context: Context) {
+    private val file = File(context.filesDir, "study_workbench/cards.properties")
+    @Synchronized fun load(): List<StudyCard> = runCatching {
+        val p = Properties().apply { file.inputStream().use(::load) }
+        val count = (p.getProperty("count") ?: "0").toInt().coerceIn(0, 5000)
+        (0 until count).mapNotNull { i ->
+            val q = p.getProperty("$i.question") ?: return@mapNotNull null
+            val a = p.getProperty("$i.answer") ?: return@mapNotNull null
+            StudyCard(
+                id = p.getProperty("$i.id") ?: UUID.randomUUID().toString(),
+                subject = p.getProperty("$i.subject") ?: "Без предмета",
+                question = q, answer = a,
+                attempts = (p.getProperty("$i.attempts") ?: "0").toInt().coerceAtLeast(0),
+                correct = (p.getProperty("$i.correct") ?: "0").toInt().coerceAtLeast(0)
+            )
+        }
+    }.getOrDefault(emptyList())
+    @Synchronized fun save(cards: List<StudyCard>) {
+        require(cards.size <= 5000) { "Достигнут предел карточек обучения." }
+        file.parentFile?.mkdirs()
+        val p = Properties().apply {
+            setProperty("count", cards.size.toString())
+            cards.forEachIndexed { i, c ->
+                setProperty("$i.id", c.id); setProperty("$i.subject", c.subject)
+                setProperty("$i.question", c.question); setProperty("$i.answer", c.answer)
+                setProperty("$i.attempts", c.attempts.toString()); setProperty("$i.correct", c.correct.toString())
+            }
+        }
+        val tmp = File(file.parentFile, "cards.tmp")
+        tmp.outputStream().use { p.store(it, "NeuroCore user-authored study material") }
+        if (file.exists()) file.delete()
+        check(tmp.renameTo(file)) { "Не удалось сохранить учебные данные." }
+    }
+}
+
+@Composable
+fun LearningWorkbenchScreen() {
+    val context = LocalContext.current
+    val store = remember { StudyStore(context.applicationContext) }
+    val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
+    var subject by remember { mutableStateOf("Математика") }
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    var currentId by remember { mutableStateOf<String?>(null) }
+    var reveal by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Добавь собственные материалы: вопрос и правильный ответ. NeuroCore не получает готовый школьный словарь.") }
+    val current = cards.firstOrNull { it.id == currentId }
+
+    fun persist() { store.save(cards.toList()) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
+        Text("Карточек: ${cards.size} · освоено: ${cards.count { it.mastered }}")
+        OutlinedTextField(subject, { subject = it }, label = { Text("Предмет") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(question, { question = it }, label = { Text("Вопрос / задание") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(answer, { answer = it }, label = { Text("Правильный ответ / объяснение") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            if (question.isNotBlank() && answer.isNotBlank() && subject.isNotBlank()) {
+                cards.add(StudyCard(subject = subject.trim(), question = question.trim(), answer = answer.trim()))
+                question = ""; answer = ""; persist(); status = "Материал добавлен. Теперь его можно проверять."
+            } else status = "Заполни предмет, вопрос и ответ."
+        }, modifier = Modifier.fillMaxWidth()) { Text("Добавить учебный материал") }
+        Divider()
+        Text("Проверка знаний", style = MaterialTheme.typography.titleMedium)
+        Button(onClick = {
+            val next = cards.firstOrNull { !it.mastered }
+            currentId = next?.id; reveal = false
+            status = if (next == null) "Все карточки прошли критерий освоения. Добавь новые задания для дальнейшего обучения."
+                else "Ответь самостоятельно, затем открой эталон и оцени результат."
+        }, enabled = cards.any { !it.mastered }, modifier = Modifier.fillMaxWidth()) { Text("Начать / продолжить проверку") }
+        if (current != null) {
+            Text("${current.subject}: ${current.question}", style = MaterialTheme.typography.titleMedium)
+            if (reveal) {
+                Text("Эталон: ${current.answer}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val i = cards.indexOfFirst { it.id == current.id }
+                        if (i >= 0) cards[i] = current.copy(attempts = current.attempts + 1)
+                        persist(); currentId = null; reveal = false
+                        status = "Ответ отмечен как требующий повторения."
+                    }) { Text("Не освоено") }
+                    Button(onClick = {
+                        val i = cards.indexOfFirst { it.id == current.id }
+                        if (i >= 0) cards[i] = current.copy(attempts = current.attempts + 1, correct = current.correct + 1)
+                        persist(); currentId = null; reveal = false
+                        status = "Результат сохранён. Для освоения нужно минимум 3 проверки и точность не ниже 80%."
+                    }) { Text("Ответил верно") }
+                }
+            } else OutlinedButton(onClick = { reveal = true }) { Text("Показать эталон") }
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall)
+        Text("Освоение не засчитывается по таймеру: нужно минимум три проверки и точность не ниже 80%. Это учебный тренажёр пользовательских материалов, а не встроенная школьная база знаний.", style = MaterialTheme.typography.bodySmall)
+        LazyColumn(Modifier.heightIn(max = 220.dp)) {
+            items(cards, key = { it.id }) { card ->
+                ListItem(
+                    headlineContent = { Text(card.subject + " · " + card.question, maxLines = 1) },
+                    supportingContent = { Text("Проверок: ${card.attempts} · верно: ${card.correct} · " + if (card.mastered) "освоено" else "в обучении") }
+                )
+            }
+        }
+    }
+}
