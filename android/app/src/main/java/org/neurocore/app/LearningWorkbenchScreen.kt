@@ -138,6 +138,7 @@ fun LearningWorkbenchScreen() {
         if (generatedResponse.isNotBlank()) Text("Ответ NeuroCore: $generatedResponse")
         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
         Text("Это обучаемая символьная n-граммная языковая модель с нуля: она запоминает примеры и строит продолжения из выученных переходов. Она не является трансформером/LLM и не обладает пониманием смысла.", style = MaterialTheme.typography.bodySmall)
+        Text("Чтобы научить тело действовать: введи вопрос «План действий NeuroCore в мире», а в ответ — последовательность команд через точку с запятой, например: «иди вправо; создай куб; иди влево; создай дерево». Вкладка «Тело» будет выполнять только распознанные команды.", style = MaterialTheme.typography.bodySmall)
         Divider()
         Text("Проверка знаний", style = MaterialTheme.typography.titleMedium)
         Button(onClick = {
