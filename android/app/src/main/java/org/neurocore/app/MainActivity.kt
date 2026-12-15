@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы")
+            val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
 
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
