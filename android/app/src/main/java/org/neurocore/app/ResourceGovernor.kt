@@ -40,9 +40,18 @@ class ResourceGovernor(private val context: Context) {
             thermal, mi.lowMemory
         )
     }
+    private val prefs = context.getSharedPreferences("neurocore_resource_limits", Context.MODE_PRIVATE)
+    var minimumFreeRamMb: Int
+        get() = prefs.getInt("minimum_free_ram_mb", 256).coerceIn(128, 2048)
+        set(value) { prefs.edit().putInt("minimum_free_ram_mb", value.coerceIn(128, 2048)).apply() }
+    var minimumFreeStorageMb: Int
+        get() = prefs.getInt("minimum_free_storage_mb", 512).coerceIn(128, 8192)
+        set(value) { prefs.edit().putInt("minimum_free_storage_mb", value.coerceIn(128, 8192)).apply() }
+
     fun mayRunTraining(s: ResourceSnapshot): Boolean =
-        !s.lowMemory && s.availableRamMb >= 256 && s.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
-            s.freeStorageMb >= 256
+        !s.lowMemory && s.availableRamMb >= minimumFreeRamMb &&
+            s.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
+            s.freeStorageMb >= minimumFreeStorageMb
 }
 
 @Composable
@@ -51,6 +60,8 @@ fun ResourceSettingsScreen() {
     val governor = remember { ResourceGovernor(context.applicationContext) }
     var snapshot by remember { mutableStateOf(governor.snapshot()) }
     var refresh by remember { mutableIntStateOf(0) }
+    var minRam by remember { mutableFloatStateOf(governor.minimumFreeRamMb.toFloat()) }
+    var minStorage by remember { mutableFloatStateOf(governor.minimumFreeStorageMb.toFloat()) }
     LaunchedEffect(refresh) { snapshot = governor.snapshot() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Ресурсы NeuroCore", style = MaterialTheme.typography.headlineSmall)
@@ -59,8 +70,12 @@ fun ResourceSettingsScreen() {
         Text("Занято файлами приложения: ${snapshot.usedStorageMb} МБ")
         Text("Свободно на разделе приложения: ${snapshot.freeStorageMb} МБ")
         Text("Тепловой статус Android: ${snapshot.thermalStatus}")
+        Text("Минимальный свободный запас RAM: ${minRam.toInt()} МБ")
+        Slider(value = minRam, onValueChange = { minRam = it; governor.minimumFreeRamMb = it.toInt() }, valueRange = 128f..2048f, steps = 14)
+        Text("Минимальный свободный запас накопителя: ${minStorage.toInt()} МБ")
+        Slider(value = minStorage, onValueChange = { minStorage = it; governor.minimumFreeStorageMb = it.toInt() }, valueRange = 128f..8192f, steps = 30)
         Text(if (governor.mayRunTraining(snapshot)) "Тяжёлые задачи допущены по базовым ограничениям." else "Тяжёлое обучение приостановить: мало памяти, места или повышенная температура.")
         Button(onClick = { refresh++ }) { Text("Обновить показатели") }
-        Text("Это мониторинг и предохранитель, а не ручное резервирование RAM: Android не позволяет обычному приложению безопасно выделить себе произвольную долю оперативной памяти. Настройка лимита обучения должна применяться к каждому тренеру отдельно.", style = MaterialTheme.typography.bodySmall)
+        Text("Эти значения задают неприкосновенный запас свободных ресурсов: обучение останавливается, если свободной RAM или места становится меньше порога, либо Android сообщает о высокой температуре. Это не резервирование RAM — обычное приложение Android не может безопасно выделить себе произвольную долю памяти.", style = MaterialTheme.typography.bodySmall)
     }
 }
