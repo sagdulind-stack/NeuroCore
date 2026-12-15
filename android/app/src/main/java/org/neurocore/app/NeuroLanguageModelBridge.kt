@@ -30,6 +30,10 @@ object NeuroLanguageModelBridge {
         if (!available || examples.isEmpty()) return@withContext false
         val prefs = context.applicationContext.getSharedPreferences("neurocore_language_training", Context.MODE_PRIVATE)
         var cursor = prefs.getInt("trained_example_count", 0).coerceIn(0, examples.size)
+        if (nativeTrainedSteps(modelFile(context).absolutePath) == 0L && cursor > 0) {
+            cursor = 0
+            prefs.edit().putInt("trained_example_count", 0).apply()
+        }
         val target = minOf(examples.size, cursor + 32)
         while (cursor < target) {
             val end = minOf(target, cursor + 8)
