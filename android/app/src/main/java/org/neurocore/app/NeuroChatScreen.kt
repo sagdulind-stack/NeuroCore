@@ -252,7 +252,10 @@ fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
                 if (learned != null) {
                     learned.second to "Выученная память NeuroCore"
                 } else {
-                    val backup = teacher.generateChat(prompt)
+                    val priorContext = messages.dropLast(1).takeLast(8).map { line ->
+                        (if (line.fromUser) "Пользователь" else "NeuroCore") to line.text
+                    }
+                    val backup = teacher.generateChat(prompt, priorContext)
                     if (backup.isNotBlank()) backup.trim() to "Резервная офлайн-модель Qwen3"
                     else "Я пока не знаю ответ на это сообщение. Обучи меня этой фразой в разделе «Обучение» или установи и запусти резервную офлайн-модель Qwen3 в «Школьном обучении»." to "NeuroCore: пока не выучено"
                 }
