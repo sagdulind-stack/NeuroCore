@@ -17,7 +17,7 @@ The existing `teachAssociation/ matchAssociation` pathway is a legacy demonstrat
 7. **Persistence:** serialize all trainable synaptic weights, plasticity traces, vocabulary/character map, and recurrent state in the Brain state format. Keep user data in app-private storage.
 8. **Evaluation:** add native tests for loss reduction on tiny corpora, deterministic save/load, next-character accuracy, repetition rate, and held-out continuation. Do not claim general conversation until held-out tests show generalization.
 
-## Important engineering constraints
+## Bounded self-organization now present in the core\n\n- The C++ brain now performs activity-driven synaptogenesis: co-active neurons can form a new weak connection.\n- It also performs bounded neurogenesis: after 256 additional spikes, a new neuron is created and connected to the recent active assembly. New neurons are not assigned preloaded word meanings.\n- Structural growth is capped at 4,096 neurons and 65,536 synapses for the automatic growth path. Memory-assembly creation also respects those caps.\n- New neurons are included in the text impulse cue scan, so their activity can influence later input patterns.\n- Learned neurons and synapses are already included in the Brain state serialization because the serializer saves the full neuron and synapse arrays. The short recent-spike trace is transient and is rebuilt after loading.\n- This is bounded structural plasticity, not yet a complete text generator.\n\n## Important engineering constraints
 
 - The current default network is only 512 neurons and the current text cue encoder maps UTF-8 bytes to a fixed set of 512 IDs. That is not sufficient evidence of language understanding or open-ended generation.
 - A character output population and a learned readout are necessary, but a tiny readout alone will not create fluent language. The network needs adequate recurrent capacity, stable sequence learning, training data, and evaluation.
@@ -28,7 +28,7 @@ The existing `teachAssociation/ matchAssociation` pathway is a legacy demonstrat
 ## Current implementation status (2026-12-15)
 
 - The app currently sends text through a crude byte-to-spike cue and recalls a previously taught response using associative memory.
-- It does **not** yet generate arbitrary new text from output-neuron activity.
+- It does **not** yet generate arbitrary new text from output-neuron activity. The new bounded structural plasticity increases the network's adaptive capacity, but a trainable output population and sequence-learning objective are still required.
 - The current chat must therefore be considered a prototype, not a fully conversational neural network.
 - The separate RNN language bridge was removed; Qwen remains a separate optional school-teaching helper only.
 - No APK build or device test is implied by this document.
