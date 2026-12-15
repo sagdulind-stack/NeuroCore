@@ -119,5 +119,24 @@ class DrawingLessonStore(private val context: Context) {
         return id
     }
 
+    @Synchronized fun markTrainingResult(id: String, result: DrawingTrainingResult) {
+        require(id.matches(Regex("lesson-[A-Za-z0-9-]{8,100}"))) { "Недопустимый ID урока." }
+        val record = File(queueDir, "$id.properties")
+        require(record.isFile) { "Запись урока не найдена." }
+        val p = Properties().apply { record.inputStream().use(::load) }
+        p.setProperty("pipeline_status", if (result.learnedPrototypes > 0) "visual_prototypes_trained" else "visual_training_no_samples")
+        p.setProperty("processed_frames", result.processedFrames.toString())
+        p.setProperty("learned_prototypes", result.learnedPrototypes.toString())
+        p.setProperty("skipped_frames", result.skippedFrames.toString())
+        p.setProperty("pipeline_note", result.message.take(500))
+        val temp = File(queueDir, "$id.tmp")
+        temp.outputStream().use { p.store(it, "NeuroCore drawing training result"); it.fd.sync() }
+        try {
+            java.nio.file.Files.move(temp.toPath(), record.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            java.nio.file.Files.move(temp.toPath(), record.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
     fun mediaFile(name: String): File? = name.takeIf { it.isNotBlank() }?.let { File(mediaDir, it) }?.takeIf { it.isFile }
 }
