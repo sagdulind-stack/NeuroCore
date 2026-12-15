@@ -147,9 +147,11 @@ fun LearningWorkbenchScreen() {
         Divider()
         Text("Практика: тело, мир и общение", style = MaterialTheme.typography.titleMedium)
         Text("Выбери навык и дай NeuroCore пример. Знания сохраняются в локальной языковой модели и могут использоваться в сцене.", style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Ходьба и движения", "Создание предметов", "Общение").forEach { skill ->
-                FilterChip(selected = bodySkillType == skill, onClick = { bodySkillType = skill }, label = { Text(skill) })
+        listOf("Ходьба и движения", "Создание предметов", "Общение").chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { skill ->
+                    FilterChip(selected = bodySkillType == skill, onClick = { bodySkillType = skill }, label = { Text(skill) })
+                }
             }
         }
         OutlinedTextField(
