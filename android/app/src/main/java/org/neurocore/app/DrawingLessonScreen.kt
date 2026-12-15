@@ -100,8 +100,10 @@ fun DrawingLessonScreen() {
                     val lessonStages = stages.toList()
                     val lessonTitle = title.trim()
                     scope.launch {
+                        var submittedId: String? = null
                         try {
                             val id = store.submitLesson(lessonTitle, lessonStages)
+                            submittedId = id
                             val result = DrawingTrainer.trainLesson(context.applicationContext, lessonTitle, lessonStages)
                             val saved = if (result.learnedPrototypes > 0) BrainStateStore.save(context.applicationContext) else false
                             store.markTrainingResult(id, result, saved)
@@ -109,6 +111,7 @@ fun DrawingLessonScreen() {
                             message = "Урок $id обработан. ${result.message} Кадров: ${result.processedFrames}, пропущено: ${result.skippedFrames}. " +
                                 if (saved) "Обученная зрительная память сохранена." else "Сохранение нейронной памяти не подтверждено; проверь раздел «Память»."
                         } catch (error: Exception) {
+                            submittedId?.let { id -> runCatching { store.markTrainingFailure(id, error.message ?: "Ошибка обучения") } }
                             message = error.message ?: "Не удалось выполнить обучение."
                         } finally {
                             isTraining = false
