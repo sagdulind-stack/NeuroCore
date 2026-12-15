@@ -85,6 +85,51 @@ std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
     return cue;
 }
 
+std::vector<std::vector<neurocore::NeuronId>> textToImpulseFrames(const std::string& text) {
+    std::vector<std::vector<neurocore::NeuronId>> frames;
+    if (text.empty()) return frames;
+    const std::size_t safeLength = std::min<std::size_t>(text.size(), 576);
+    constexpr std::size_t bytesPerFrame = 64;
+    for (std::size_t start = 0; start < safeLength; start += bytesPerFrame) {
+        const std::size_t end = std::min(safeLength, start + bytesPerFrame);
+        gBrain->resetActivity();
+        std::vector<std::uint64_t> before;
+        before.reserve(gBrain->neurons().size());
+        for (const auto& neuron : gBrain->neurons()) before.push_back(neuron.spikeCount);
+        std::vector<neurocore::NeuronId> active;
+        for (std::size_t i = start; i < end; ++i) {
+            const auto value = static_cast<unsigned char>(text[i]);
+            const auto position = static_cast<std::uint32_t>(i - start);
+            const auto directChannel = static_cast<neurocore::NeuronId>(value);
+            const auto sequenceChannel = static_cast<neurocore::NeuronId>(
+                (static_cast<std::uint32_t>(value) + position * 37U) & 255U);
+            gBrain->enqueueInputSpike(directChannel, 2.0F);
+            gBrain->enqueueInputSpike(sequenceChannel, 2.0F);
+            active.push_back(directChannel);
+            active.push_back(sequenceChannel);
+        }
+        gBrain->step(0.01);
+        gBrain->step(0.01);
+        gBrain->step(0.01);
+        const auto& neurons = gBrain->neurons();
+        for (std::size_t i = 256; i < neurons.size() && i < 512; ++i) {
+            if (neurons[i].spikeCount > before[i])
+                active.push_back(static_cast<neurocore::NeuronId>(i));
+        }
+        std::sort(active.begin(), active.end());
+        active.erase(std::unique(active.begin(), active.end()), active.end());
+        if (!active.empty()) frames.push_back(std::move(active));
+    }
+    return frames;
+}
+
+std::string encodeTemporalMatch(const neurocore::TemporalAssociationMatch& match) {
+    std::ostringstream result;
+    result << match.id << "|" << std::fixed << std::setprecision(3)
+           << match.confidence << "|" << match.response;
+    return result.str();
+}
+
 std::vector<std::vector<neurocore::NeuronId>> toTemporalFrames(
     const std::vector<neurocore::NeuronId>& cue) {
     std::vector<std::vector<neurocore::NeuronId>> frames(9);
@@ -141,6 +186,35 @@ jintArray makeIntArray(JNIEnv* env, const std::vector<neurocore::NeuronId>& valu
     env->SetIntArrayRegion(result, 0, static_cast<jsize>(converted.size()), converted.data());
     return result;
 }
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTextAssociation(
+    JNIEnv* env, jobject, jstring inputValue, jstring responseValue, jstring statePathValue) {
+    const auto input = toUtf8(env, inputValue);
+    const auto response = toUtf8(env, responseValue);
+    const auto statePath = toUtf8(env, statePathValue);
+    if (input.empty() || response.empty() || statePath.empty() ||
+        input.size() > 4096 || response.size() > 8192) return 0;
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto frames = textToImpulseFrames(input);
+    if (frames.empty()) return 0;
+    const auto id = gBrain->teachTemporalAssociation(response, frames);
+    if (id != 0) gBrain->saveState(statePath);
+    return static_cast<jlong>(id);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecallTextAssociation(
+    JNIEnv* env, jobject, jstring inputValue) {
+    const auto input = toUtf8(env, inputValue);
+    if (input.empty() || input.size() > 4096) return env->NewStringUTF("0|0|");
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto frames = textToImpulseFrames(input);
+    if (frames.empty()) return env->NewStringUTF("0|0|");
+    const auto match = gBrain->matchTemporalAssociation(frames);
+    const auto encoded = encodeTemporalMatch(match);
+    return env->NewStringUTF(encoded.c_str());
 }
 
 extern "C" JNIEXPORT jshortArray JNICALL
