@@ -1022,7 +1022,7 @@ class MainActivity : ComponentActivity() {
                             ResourceSettingsScreen()
                         }
                         if (selectedTab == 10) {
-                            NeuroChatScreen(characterModel) { voiceActive ->
+                            NeuroChatScreen { voiceActive ->
                                 if (voiceActive) {
                                     resumeMicAfterChatVoice = micEnabled
                                     if (micEnabled) stopMic()
