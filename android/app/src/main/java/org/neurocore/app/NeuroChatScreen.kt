@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.neurocore.app.service.BrainService
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
@@ -206,7 +207,8 @@ fun NeuroChatScreen(
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
-            BrainStateStore.load(context) != BrainStateStore.LoadResult.RECOVERY_REQUIRED
+            if (BrainService.currentBrainRunning) true
+            else BrainStateStore.load(context) != BrainStateStore.LoadResult.RECOVERY_REQUIRED
         }
         brainReady = loaded
         chatStatus = if (loaded) BrainStateStore.status(context)
