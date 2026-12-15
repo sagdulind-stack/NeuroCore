@@ -71,6 +71,7 @@ jobs:
 
       - name: Upload APK build artifact
         if: steps.signing.outputs.ready == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: NeuroCore-${{ github.run_number }}-APK
