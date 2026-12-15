@@ -37,6 +37,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -660,22 +663,30 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Текст текущего хода пользователя") }, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(value = dialogueResponse, onValueChange = { dialogueResponse = it },
                                 label = { Text("Ответ, которому нужно обучить") }, modifier = Modifier.fillMaxWidth())
-                            OutlinedButton(onClick = {
-                                val textLearned = characterModel.teach(dialogueUserText.trim(), dialogueResponse.trim())
-                                val id = NeuroCoreBridge.teachRecentDialogue(dialogueUserText.trim(), dialogueResponse.trim())
-                                val neuralSaved = id > 0L && BrainStateStore.save(this@MainActivity)
-                                storageMessage = BrainStateStore.status(this@MainActivity)
-                                if (id > 0L) {
-                                    dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
-                                    dialogueContextInput = dialogueContextDisplay.toString()
+                            OutlinedButton(enabled = !dialogueLearning, onClick = {
+                                if (!dialogueLearning && dialogueUserText.isNotBlank() && dialogueResponse.isNotBlank()) {
+                                    dialogueLearning = true
+                                    val promptSnapshot = dialogueUserText.trim()
+                                    val responseSnapshot = dialogueResponse.trim()
+                                    uiScope.launch {
+                                        val textLearned = withContext(Dispatchers.IO) { characterModel.teach(promptSnapshot, responseSnapshot) }
+                                        val id = withContext(Dispatchers.IO) { NeuroCoreBridge.teachRecentDialogue(promptSnapshot, responseSnapshot) }
+                                        val neuralSaved = id > 0L && withContext(Dispatchers.IO) { BrainStateStore.save(this@MainActivity) }
+                                        storageMessage = BrainStateStore.status(this@MainActivity)
+                                        if (id > 0L) {
+                                            dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
+                                            dialogueContextInput = dialogueContextDisplay.toString()
+                                        }
+                                        teachingMessage = when {
+                                            textLearned && id > 0L && neuralSaved -> "Пример записан в языковую модель и нейронную память; ход №$id."
+                                            textLearned && id > 0L -> "Языковая модель обучена, но сохранение нейронной памяти не подтвердилось: ${BrainStateStore.status(this@MainActivity)}"
+                                            textLearned -> "Пример записан в символьную языковую модель. Для отдельной звуковой ветви нужно обучить соответствующий звук."
+                                            else -> "Не удалось сохранить языковой пример. Проверь заполнение и лимит модели."
+                                        }
+                                        dialogueLearning = false
+                                    }
                                 }
-                                teachingMessage = when {
-                                    textLearned && id > 0L && neuralSaved -> "Пример записан в языковую модель и нейронную память; ход №$id."
-                                    textLearned && id > 0L -> "Языковая модель обучена, но сохранение нейронной памяти не подтвердилось: ${BrainStateStore.status(this@MainActivity)}"
-                                    textLearned -> "Пример записан в символьную языковую модель. Для отдельной звуковой ветви нужно обучить соответствующий звук."
-                                    else -> "Не удалось сохранить языковой пример. Проверь заполнение и лимит модели."
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Запомнить ход диалога") }
+                            }, modifier = Modifier.fillMaxWidth()) { Text(if (dialogueLearning) "Обучение…" else "Запомнить ход диалога") }
                             OutlinedButton(onClick = {
                                 val textMatch = if (dialogueUserText.isNotBlank())
                                     NeuroCoreBridge.recallDialogueText(dialogueUserText.trim()) else "0|0|"
