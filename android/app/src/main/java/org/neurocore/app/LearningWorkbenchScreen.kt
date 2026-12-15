@@ -67,7 +67,9 @@ fun LearningWorkbenchScreen() {
     val store = remember { StudyStore(context.applicationContext) }
     val languageModel = remember { CharacterLanguageModel(context.applicationContext) }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
-    var subject by remember { mutableStateOf("Математика") }
+    val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика")
+    var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
+    var customSubject by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var currentId by remember { mutableStateOf<String?>(null) }
@@ -84,14 +86,26 @@ fun LearningWorkbenchScreen() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
         Text("Карточек: ${cards.size} · освоено: ${cards.count { it.mastered }}")
-        OutlinedTextField(subject, { subject = it }, label = { Text("Предмет") }, modifier = Modifier.fillMaxWidth())
+        Text("Выбери несколько предметов для параллельного обучения:")
+        availableSubjects.chunked(3).forEach { group ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                group.forEach { name ->
+                    FilterChip(selected = name in selectedSubjects, onClick = {
+                        selectedSubjects = if (name in selectedSubjects) selectedSubjects - name else selectedSubjects + name
+                    }, label = { Text(name, maxLines = 1) })
+                }
+            }
+        }
+        OutlinedTextField(customSubject, { customSubject = it }, label = { Text("Другой предмет (необязательно)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(question, { question = it }, label = { Text("Вопрос / задание") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(answer, { answer = it }, label = { Text("Правильный ответ / объяснение") }, modifier = Modifier.fillMaxWidth())
         Button(onClick = {
-            if (question.isNotBlank() && answer.isNotBlank() && subject.isNotBlank()) {
-                cards.add(StudyCard(subject = subject.trim(), question = question.trim(), answer = answer.trim()))
-                question = ""; answer = ""; persist(); status = "Материал добавлен. Теперь его можно проверять."
-            } else status = "Заполни предмет, вопрос и ответ."
+            val subjects = (selectedSubjects + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
+            if (question.isNotBlank() && answer.isNotBlank() && subjects.isNotEmpty()) {
+                subjects.forEach { name -> if (cards.size < 5000) cards.add(StudyCard(subject = name, question = question.trim(), answer = answer.trim())) }
+                question = ""; answer = ""; persist()
+                status = "Материал добавлен по предметам: " + subjects.joinToString()
+            } else status = "Выбери хотя бы один предмет и заполни вопрос с правильным ответом."
         }, modifier = Modifier.fillMaxWidth()) { Text("Добавить учебный материал") }
         Divider()
         Text("Языковая модель NeuroCore", style = MaterialTheme.typography.titleMedium)
