@@ -90,6 +90,19 @@ private class HumanBodyRenderer : GLSurfaceView.Renderer {
         val gait = if (walking) sin(t * 5.2).toFloat() else 0f
         val stride = if (walking) cos(t * 5.2).toFloat() * 0.16f else 0f
         val x = positionX * 0.24f
+        // Rounded low-poly body volumes give the articulated rig a human silhouette.
+        drawEllipsoid(x, 1.82f, 0f, 0.13f, 0.16f, 0.12f, floatArrayOf(0.82f, 0.61f, 0.49f, 1f))
+        drawEllipsoid(x, 1.27f, 0f, 0.25f, 0.34f, 0.14f, floatArrayOf(0.22f, 0.48f, 0.72f, 1f))
+        drawEllipsoid(x, 0.91f, 0f, 0.20f, 0.14f, 0.12f, floatArrayOf(0.24f, 0.40f, 0.60f, 1f))
+        drawEllipsoid(x, 1.61f, 0f, 0.07f, 0.10f, 0.08f, floatArrayOf(0.82f, 0.61f, 0.49f, 1f))
+        for (side in listOf(-1f, 1f)) {
+            drawEllipsoid(x + side*0.36f, 1.23f, 0f, 0.10f, 0.22f, 0.095f, floatArrayOf(0.22f, 0.48f, 0.72f, 1f))
+            drawEllipsoid(x + side*0.49f, 0.95f, 0.03f, 0.075f, 0.18f, 0.075f, floatArrayOf(0.82f, 0.61f, 0.49f, 1f))
+            drawEllipsoid(x + side*0.57f, 0.73f, 0.04f, 0.075f, 0.09f, 0.045f, floatArrayOf(0.82f, 0.61f, 0.49f, 1f))
+            drawEllipsoid(x + side*0.14f, 0.69f, 0.01f, 0.11f, 0.24f, 0.12f, floatArrayOf(0.24f, 0.40f, 0.60f, 1f))
+            drawEllipsoid(x + side*0.17f, 0.30f, 0.02f, 0.08f, 0.21f, 0.09f, floatArrayOf(0.24f, 0.40f, 0.60f, 1f))
+            drawEllipsoid(x + side*0.18f, 0.07f, 0.19f, 0.10f, 0.06f, 0.20f, floatArrayOf(0.82f, 0.61f, 0.49f, 1f))
+        }
         // Ground grid in the same 3D coordinate space.
         val floor = ArrayList<Float>()
         for (i in -8..8) {
@@ -145,6 +158,32 @@ private class HumanBodyRenderer : GLSurfaceView.Renderer {
         // Head and torso volume markers, still in 3D perspective.
         drawPoints(floatArrayOf(x, 1.83f, 0f), floatArrayOf(0.91f, 0.73f, 0.60f, 1f), 34f)
         drawPoints(floatArrayOf(x, 1.23f, 0f), floatArrayOf(0.30f, 0.62f, 0.88f, 1f), 30f)
+    }
+
+    private fun drawEllipsoid(cx: Float, cy: Float, cz: Float, sx: Float, sy: Float, sz: Float, color: FloatArray) {
+        val vertices = ArrayList<Float>()
+        val latSteps = 10
+        val lonSteps = 16
+        fun vertex(lat: Int, lon: Int): FloatArray {
+            val theta = PI * lat / latSteps
+            val phi = 2.0 * PI * lon / lonSteps
+            return floatArrayOf(
+                cx + sx * (sin(theta) * cos(phi)).toFloat(),
+                cy + sy * cos(theta).toFloat(),
+                cz + sz * (sin(theta) * sin(phi)).toFloat()
+            )
+        }
+        fun tri(a: FloatArray, b: FloatArray, c: FloatArray) {
+            vertices.addAll(a.toList()); vertices.addAll(b.toList()); vertices.addAll(c.toList())
+        }
+        for (lat in 0 until latSteps) for (lon in 0 until lonSteps) {
+            val a = vertex(lat, lon)
+            val b = vertex(lat + 1, lon)
+            val c = vertex(lat, lon + 1)
+            val d = vertex(lat + 1, lon + 1)
+            tri(a, b, c); tri(c, b, d)
+        }
+        draw(vertices.toFloatArray(), GLES20.GL_TRIANGLES, color, 1f)
     }
 
     private fun drawLines(values: FloatArray, color: FloatArray, lineWidth: Float) {
