@@ -117,7 +117,7 @@ std::vector<neurocore::NeuronId> textToImpulseCue(const std::string& text) {
         }
         const auto& neurons = gBrain->neurons();
         std::size_t hiddenAdded = 0;
-        for (std::size_t i = 256; i < neurons.size() && i < 512 && hiddenAdded < 96; ++i) {
+        for (std::size_t i = 256; i < neurons.size() && hiddenAdded < 96; ++i) {
             if (neurons[i].spikeCount > before[i]) {
                 active.push_back(static_cast<neurocore::NeuronId>(i));
                 ++hiddenAdded;
@@ -301,7 +301,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeStatus(JNIEnv* env, jobject) {
         std::to_string(gBrain->associations().size()) + " · temporal=" +
         std::to_string(gBrain->temporalAssociations().size()) + " · temporalMemories=" +
         std::to_string(gBrain->temporalMemories().size()) + " · spikes=" +
-        std::to_string(gBrain->totalSpikes());
+        std::to_string(gBrain->totalSpikes()) + " · growthCaps=4096 neurons/65536 synapses";
     return env->NewStringUTF(status.c_str());
 }
 extern "C" JNIEXPORT jfloatArray JNICALL
