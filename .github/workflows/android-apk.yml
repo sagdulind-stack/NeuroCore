@@ -1,4 +1,5 @@
 name: Build and publish NeuroCore release
+# This run includes the latest Qwen teacher-cycle and shared-memory changes.
 
 on:
   workflow_dispatch:
