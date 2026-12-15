@@ -261,9 +261,11 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTextSequence(JNIEnv* env, jobj
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, jstring promptValue, jint maxCharacters) {
     const auto prompt=toUtf8(env,promptValue); if(prompt.empty()||prompt.size()>4096)return env->NewStringUTF("");
-    const jint limit=std::clamp(maxCharacters,1,240); std::lock_guard<std::mutex> lock(gMutex);
+    const jint limit=std::clamp(maxCharacters,1,2000); std::lock_guard<std::mutex> lock(gMutex);
     std::string history=prompt, output;
-    for(jint i=0;i<limit;++i){
+    std::size_t wordCount=0;
+    bool insideWord=false;
+    for(jint i=0;i<limit && wordCount<2000;++i){
         std::vector<std::uint64_t> outputBefore(gBrain->neurons().size(), 0);
         for(const auto& association : gBrain->associations())
             if(association.hasOutputNeuron && association.outputNeuron < outputBefore.size())
@@ -311,7 +313,10 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, 
         if(units.size()!=1)break;
         output+=units.front();
         history+=units.front();
-        if(units.front()=="."||units.front()=="?"||units.front()=="!"||units.front()=="\n")break;
+        const auto& symbol=units.front();
+        const bool whitespace=symbol==" "||symbol=="\\n"||symbol=="\\r"||symbol=="\\t";
+        if(whitespace) insideWord=false;
+        else if(!insideWord){++wordCount;insideWord=true;}
     }
     return env->NewStringUTF(output.c_str());
 }
