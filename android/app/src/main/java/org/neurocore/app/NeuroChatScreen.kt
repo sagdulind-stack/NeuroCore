@@ -242,7 +242,7 @@ fun NeuroChatScreen(
     }
 
     fun sendMessage(rawText: String) {
-        val prompt = rawText.trim()
+        val prompt = rawText.trim().take(1800)
         if (prompt.isBlank() || sending) return
         val userLine = NeuroChatMessage(
             id = System.currentTimeMillis() * 1000L + messages.size,
