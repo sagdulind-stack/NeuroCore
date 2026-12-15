@@ -29,7 +29,7 @@ The structural-plasticity tick processes only neurons present at the start of ea
 
 ## Conversation context and competing symbol candidates
 
-- The rolling text context now keeps up to 24 Unicode code points instead of four, so both teaching and generation can condition the next symbol on a longer local sequence.
+- The rolling text context now keeps up to 192 Unicode code points instead of four, so both teaching and generation can condition the next symbol on a longer recent dialogue sequence.
 - The chat passes up to the eight most recent user/assistant messages into the impulse encoder. The actual neural context remains bounded by the native tail window.
 - When the same context is taught with a different next symbol, the brain now retains a separate output-neuron candidate instead of overwriting the earlier symbol. Repeated examples reinforce their matching candidate; generation compares output-neuron spike activity and uses repetition count to break ties.
 - This is a bounded character-level predictive mechanism, not semantic understanding. It can still produce weak or repetitive text when training coverage is sparse, and it must be compiled and tested on-device before being called operational.
