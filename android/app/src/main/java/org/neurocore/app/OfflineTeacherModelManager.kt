@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -125,7 +126,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
                     val buffer = ByteArray(256 * 1024)
                     var received = if (append) offset else 0L
                     while (true) {
-                        kotlinx.coroutines.ensureActive()
+                        coroutineContext.ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
