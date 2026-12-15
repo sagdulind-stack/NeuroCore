@@ -143,6 +143,21 @@ fun LearningWorkbenchScreen() {
             )
             val directReinforcement = teachSequence(card.question, card.answer)
             if (!reinforced || !directReinforcement) return false
+            if (evaluation.followUpQuestion.isNotBlank() && evaluation.followUpAnswer.isNotBlank()) {
+                teachSequence(evaluation.followUpQuestion, evaluation.followUpAnswer)
+                teacherProgress = "Qwen задаёт дополнительный вопрос и проверяет, понял ли NeuroCore объяснение…"
+                val followUpResponse = withContext(Dispatchers.IO) {
+                    NeuroCoreBridge.generateText(evaluation.followUpQuestion, 200).trim()
+                }
+                val followUpCheck = teacherManager.evaluateStudentAnswer(
+                    evaluation.followUpQuestion,
+                    evaluation.followUpAnswer,
+                    followUpResponse
+                )
+                if (!followUpCheck.correct) {
+                    teacherProgress = "Дополнительный вопрос пока не усвоен. Qwen подготовит ещё одно объяснение."
+                }
+            }
         }
         return false
     }
@@ -207,7 +222,7 @@ fun LearningWorkbenchScreen() {
                                         teacherStatus = "Ошибка подготовки урока: " + error.message
                                         0
                                     }
-                                    if (count > 0) teacherStatus = "Qwen подготовил $count карточек. Они сохранены в учебной памяти NeuroCore."
+                                    if (count > 0 && teacherStatus.isBlank()) teacherStatus = "Qwen подготовил $count карточек и провёл обучение."
                                     teacherBusy = false
                                 }
                             },
