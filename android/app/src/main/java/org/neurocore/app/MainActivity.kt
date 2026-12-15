@@ -131,6 +131,8 @@ class MainActivity : ComponentActivity() {
             var graphPanX by remember { mutableFloatStateOf(0f) }
             var graphPanY by remember { mutableFloatStateOf(0f) }
             val characterModel = remember { CharacterLanguageModelProvider.get(applicationContext) }
+            val uiScope = rememberCoroutineScope()
+            var dialogueLearning by remember { mutableStateOf(false) }
             var selectedTab by remember { mutableIntStateOf(0) }
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
