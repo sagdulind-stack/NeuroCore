@@ -83,6 +83,7 @@ fun BodyWorldScreen() {
     var showManualCreate by remember { mutableStateOf(false) }
     var agentActions by remember { mutableIntStateOf(0) }
     val governor = remember { ResourceGovernor(context.applicationContext) }
+    val languageModel = remember { CharacterLanguageModelProvider.get(context.applicationContext) }
 
     fun persist() {
         runCatching { store.save(objects.toList(), bodyX) }
@@ -94,18 +95,33 @@ fun BodyWorldScreen() {
             delay(1500)
             val resources = governor.snapshot()
             if (governor.mayRunTraining(resources) && objects.size < 64) {
-                // Bounded autonomous world policy: one action per tick, never an unbounded burst.
-                when (autoStep % 4) {
-                    0 -> { bodyX = (bodyX + 0.35f).coerceAtMost(4f); persist(); message = "NeuroCore перемещает своё тело вправо." }
-                    1 -> { bodyX = (bodyX - 0.2f).coerceAtLeast(-4f); persist(); message = "NeuroCore исследует пространство." }
-                    2 -> {
-                        val kind = listOf("cube", "sphere", "tree", "drawing")[(agentActions % 4)]
-                        objects.add(WorldObject(kind = kind, x = ((agentActions % 7) - 3) * 0.65f, z = 2f + (agentActions % 4)))
-                        persist(); agentActions++; message = "NeuroCore самостоятельно создал предмет: $kind."
-                    }
-                    else -> { bodyX = (bodyX + 0.15f).coerceIn(-4f, 4f); persist(); message = "NeuroCore выполняет следующий шаг в общем мире." }
+                // A user-taught action sequence can control the agent; otherwise use a bounded exploration policy.
+                val learnedPlan = languageModel.generate("План действий NeuroCore в мире", 240)
+                val actions = learnedPlan.split(";").map { it.trim().lowercase() }.filter { it.isNotBlank() }
+                val command = actions.getOrNull(autoStep % actions.size.coerceAtLeast(1)).orEmpty()
+                val learnedAction = when {
+                    command.contains("создай куб") || command == "куб" -> if (objects.size < 64) { objects.add(WorldObject(kind = "cube", x = bodyX, z = 2f)); message = "NeuroCore выполнил выученную команду: создал куб."; true } else false
+                    command.contains("создай шар") || command == "шар" -> if (objects.size < 64) { objects.add(WorldObject(kind = "sphere", x = bodyX, z = 2f)); message = "NeuroCore выполнил выученную команду: создал шар."; true } else false
+                    command.contains("создай дерево") || command == "дерево" -> if (objects.size < 64) { objects.add(WorldObject(kind = "tree", x = bodyX, z = 2f)); message = "NeuroCore выполнил выученную команду: создал дерево."; true } else false
+                    command.contains("создай рисунок") || command == "рисунок" -> if (objects.size < 64) { objects.add(WorldObject(kind = "drawing", x = bodyX, z = 2f)); message = "NeuroCore выполнил выученную команду: создал рисунок."; true } else false
+                    command.contains("влево") -> { bodyX = (bodyX - 0.5f).coerceAtLeast(-4f); message = "NeuroCore выполнил выученную команду: движение влево."; true }
+                    command.contains("вправо") -> { bodyX = (bodyX + 0.5f).coerceAtMost(4f); message = "NeuroCore выполнил выученную команду: движение вправо."; true }
+                    else -> false
                 }
-                autoStep = (autoStep + 1) % 4
+                if (learnedAction) { persist(); autoStep = (autoStep + 1) % actions.size.coerceAtLeast(1) }
+                else {
+                    when (autoStep % 4) {
+                        0 -> { bodyX = (bodyX + 0.35f).coerceAtMost(4f); persist(); message = "NeuroCore перемещает своё тело вправо." }
+                        1 -> { bodyX = (bodyX - 0.2f).coerceAtLeast(-4f); persist(); message = "NeuroCore исследует пространство." }
+                        2 -> {
+                            val kind = listOf("cube", "sphere", "tree", "drawing")[(agentActions % 4)]
+                            objects.add(WorldObject(kind = kind, x = bodyX, z = 2f + (agentActions % 4)))
+                            persist(); agentActions++; message = "NeuroCore самостоятельно создал предмет: $kind."
+                        }
+                        else -> { bodyX = (bodyX + 0.15f).coerceIn(-4f, 4f); persist(); message = "NeuroCore выполняет следующий шаг в общем мире." }
+                    }
+                    autoStep = (autoStep + 1) % 4
+                }
             } else {
                 running = false
                 message = "Автономные действия приостановлены: ограничения RAM, свободного места или температуры устройства."
