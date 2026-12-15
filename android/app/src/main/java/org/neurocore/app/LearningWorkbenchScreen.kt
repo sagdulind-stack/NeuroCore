@@ -76,6 +76,7 @@ fun LearningWorkbenchScreen() {
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var currentId by remember { mutableStateOf<String?>(null) }
+    var lastStudiedSubject by remember { mutableStateOf("") }
     var userAnswer by remember { mutableStateOf("") }
     var modelPrompt by remember { mutableStateOf("") }
     var modelResponse by remember { mutableStateOf("") }
@@ -129,11 +130,12 @@ fun LearningWorkbenchScreen() {
         Divider()
         Text("Проверка знаний", style = MaterialTheme.typography.titleMedium)
         Button(onClick = {
-            val next = cards.firstOrNull { !it.mastered }
+            val next = cards.firstOrNull { !it.mastered && it.subject != lastStudiedSubject }
+                ?: cards.firstOrNull { !it.mastered }
             currentId = next?.id; userAnswer = ""
             status = if (next == null) "Все карточки прошли критерий освоения. Добавь новые задания для дальнейшего обучения."
-                else "Ответь самостоятельно, затем открой эталон и оцени результат."
-        }, enabled = cards.any { !it.mastered }, modifier = Modifier.fillMaxWidth()) { Text("Начать / продолжить проверку") }
+                else "Ответь самостоятельно. Следующее задание будет взято по возможности из другого предмета."
+        }, enabled = cards.any { !it.mastered }, modifier = Modifier.fillMaxWidth()) { Text("Начать параллельную проверку предметов") }
         if (current != null) {
             Text("${current.subject}: ${current.question}", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
@@ -155,6 +157,7 @@ fun LearningWorkbenchScreen() {
                         correct = current.correct + if (isCorrect) 1 else 0
                     )
                     persist()
+                    lastStudiedSubject = current.subject
                     status = if (isCorrect) "Ответ совпал с эталоном. Проверка засчитана."
                         else "Ответ не совпал с эталоном. Правильный ответ: ${current.answer}"
                     currentId = null
