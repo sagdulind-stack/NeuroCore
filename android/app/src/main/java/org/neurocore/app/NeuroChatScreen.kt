@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 
 private data class NeuroChatMessage(
@@ -221,7 +222,6 @@ private class NeuroChatVoiceController(context: Context) {
 
 @Composable
 fun NeuroChatScreen(
-    characterModel: CharacterLanguageModel,
     onVoiceSessionChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -233,21 +233,9 @@ fun NeuroChatScreen(
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
     var chatStatus by remember { mutableStateOf("") }
-    var showTrainingPanel by remember { mutableStateOf(false) }
-    var trainingText by remember { mutableStateOf("") }
-    var trainingBusy by remember { mutableStateOf(false) }
-    var neuralTrainingSteps by remember { mutableStateOf(0L) }
     val voiceController = remember { NeuroChatVoiceController(context) }
     val chatListState = rememberLazyListState()
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
-    LaunchedEffect(Unit) {
-        val existing = withContext(Dispatchers.IO) { characterModel.examples() }
-        if (existing.isNotEmpty()) {
-            val trained = NeuroLanguageModelBridge.trainNewExamples(context, existing)
-            chatStatus = if (trained) "Собственная нейросеть NeuroCore проверила новые учебные примеры." else "Не удалось обучить собственную нейросеть на новых примерах."
-        }
-        neuralTrainingSteps = NeuroLanguageModelBridge.trainedSteps(context)
-    }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
     }
@@ -267,26 +255,18 @@ fun NeuroChatScreen(
         chatStatus = "NeuroCore формирует ответ…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                val learned = characterModel.examples()
-                    .lastOrNull { it.first.equals(prompt, ignoreCase = true) }
-                if (learned != null) {
-                    learned.second to "Выученная память NeuroCore"
+                val parts = NeuroCoreBridge.recallTextAssociation(prompt).split("|", limit = 3)
+                val associationId = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+                val confidence = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
+                val recalledText = parts.getOrNull(2).orEmpty()
+                if (associationId > 0L && confidence >= 0.65f && recalledText.isNotBlank()) {
+                    Triple(recalledText, "Ответ сформирован импульсным мозгом: выученная нейронная связь", true)
                 } else {
-                    val recentContext = messages.dropLast(1).takeLast(6).joinToString("\n") {
-                        (if (it.fromUser) "Пользователь" else "NeuroCore") + ": " + it.text.take(500)
-                    }
-                    val generationPrompt = buildString {
-                        if (recentContext.isNotBlank()) append(recentContext).append('\n')
-                        append("Пользователь: ").append(prompt).append('\n')
-                        append("NeuroCore:")
-                    }
-                    val generated = NeuroLanguageModelBridge.generate(
-                        context,
-                        generationPrompt,
-                        320
+                    Triple(
+                        "Я пока не знаю ответа на это. Объясни мне, как правильно ответить, и я сохраню эту связь в своей нейронной памяти.",
+                        "Импульсный мозг: требуется обучение",
+                        false
                     )
-                    if (generated.isNotBlank()) generated to "Собственная нейросеть NeuroCore"
-                    else "Моя языковая сеть пока недостаточно обучена, чтобы уверенно продолжить. Обучи меня примерам в разделе «Обучение» или добавь диалог в чате." to "NeuroCore: требуется обучение"
                 }
             }
             val assistantLine = NeuroChatMessage(
@@ -294,7 +274,8 @@ fun NeuroChatScreen(
                 fromUser = false,
                 text = result.first,
                 source = result.second,
-                question = prompt
+                question = prompt,
+                learned = result.third
             )
             messages = (messages + assistantLine).takeLast(120)
             history.save(messages)
@@ -339,13 +320,13 @@ fun NeuroChatScreen(
     ) {
         Text("Чат NeuroCore", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Ответы формирует собственная обучаемая нейросеть NeuroCore. Она начинает с пустых весов и учится на примерах, которые ты ей передаёшь. Это компактная локальная языковая сеть, а не Qwen и не готовая облачная модель.",
+            "Текстовый ответ — это выражение работы того же импульсного мозга NeuroCore. Вход кодируется электрическими импульсами, а выученные связи хранятся в нейронной памяти телефона.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            "Шаги обучения собственной языковой сети: $neuralTrainingSteps",
-            style = MaterialTheme.typography.labelSmall,
+            "Характер: дружелюбный, любознательный и спокойный. NeuroCore честно говорит, если ещё не выучил ответ.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(
@@ -385,7 +366,7 @@ fun NeuroChatScreen(
                 if (messages.isEmpty()) {
                     item {
                         Text(
-                            "Начни разговор. NeuroCore учится на примерах и постепенно улучшает генерацию текста.",
+                            "Начни разговор. Если NeuroCore ещё не знает ответ, объясни ему правильный ответ — мозг сохранит связь.",
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyMedium
@@ -411,25 +392,25 @@ fun NeuroChatScreen(
                                 }
                             }
                         }
-                        if (!message.fromUser && message.source == "Собственная нейросеть NeuroCore") {
+                        if (!message.fromUser && message.question.isNotBlank()) {
                             if (message.learned) {
-                                Text("Передано в текстовую память NeuroCore", style = MaterialTheme.typography.labelSmall)
+                                Text("Ответ уже связан с нейронной памятью", style = MaterialTheme.typography.labelSmall)
                             } else {
                                 TextButton(onClick = {
                                     scope.launch {
+                                        val statePath = File(context.filesDir, "neurocore_brain/brain_state.bin").absolutePath
                                         val saved = withContext(Dispatchers.IO) {
-                                            val saved = characterModel.teach(message.question, message.text)
-                                            val trained = if (saved) NeuroLanguageModelBridge.trainNewExamples(context, characterModel.examples()) else false
-                                            saved && trained
+                                            NeuroCoreBridge.teachTextAssociation(message.question, message.text, statePath) > 0L
                                         }
                                         messages = messages.map {
-                                            if (it.id == message.id) it.copy(learned = saved) else it
+                                            if (it.id == message.id) it.copy(learned = saved,
+                                                source = if (saved) "Связь сохранена в импульсном мозге" else it.source) else it
                                         }
                                         history.save(messages)
-                                        chatStatus = if (saved) "Диалог передан на обучение собственной нейросети NeuroCore."
-                                            else "Не удалось сохранить ответ: проверь доступные ресурсы и лимиты памяти."
+                                        chatStatus = if (saved) "Импульсный мозг закрепил этот ответ в нейронных связях."
+                                            else "Не удалось закрепить ответ. Проверь, загружено ли состояние мозга."
                                     }
-                                }) { Text("Обучить NeuroCore на этом диалоге") }
+                                }) { Text("Научить импульсный мозг этому ответу") }
                             }
                         }
                     }
@@ -454,58 +435,6 @@ fun NeuroChatScreen(
             modifier = Modifier.fillMaxWidth()
         ) { Text("Отправить") }
         if (chatStatus.isNotBlank()) Text(chatStatus, style = MaterialTheme.typography.bodySmall)
-        TextButton(
-            onClick = {
-                scope.launch {
-                    chatStatus = "Обучаю собственную нейросеть на следующих примерах…"
-                    val examples = withContext(Dispatchers.IO) { characterModel.examples() }
-                    val trained = NeuroLanguageModelBridge.trainNewExamples(context, examples)
-                    chatStatus = if (trained) "Обучение сохранено. Если есть ещё примеры, нажми продолжить снова."
-                        else "Пока нет новых примеров или обучение не удалось."
-                }
-            },
-            enabled = !sending
-        ) { Text("Продолжить обучение NeuroCore") }
-        OutlinedButton(
-            onClick = { showTrainingPanel = !showTrainingPanel },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (showTrainingPanel) "Скрыть обучение на тексте" else "Обучить NeuroCore на своём тексте") }
-        if (showTrainingPanel) {
-            Text(
-                "Вставь собственный текст, объяснение или учебный материал. NeuroCore будет учиться предсказывать продолжение текста. Это не мгновенная загрузка знаний: качество зависит от объёма и качества примеров.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedTextField(
-                value = trainingText,
-                onValueChange = { trainingText = it.take(12_000) },
-                label = { Text("Материал для обучения (до 12 000 символов)") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 4,
-                maxLines = 8,
-                enabled = !trainingBusy
-            )
-            Button(
-                onClick = {
-                    scope.launch {
-                        trainingBusy = true
-                        chatStatus = "Проверяю ресурсы и обучаю собственную языковую сеть…"
-                        val ok = NeuroLanguageModelBridge.train(context, trainingText, 1)
-                        trainingBusy = false
-                        neuralTrainingSteps = NeuroLanguageModelBridge.trainedSteps(context)
-                        chatStatus = if (ok) {
-                            trainingText = ""
-                            "Новый текст обработан и веса NeuroCore сохранены."
-                        } else {
-                            "Обучение остановлено: проверь свободную RAM, место, заряд и температуру телефона."
-                        }
-                    }
-                },
-                enabled = trainingText.trim().length >= 80 && !trainingBusy,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (trainingBusy) "Обучение…" else "Обучить на тексте")
-            }
-        }
         Text(
             "Голосовой ввод использует службу распознавания Android с предпочтением офлайн-режима; наличие полностью автономного распознавания зависит от установленного языкового пакета. Озвучивание ответа выполняет системный синтез речи Android.",
             style = MaterialTheme.typography.bodySmall,
