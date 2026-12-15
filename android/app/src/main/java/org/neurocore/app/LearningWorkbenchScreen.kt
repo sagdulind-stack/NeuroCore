@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Properties
@@ -24,7 +25,9 @@ data class StudyCard(
     val question: String,
     val answer: String,
     val attempts: Int = 0,
-    val correct: Int = 0
+    val correct: Int = 0,
+    val teacherMastered: Boolean = false,
+    val teacherAttempts: Int = 0
 ) {
     val mastered: Boolean get() = attempts >= 3 && correct.toFloat() / max(1, attempts) >= 0.8f
 }
@@ -43,7 +46,9 @@ class StudyStore(context: Context) {
                 subject = p.getProperty("$i.subject") ?: "Без предмета",
                 question = q, answer = a,
                 attempts = (p.getProperty("$i.attempts") ?: "0").toInt().coerceAtLeast(0),
-                correct = (p.getProperty("$i.correct") ?: "0").toInt().coerceAtLeast(0)
+                correct = (p.getProperty("$i.correct") ?: "0").toInt().coerceAtLeast(0),
+                teacherMastered = p.getProperty("$i.teacherMastered")?.toBooleanStrictOrNull() ?: false,
+                teacherAttempts = (p.getProperty("$i.teacherAttempts") ?: "0").toInt().coerceAtLeast(0)
             )
         }
     }.getOrDefault(emptyList())
@@ -56,6 +61,8 @@ class StudyStore(context: Context) {
                 setProperty("$i.id", c.id); setProperty("$i.subject", c.subject)
                 setProperty("$i.question", c.question); setProperty("$i.answer", c.answer)
                 setProperty("$i.attempts", c.attempts.toString()); setProperty("$i.correct", c.correct.toString())
+                setProperty("$i.teacherMastered", c.teacherMastered.toString())
+                setProperty("$i.teacherAttempts", c.teacherAttempts.toString())
             }
         }
         val tmp = File(file.parentFile, "cards.tmp")
@@ -109,6 +116,8 @@ fun LearningWorkbenchScreen() {
     var teacherBusy by remember { mutableStateOf(false) }
     var teacherStatus by remember { mutableStateOf("") }
     var teacherProgress by remember { mutableStateOf("") }
+    var teacherStopRequested by remember { mutableStateOf(false) }
+    val resourceGovernor = remember { ResourceGovernor(context.applicationContext) }
     val current = cards.firstOrNull { it.id == currentId }
 
     fun persist() { store.save(cards.toList()) }
@@ -121,45 +130,78 @@ fun LearningWorkbenchScreen() {
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {
         if (!teachSequence(card.question, card.answer)) return false
-        repeat(3) { attemptIndex ->
-            val attempt = attemptIndex + 1
-            teacherProgress = "Карточка «" + card.subject + "»: попытка " + attempt + "/3 — NeuroCore отвечает самостоятельно…"
+        var attempt = card.teacherAttempts
+        while (!teacherStopRequested) {
+            val snapshot = withContext(Dispatchers.IO) { resourceGovernor.snapshot() }
+            if (!resourceGovernor.mayRunTraining(snapshot)) {
+                teacherProgress = "Обучение «" + card.subject + "» приостановлено: телефон бережёт память, заряд и температуру. Продолжение автоматически через 15 секунд."
+                delay(15_000)
+                continue
+            }
+            attempt++
+            val updatedIndex = cards.indexOfFirst { it.id == card.id }
+            if (updatedIndex >= 0) {
+                cards[updatedIndex] = cards[updatedIndex].copy(teacherAttempts = attempt)
+                persist()
+            }
+            teacherProgress = "Карточка «" + card.subject + "»: попытка " + attempt + " — NeuroCore отвечает самостоятельно…"
             val studentAnswer = withContext(Dispatchers.IO) {
                 NeuroCoreBridge.generateText(card.question, 240).trim()
             }
-            teacherProgress = "Карточка «" + card.subject + "»: Qwen проверяет ответ " + attempt + "/3…"
+            teacherProgress = "Карточка «" + card.subject + "»: Qwen проверяет ответ…"
             val evaluation = teacherManager.evaluateStudentAnswer(card.question, card.answer, studentAnswer)
-            if (studentAnswer.isNotBlank() && evaluation.correct) {
-                teacherProgress = "Карточка «" + card.subject + "»: ответ проверен Qwen как правильный."
-                return true
-            }
-            val explanation = evaluation.explanation.ifBlank {
-                "Сравни вопрос с правильным ответом и запомни смысл: " + card.answer
-            }
-            teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку и повторно обучает мозг…"
-            val corrected = evaluation.improvedAnswer.ifBlank { card.answer }
-            val reinforced = teachSequence(
-                card.question + "\nОбъяснение учителя: " + explanation,
-                corrected
-            )
-            val directReinforcement = teachSequence(card.question, card.answer)
-            if (!reinforced || !directReinforcement) return false
-            if (evaluation.followUpQuestion.isNotBlank() && evaluation.followUpAnswer.isNotBlank()) {
+            var passed = studentAnswer.isNotBlank() && evaluation.correct
+            var explanation = evaluation.explanation
+            var corrected = evaluation.improvedAnswer.ifBlank { card.answer }
+
+            if (passed && evaluation.followUpQuestion.isNotBlank() && evaluation.followUpAnswer.isNotBlank()) {
                 teachSequence(evaluation.followUpQuestion, evaluation.followUpAnswer)
-                teacherProgress = "Qwen задаёт дополнительный вопрос и проверяет, понял ли NeuroCore объяснение…"
+                teacherProgress = "Qwen проверяет понимание новым вопросом, без подсказки…"
                 val followUpResponse = withContext(Dispatchers.IO) {
                     NeuroCoreBridge.generateText(evaluation.followUpQuestion, 200).trim()
                 }
                 val followUpCheck = teacherManager.evaluateStudentAnswer(
-                    evaluation.followUpQuestion,
-                    evaluation.followUpAnswer,
-                    followUpResponse
+                    evaluation.followUpQuestion, evaluation.followUpAnswer, followUpResponse
                 )
-                if (!followUpCheck.correct) {
-                    teacherProgress = "Дополнительный вопрос пока не усвоен. Qwen подготовит ещё одно объяснение."
+                passed = followUpResponse.isNotBlank() && followUpCheck.correct
+                if (!passed) {
+                    explanation = followUpCheck.explanation
+                    corrected = followUpCheck.improvedAnswer.ifBlank { evaluation.followUpAnswer }
+                    teachSequence(
+                        evaluation.followUpQuestion + "\nОбъяснение учителя: " +
+                            explanation.ifBlank { "Разберём эту тему ещё раз на примере." },
+                        corrected
+                    )
+                    teachSequence(evaluation.followUpQuestion, evaluation.followUpAnswer)
                 }
+            } else if (passed) {
+                passed = false
+                explanation = "Нужен новый проверочный вопрос, чтобы убедиться в понимании, а не в запоминании фразы."
+            }
+
+            if (passed) {
+                val index = cards.indexOfFirst { it.id == card.id }
+                if (index >= 0) {
+                    cards[index] = cards[index].copy(teacherMastered = true, teacherAttempts = attempt)
+                    persist()
+                }
+                teacherProgress = "Карточка «" + card.subject + "» выучена: NeuroCore самостоятельно ответил и прошёл дополнительную проверку."
+                return true
+            }
+
+            teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"
+            val teachingExplanation = explanation.ifBlank { "Разберём проще. Правильный ответ: " + card.answer }
+            val reinforced = teachSequence(
+                card.question + "\nОбъяснение учителя: " + teachingExplanation,
+                corrected
+            )
+            val directReinforcement = teachSequence(card.question, card.answer)
+            if (!reinforced || !directReinforcement) {
+                teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повтори обучение после восстановления памяти."
+                return false
             }
         }
+        teacherProgress = "Обучение остановлено пользователем. Карточка осталась невыученной и не засчитана."
         return false
     }
 
@@ -261,11 +303,16 @@ fun LearningWorkbenchScreen() {
                 }
             }
         }
-        Text("Карточек: ${cards.size} · освоено: ${cards.count { it.mastered }}")
+        Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
         if (teacherState.ready) {
             Button(
-                enabled = brainReady && cards.isNotEmpty() && !teacherBusy,
+                enabled = brainReady && cards.isNotEmpty() && (!teacherBusy || teacherStopRequested),
                 onClick = {
+                    if (teacherBusy) {
+                        teacherStopRequested = true
+                        teacherProgress = "Запрошена остановка. Карточка останется незасчитанной, если проверка не завершена."
+                    } else {
+                    teacherStopRequested = false
                     teacherBusy = true
                     scope.launch {
                         var passed = 0
@@ -278,12 +325,14 @@ fun LearningWorkbenchScreen() {
                         persist()
                         teacherStatus = "Цикл завершён. Qwen подтвердил самостоятельные ответы: " + passed +
                             "; пока не усвоено: " + failed + ". Проверка не подменяет оценку знаний пользователя."
-                        teacherProgress = ""
+                        if (!teacherStopRequested) teacherProgress = ""
                         teacherBusy = false
+                        teacherStopRequested = false
+                    }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (teacherBusy) "Qwen обучает по всем карточкам…" else "Обучить всеми карточками") }
+            ) { Text(if (teacherBusy) "Остановить обучение" else "Обучить всеми карточками") }
             if (teacherProgress.isNotBlank()) Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
         }
         Text("Выбери несколько предметов для параллельного обучения:")
