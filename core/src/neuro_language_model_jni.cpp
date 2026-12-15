@@ -80,9 +80,21 @@ struct Model {
   }
   std::mt19937 rng((unsigned)trained+0xC0FFEE); std::string out;
   for(int t=0;t<maxTokens;t++){
-   float logits[V],mx=-1e30f;for(int v=0;v<V;v++){float z=bo[v];for(int j=0;j<H;j++)z+=wo[v*H+j]*state[j];logits[v]=z/0.85f;mx=std::max(mx,logits[v]);}
-   float sum=0;for(float&z:logits){z=std::exp(std::max(-40.0f,z-mx));sum+=z;}
-   std::uniform_real_distribution<float>d(0,sum);float pick=d(rng);int token=0;for(;token<V-1;token++){pick-=logits[token];if(pick<=0)break;}
+   std::vector<std::pair<float,int>> ranked; ranked.reserve(V);
+   for(int v=0;v<V;v++){
+    float z=bo[v];for(int j=0;j<H;j++)z+=wo[v*H+j]*state[j];
+    z/=0.82f;
+    const size_t recentStart=out.size()>48?out.size()-48:0;
+    if(std::find(out.begin()+recentStart,out.end(),(char)v)!=out.end())z-=0.75f;
+    ranked.emplace_back(z,v);
+   }
+   std::partial_sort(ranked.begin(),ranked.begin()+24,ranked.end(),
+       [](const auto&a,const auto&b){return a.first>b.first;});
+   float mx=ranked.front().first,sum=0;
+   float probabilities[24];
+   for(int i=0;i<24;i++){probabilities[i]=std::exp(std::max(-40.0f,ranked[i].first-mx));sum+=probabilities[i];}
+   std::uniform_real_distribution<float>d(0,sum);float pick=d(rng);int token=ranked[23].second;
+   for(int i=0;i<24;i++){pick-=probabilities[i];if(pick<=0){token=ranked[i].second;break;}}
    if(token==0||token=='
 '||token=='\r')break;out.push_back((char)token);
    float next[H];for(int j=0;j<H;j++){float z=bh[j];for(int k=0;k<E;k++)z+=wx[j*E+k]*emb[token*E+k];for(int k=0;k<H;k++)z+=wh[j*H+k]*state[k];next[j]=std::tanh(z);}std::copy(next,next+H,state.begin());
