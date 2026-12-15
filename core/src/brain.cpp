@@ -488,7 +488,7 @@ bool Brain::ensureOutputNeuron(AssociationTrace& association) {
     if (association.cueNeurons.empty() || neurons_.size() >= kGrowthNeuronLimit ||
         synapses_.size() + association.cueNeurons.size() > kGrowthSynapseLimit) return false;
     NeuronState output;
-    output.threshold = -61.0;
+    output.threshold = -63.0;
     output.membraneTauMs = 8.0;
     const auto outputId = addNeuron(output);
     association.outputNeuron = outputId;
