@@ -198,6 +198,16 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         loaded
     }
 
+    suspend fun generateChat(userMessage: String): String = withContext(Dispatchers.IO) {
+        if (!state.value.ready) return@withContext ""
+        val safeMessage = userMessage.trim().take(1800)
+        if (safeMessage.isBlank()) return@withContext ""
+        val prompt = "Ты — резервный офлайн-помощник NeuroCore. Отвечай по-русски, кратко и по существу. " +
+            "Не утверждай, что ты основное импульсное ядро NeuroCore. Если не уверен в факте, прямо скажи об этом. " +
+            "Сообщение пользователя: " + safeMessage + "\nОтвет:"
+        OfflineTeacherRuntime.generate(prompt, 420).trim()
+    }
+
     suspend fun generateLesson(subjects: List<String>): String = withContext(Dispatchers.IO) {
         if (!state.value.ready) return@withContext ""
         val subjectText = subjects.distinct().take(8).joinToString(", ")
