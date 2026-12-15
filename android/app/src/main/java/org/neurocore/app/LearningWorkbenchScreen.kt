@@ -65,12 +65,18 @@ class StudyStore(context: Context) {
 fun LearningWorkbenchScreen() {
     val context = LocalContext.current
     val store = remember { StudyStore(context.applicationContext) }
+    val languageModel = remember { CharacterLanguageModel(context.applicationContext) }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
     var subject by remember { mutableStateOf("Математика") }
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var currentId by remember { mutableStateOf<String?>(null) }
     var userAnswer by remember { mutableStateOf("") }
+    var modelPrompt by remember { mutableStateOf("") }
+    var modelResponse by remember { mutableStateOf("") }
+    var chatPrompt by remember { mutableStateOf("") }
+    var generatedResponse by remember { mutableStateOf("") }
+    var modelStatus by remember { mutableStateOf("Модель начинает без словаря и учится только на твоих примерах.") }
     var status by remember { mutableStateOf("Добавь собственные материалы: вопрос и правильный ответ. NeuroCore не получает готовый школьный словарь.") }
     val current = cards.firstOrNull { it.id == currentId }
 
@@ -87,6 +93,22 @@ fun LearningWorkbenchScreen() {
                 question = ""; answer = ""; persist(); status = "Материал добавлен. Теперь его можно проверять."
             } else status = "Заполни предмет, вопрос и ответ."
         }, modifier = Modifier.fillMaxWidth()) { Text("Добавить учебный материал") }
+        Divider()
+        Text("Языковая модель NeuroCore", style = MaterialTheme.typography.titleMedium)
+        val modelStats = languageModel.stats()
+        Text("Примеров: ${modelStats.examples} · контекстов символов: ${modelStats.contexts} · переходов: ${modelStats.transitions}")
+        OutlinedTextField(value = modelPrompt, onValueChange = { modelPrompt = it }, label = { Text("Фраза / вопрос для обучения") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = modelResponse, onValueChange = { modelResponse = it }, label = { Text("Как NeuroCore должен ответить") }, modifier = Modifier.fillMaxWidth())
+        Button(enabled = modelPrompt.isNotBlank() && modelResponse.isNotBlank(), onClick = {
+            val ok = languageModel.teach(modelPrompt, modelResponse)
+            modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить пример: проверь длину и лимит памяти модели."
+            if (ok) { modelPrompt = ""; modelResponse = "" }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Обучить языковую модель на примере") }
+        OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Проверить модель: введи фразу") }, modifier = Modifier.fillMaxWidth())
+        Button(enabled = chatPrompt.isNotBlank() && modelStats.examples > 0, onClick = { generatedResponse = languageModel.generate(chatPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Получить ответ модели") }
+        if (generatedResponse.isNotBlank()) Text("Ответ NeuroCore: $generatedResponse")
+        Text(modelStatus, style = MaterialTheme.typography.bodySmall)
+        Text("Это обучаемая символьная n-граммная языковая модель с нуля: она запоминает примеры и строит продолжения из выученных переходов. Она не является трансформером/LLM и не обладает пониманием смысла.", style = MaterialTheme.typography.bodySmall)
         Divider()
         Text("Проверка знаний", style = MaterialTheme.typography.titleMedium)
         Button(onClick = {
