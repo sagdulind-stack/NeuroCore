@@ -233,6 +233,9 @@ fun NeuroChatScreen(
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
     var chatStatus by remember { mutableStateOf("") }
+    var showTrainingPanel by remember { mutableStateOf(false) }
+    var trainingText by remember { mutableStateOf("") }
+    var trainingBusy by remember { mutableStateOf(false) }
     val voiceController = remember { NeuroChatVoiceController(context) }
     val chatListState = rememberLazyListState()
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
@@ -267,10 +270,18 @@ fun NeuroChatScreen(
                 if (learned != null) {
                     learned.second to "Выученная память NeuroCore"
                 } else {
+                    val recentContext = messages.dropLast(1).takeLast(6).joinToString("\n") {
+                        (if (it.fromUser) "Пользователь" else "NeuroCore") + ": " + it.text.take(500)
+                    }
+                    val generationPrompt = buildString {
+                        if (recentContext.isNotBlank()) append(recentContext).append('\n')
+                        append("Пользователь: ").append(prompt).append('\n')
+                        append("NeuroCore:")
+                    }
                     val generated = NeuroLanguageModelBridge.generate(
                         context,
-                        "Вопрос: $prompt\nОтвет:",
-                        220
+                        generationPrompt,
+                        320
                     )
                     if (generated.isNotBlank()) generated to "Собственная нейросеть NeuroCore"
                     else "Моя языковая сеть пока недостаточно обучена, чтобы уверенно продолжить. Обучи меня примерам в разделе «Обучение» или добавь диалог в чате." to "NeuroCore: требуется обучение"
@@ -448,6 +459,45 @@ fun NeuroChatScreen(
             },
             enabled = !sending
         ) { Text("Продолжить обучение NeuroCore") }
+        OutlinedButton(
+            onClick = { showTrainingPanel = !showTrainingPanel },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (showTrainingPanel) "Скрыть обучение на тексте" else "Обучить NeuroCore на своём тексте") }
+        if (showTrainingPanel) {
+            Text(
+                "Вставь собственный текст, объяснение или учебный материал. NeuroCore будет учиться предсказывать продолжение текста. Это не мгновенная загрузка знаний: качество зависит от объёма и качества примеров.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = trainingText,
+                onValueChange = { trainingText = it.take(12_000) },
+                label = { Text("Материал для обучения (до 12 000 символов)") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 4,
+                maxLines = 8,
+                enabled = !trainingBusy
+            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        trainingBusy = true
+                        chatStatus = "Проверяю ресурсы и обучаю собственную языковую сеть…"
+                        val ok = NeuroLanguageModelBridge.train(context, trainingText, 1)
+                        trainingBusy = false
+                        chatStatus = if (ok) {
+                            trainingText = ""
+                            "Новый текст обработан и веса NeuroCore сохранены."
+                        } else {
+                            "Обучение остановлено: проверь свободную RAM, место, заряд и температуру телефона."
+                        }
+                    }
+                },
+                enabled = trainingText.trim().length >= 80 && !trainingBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (trainingBusy) "Обучение…" else "Обучить на тексте")
+            }
+        }
         Text(
             "Голосовой ввод использует службу распознавания Android с предпочтением офлайн-режима; наличие полностью автономного распознавания зависит от установленного языкового пакета. Озвучивание ответа выполняет системный синтез речи Android.",
             style = MaterialTheme.typography.bodySmall,
