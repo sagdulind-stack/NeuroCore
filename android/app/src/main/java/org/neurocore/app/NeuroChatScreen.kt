@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -219,7 +220,10 @@ private class NeuroChatVoiceController(context: Context) {
 }
 
 @Composable
-fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
+fun NeuroChatScreen(
+    characterModel: CharacterLanguageModel,
+    onVoiceSessionChanged: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val history = remember { NeuroChatHistory(context) }
     val teacher = remember { OfflineTeacherModelManager.get(context) }
@@ -231,6 +235,11 @@ fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
     var chatStatus by remember { mutableStateOf("") }
     val voiceController = remember { NeuroChatVoiceController(context) }
+    val chatListState = rememberLazyListState()
+    val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
+    }
 
     fun sendMessage(rawText: String) {
         val prompt = rawText.trim()
@@ -282,15 +291,22 @@ fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
         voiceController.onStatus = { latestVoiceStatus(it) }
     }
     DisposableEffect(voiceController) {
-        onDispose { voiceController.close() }
+        onDispose {
+            voiceController.close()
+            latestVoiceSessionChanged(false)
+        }
     }
 
     val microphonePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            latestVoiceSessionChanged(true)
             voiceActive = voiceController.start()
-            if (!voiceActive) voiceStatus = "Голосовой ввод недоступен на устройстве."
+            if (!voiceActive) {
+                latestVoiceSessionChanged(false)
+                voiceStatus = "Голосовой ввод недоступен на устройстве."
+            }
         } else {
             voiceActive = false
             voiceStatus = "Доступ к микрофону не предоставлен."
@@ -317,8 +333,11 @@ fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
                     if (voiceActive) {
                         voiceController.stop()
                         voiceActive = false
+                        latestVoiceSessionChanged(false)
                     } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        latestVoiceSessionChanged(true)
                         voiceActive = voiceController.start()
+                        if (!voiceActive) latestVoiceSessionChanged(false)
                     } else {
                         microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
@@ -335,6 +354,7 @@ fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
         Card(Modifier.fillMaxWidth()) {
             LazyColumn(
                 Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 430.dp).padding(10.dp),
+                state = chatListState,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (messages.isEmpty()) {
