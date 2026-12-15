@@ -142,8 +142,11 @@ fun LearningWorkbenchScreen() {
                                             val a = item.optString("answer").trim()
                                             val subject = item.optString("subject").ifBlank { subjects.firstOrNull() ?: "Без предмета" }
                                             if (q.isNotBlank() && a.isNotBlank() && cards.size < 5000) {
-                                                cards.add(StudyCard(subject = subject, question = q, answer = a))
-                                                added++
+                                                val learned = withContext(Dispatchers.IO) { languageModel.teach(q, a) }
+                                                if (learned) {
+                                                    cards.add(StudyCard(subject = subject, question = q, answer = a))
+                                                    added++
+                                                }
                                             }
                                         }
                                         require(added > 0) { "В ответе нет карточек." }
