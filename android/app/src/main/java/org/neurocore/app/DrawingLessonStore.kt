@@ -119,12 +119,16 @@ class DrawingLessonStore(private val context: Context) {
         return id
     }
 
-    @Synchronized fun markTrainingResult(id: String, result: DrawingTrainingResult) {
+    @Synchronized fun markTrainingResult(id: String, result: DrawingTrainingResult, stateSaved: Boolean) {
         require(id.matches(Regex("lesson-[A-Za-z0-9-]{8,100}"))) { "Недопустимый ID урока." }
         val record = File(queueDir, "$id.properties")
         require(record.isFile) { "Запись урока не найдена." }
         val p = Properties().apply { record.inputStream().use(::load) }
-        p.setProperty("pipeline_status", if (result.learnedPrototypes > 0) "visual_prototypes_trained" else "visual_training_no_samples")
+        p.setProperty("pipeline_status", when {
+            result.learnedPrototypes <= 0 -> "visual_training_no_samples"
+            stateSaved -> "visual_prototypes_trained_and_saved"
+            else -> "visual_prototypes_trained_but_not_saved"
+        })
         p.setProperty("processed_frames", result.processedFrames.toString())
         p.setProperty("learned_prototypes", result.learnedPrototypes.toString())
         p.setProperty("skipped_frames", result.skippedFrames.toString())
