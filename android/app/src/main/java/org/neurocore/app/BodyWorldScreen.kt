@@ -83,8 +83,24 @@ fun BodyWorldScreen() {
     LaunchedEffect(running) {
         while (running) {
             delay(1500)
-            // Safe idle simulation only: no unbounded object creation or background workload.
-            autoStep = (autoStep + 1) % 4
+            val resources = governor.snapshot()
+            if (governor.mayRunTraining(resources) && objects.size < 64) {
+                // Bounded autonomous world policy: one action per tick, never an unbounded burst.
+                when (autoStep % 4) {
+                    0 -> { bodyX = (bodyX + 0.35f).coerceAtMost(4f); message = "NeuroCore перемещает своё тело вправо." }
+                    1 -> { bodyX = (bodyX - 0.2f).coerceAtLeast(-4f); message = "NeuroCore исследует пространство." }
+                    2 -> {
+                        val kind = listOf("cube", "sphere", "tree", "drawing")[(agentActions % 4)]
+                        objects.add(WorldObject(kind = kind, x = ((agentActions % 7) - 3) * 0.65f, z = 2f + (agentActions % 4)))
+                        persist(); agentActions++; message = "NeuroCore самостоятельно создал предмет: $kind."
+                    }
+                    else -> { bodyX = (bodyX + 0.15f).coerceIn(-4f, 4f); message = "NeuroCore выполняет следующий шаг в общем мире." }
+                }
+                autoStep = (autoStep + 1) % 4
+            } else {
+                running = false
+                message = "Автономные действия приостановлены: ограничения RAM, свободного места или температуры устройства."
+            }
         }
     }
 
@@ -158,12 +174,22 @@ fun BodyWorldScreen() {
             OutlinedButton(onClick = { bodyX = (bodyX + 1f).coerceAtMost(4f); message = "Положение аватара изменено." }) { Text("Шаг вправо") }
             OutlinedButton(onClick = { bodyX = (bodyX - 1f).coerceAtLeast(-4f); message = "Положение аватара изменено." }) { Text("Шаг влево") }
         }
-        Text("Создать предмет в общем мире", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = objects.size < 64, onClick = { objects.add(WorldObject(kind = "cube", x = 0f, z = 2f)); persist() }) { Text("Куб") }
-            OutlinedButton(enabled = objects.size < 64, onClick = { objects.add(WorldObject(kind = "sphere", x = 1f, z = 3f)); persist() }) { Text("Шар") }
-            OutlinedButton(enabled = objects.size < 64, onClick = { objects.add(WorldObject(kind = "tree", x = -1f, z = 2f)); persist() }) { Text("Дерево") }
-            OutlinedButton(enabled = objects.size < 64, onClick = { objects.add(WorldObject(kind = "drawing", x = 0.5f, z = 4f)); persist() }) { Text("Рисунок") }
+        Text("Ручное создание — отдельный инструмент пользователя", style = MaterialTheme.typography.titleMedium)
+        OutlinedButton(onClick = { showManualCreate = true }, enabled = objects.size < 64, modifier = Modifier.fillMaxWidth()) { Text("Открыть окно создания предметов") }
+        if (showManualCreate) {
+            AlertDialog(
+                onDismissRequest = { showManualCreate = false },
+                title = { Text("Создать предмет вручную") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Предмет появится в том же мире. Основное создание предметов выполняет NeuroCore.")
+                        listOf("cube" to "Куб", "sphere" to "Шар", "tree" to "Дерево", "drawing" to "Рисунок").forEach { (kind, label) ->
+                            OutlinedButton(enabled = objects.size < 64, onClick = { objects.add(WorldObject(kind = kind, x = 0f, z = 2f)); persist(); showManualCreate = false }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showManualCreate = false }) { Text("Закрыть") } }
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { objects.clear(); persist(); message = "Предметы очищены; аватар и мир сохранены." }) { Text("Очистить предметы") }
@@ -171,7 +197,7 @@ fun BodyWorldScreen() {
         }
         Text(message, style = MaterialTheme.typography.bodySmall)
         Text(
-            "Технический статус: это первый безопасный прототип сцены и аватара, а не полноценная 3D-физика и не автономное управление телом языковой моделью. Реальное обучение генерации рисунков и планировщик действий нужно подключить отдельно; текущие кнопки создают тестовые примитивы. Автоматический цикл не создаёт объекты и ограничен лёгким обновлением состояния.",
+            "Технический статус: NeuroCore уже выполняет ограниченную автономную политику мира — перемещает аватар и создаёт простые объекты по одному действию за интервал. Это ещё не LLM-планирование, не физический симулятор и не генеративная модель 3D-объектов. Ручное создание вынесено в отдельное окно.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
