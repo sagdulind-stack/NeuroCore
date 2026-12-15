@@ -73,7 +73,7 @@ fun LearningWorkbenchScreen() {
     val store = remember { StudyStore(context.applicationContext) }
     val languageModel = remember { CharacterLanguageModelProvider.get(context.applicationContext) }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
-    val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика")
+    val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Тело и мир", "Искусство и изображения")
     var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
     var customSubject by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
