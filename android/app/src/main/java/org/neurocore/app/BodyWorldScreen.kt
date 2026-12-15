@@ -46,10 +46,13 @@ private class BodyWorldStore(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    fun save(items: List<WorldObject>) {
+    fun loadBodyX(): Float = runCatching { Properties().apply { file.inputStream().use(::load) }.getProperty("body_x", "0").toFloat().coerceIn(-4f, 4f) }.getOrDefault(0f)
+
+    fun save(items: List<WorldObject>, bodyX: Float) {
         val safe = items.take(64)
         val p = Properties().apply {
             setProperty("count", safe.size.toString())
+            setProperty("body_x", bodyX.coerceIn(-4f, 4f).toString())
             safe.forEachIndexed { i, o ->
                 setProperty("$i.id", o.id)
                 setProperty("$i.kind", o.kind)
@@ -72,14 +75,14 @@ fun BodyWorldScreen() {
     val objects = remember { mutableStateListOf<WorldObject>().apply { addAll(store.load()) } }
     var running by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Мир загружен. Сцена локальная и ограничена 64 предметами.") }
-    var bodyX by remember { mutableFloatStateOf(0f) }
+    var bodyX by remember { mutableFloatStateOf(store.loadBodyX()) }
     var autoStep by remember { mutableIntStateOf(0) }
     var showManualCreate by remember { mutableStateOf(false) }
     var agentActions by remember { mutableIntStateOf(0) }
     val governor = remember { ResourceGovernor(context.applicationContext) }
 
     fun persist() {
-        runCatching { store.save(objects.toList()) }
+        runCatching { store.save(objects.toList(), bodyX) }
             .onFailure { message = it.message ?: "Ошибка сохранения мира." }
     }
 
@@ -90,14 +93,14 @@ fun BodyWorldScreen() {
             if (governor.mayRunTraining(resources) && objects.size < 64) {
                 // Bounded autonomous world policy: one action per tick, never an unbounded burst.
                 when (autoStep % 4) {
-                    0 -> { bodyX = (bodyX + 0.35f).coerceAtMost(4f); message = "NeuroCore перемещает своё тело вправо." }
-                    1 -> { bodyX = (bodyX - 0.2f).coerceAtLeast(-4f); message = "NeuroCore исследует пространство." }
+                    0 -> { bodyX = (bodyX + 0.35f).coerceAtMost(4f); persist(); message = "NeuroCore перемещает своё тело вправо." }
+                    1 -> { bodyX = (bodyX - 0.2f).coerceAtLeast(-4f); persist(); message = "NeuroCore исследует пространство." }
                     2 -> {
                         val kind = listOf("cube", "sphere", "tree", "drawing")[(agentActions % 4)]
                         objects.add(WorldObject(kind = kind, x = ((agentActions % 7) - 3) * 0.65f, z = 2f + (agentActions % 4)))
                         persist(); agentActions++; message = "NeuroCore самостоятельно создал предмет: $kind."
                     }
-                    else -> { bodyX = (bodyX + 0.15f).coerceIn(-4f, 4f); message = "NeuroCore выполняет следующий шаг в общем мире." }
+                    else -> { bodyX = (bodyX + 0.15f).coerceIn(-4f, 4f); persist(); message = "NeuroCore выполняет следующий шаг в общем мире." }
                 }
                 autoStep = (autoStep + 1) % 4
             } else {
@@ -174,8 +177,8 @@ fun BodyWorldScreen() {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { running = !running }) { Text(if (running) "Пауза" else "Запустить") }
-            OutlinedButton(onClick = { bodyX = (bodyX + 1f).coerceAtMost(4f); message = "Положение аватара изменено." }) { Text("Шаг вправо") }
-            OutlinedButton(onClick = { bodyX = (bodyX - 1f).coerceAtLeast(-4f); message = "Положение аватара изменено." }) { Text("Шаг влево") }
+            OutlinedButton(onClick = { bodyX = (bodyX + 1f).coerceAtMost(4f); persist(); message = "Положение аватара изменено." }) { Text("Шаг вправо") }
+            OutlinedButton(onClick = { bodyX = (bodyX - 1f).coerceAtLeast(-4f); persist(); message = "Положение аватара изменено." }) { Text("Шаг влево") }
         }
         Text("Ручное создание — отдельный инструмент пользователя", style = MaterialTheme.typography.titleMedium)
         OutlinedButton(onClick = { showManualCreate = true }, enabled = objects.size < 64, modifier = Modifier.fillMaxWidth()) { Text("Открыть окно создания предметов") }
