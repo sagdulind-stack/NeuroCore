@@ -314,7 +314,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, 
         output+=units.front();
         history+=units.front();
         const auto& symbol=units.front();
-        const bool whitespace=symbol==" "||symbol=="\\n"||symbol=="\\r"||symbol=="\\t";
+        const bool whitespace=symbol==" "||symbol=="\n"||symbol=="\r"||symbol=="\t";
         if(whitespace) insideWord=false;
         else if(!insideWord){++wordCount;insideWord=true;}
     }
