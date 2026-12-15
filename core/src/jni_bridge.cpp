@@ -108,9 +108,9 @@ std::vector<std::vector<neurocore::NeuronId>> textToImpulseFrames(const std::str
             active.push_back(directChannel);
             active.push_back(sequenceChannel);
         }
-        gBrain->step(0.01);
-        gBrain->step(0.01);
-        gBrain->step(0.01);
+        gBrain->step(0.001);
+        gBrain->step(0.001);
+        gBrain->step(0.001);
         const auto& neurons = gBrain->neurons();
         for (std::size_t i = 256; i < neurons.size() && i < 512; ++i) {
             if (neurons[i].spikeCount > before[i])
