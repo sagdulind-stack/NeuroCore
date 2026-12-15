@@ -122,7 +122,7 @@ fun LearningWorkbenchScreen() {
                     ) { Text(if (teacherState.downloading) "Загрузка модели…" else "Скачать офлайн-учителя") }
                     if (teacherState.downloading) {
                         LinearProgressIndicator(
-                            progress = { teacherState.progress },
+                            progress = teacherState.progress,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text("${(teacherState.progress * 100).toInt()}% · ${teacherState.receivedMb} / ${teacherState.totalMb} МБ")
