@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
             var liveSequence by remember { mutableStateOf("") }
             var liveSpelling by remember { mutableStateOf("") }
             var liveCueCount by remember { mutableIntStateOf(0) }
-            var voiceMessage by remember { mutableStateOf("Можно синтезировать приблизительные обученные звуковые фрагменты; естественная речь пока не реализована.") }
+            var voiceMessage by remember { mutableStateOf("NeuroCore синтезирует речь из обученных акустических фрагментов; качество зависит от того, какие звуки ты ему показал.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
             var performanceText by remember { mutableStateOf("Собираю показатели устройства…") }
             var graphSnapshot by remember { mutableStateOf(floatArrayOf()) }
