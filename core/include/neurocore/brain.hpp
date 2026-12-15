@@ -23,6 +23,8 @@ struct AssociationTrace {
     std::uint64_t id{};
     std::string response;
     std::vector<NeuronId> cueNeurons;
+    NeuronId outputNeuron{};
+    bool hasOutputNeuron{false};
     std::uint32_t repetitions{1};
     double lastReinforcedMs{0.0};
 };
@@ -85,6 +87,7 @@ private:
     void rebuildSynapseIndex();
     void adaptStructure(NeuronId justFired);
     bool hasSynapse(NeuronId source, NeuronId target) const;
+    bool ensureOutputNeuron(AssociationTrace& association);
     std::vector<NeuronState> neurons_;
     std::vector<Synapse> synapses_;
     std::vector<std::vector<std::size_t>> outgoingSynapses_;
