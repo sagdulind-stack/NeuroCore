@@ -85,9 +85,9 @@ std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
     return cue;
 }
 
-std::vector<std::vector<neurocore::NeuronId>> textToImpulseFrames(const std::string& text) {
-    std::vector<std::vector<neurocore::NeuronId>> frames;
-    if (text.empty()) return frames;
+std::vector<neurocore::NeuronId> textToImpulseCue(const std::string& text) {
+    std::vector<neurocore::NeuronId> cue;
+    if (text.empty()) return cue;
     const std::size_t safeLength = std::min<std::size_t>(text.size(), 576);
     constexpr std::size_t bytesPerFrame = 64;
     for (std::size_t start = 0; start < safeLength; start += bytesPerFrame) {
@@ -100,7 +100,7 @@ std::vector<std::vector<neurocore::NeuronId>> textToImpulseFrames(const std::str
         for (int pass = 0; pass < 3; ++pass) {
             for (std::size_t i = start; i < end; ++i) {
                 const auto value = static_cast<unsigned char>(text[i]);
-                const auto position = static_cast<std::uint32_t>(i - start);
+                const auto position = static_cast<std::uint32_t>(i);
                 const auto directChannel = static_cast<neurocore::NeuronId>(value);
                 const auto sequenceChannel = static_cast<neurocore::NeuronId>(
                     (static_cast<std::uint32_t>(value) + position * 37U) & 255U);
@@ -116,23 +116,21 @@ std::vector<std::vector<neurocore::NeuronId>> textToImpulseFrames(const std::str
             gBrain->step(0.001);
         }
         const auto& neurons = gBrain->neurons();
-        for (std::size_t i = 256; i < neurons.size() && i < 512; ++i) {
-            if (neurons[i].spikeCount > before[i])
+        std::size_t hiddenAdded = 0;
+        for (std::size_t i = 256; i < neurons.size() && i < 512 && hiddenAdded < 96; ++i) {
+            if (neurons[i].spikeCount > before[i]) {
                 active.push_back(static_cast<neurocore::NeuronId>(i));
+                ++hiddenAdded;
+            }
         }
-        std::sort(active.begin(), active.end());
-        active.erase(std::unique(active.begin(), active.end()), active.end());
-        if (!active.empty()) frames.push_back(std::move(active));
+        cue.insert(cue.end(), active.begin(), active.end());
     }
-    return frames;
+    std::sort(cue.begin(), cue.end());
+    cue.erase(std::unique(cue.begin(), cue.end()), cue.end());
+    if (cue.size() > 512) cue.resize(512);
+    return cue;
 }
 
-std::string encodeTemporalMatch(const neurocore::TemporalAssociationMatch& match) {
-    std::ostringstream result;
-    result << match.id << "|" << std::fixed << std::setprecision(3)
-           << match.confidence << "|" << match.response;
-    return result.str();
-}
 
 std::vector<std::vector<neurocore::NeuronId>> toTemporalFrames(
     const std::vector<neurocore::NeuronId>& cue) {
@@ -201,9 +199,9 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTextAssociation(
     if (input.empty() || response.empty() || statePath.empty() ||
         input.size() > 4096 || response.size() > 8192) return 0;
     std::lock_guard<std::mutex> lock(gMutex);
-    const auto frames = textToImpulseFrames(input);
-    if (frames.empty()) return 0;
-    const auto id = gBrain->teachTemporalAssociation(response, frames);
+    const auto cue = textToImpulseCue(input);
+    if (cue.empty()) return 0;
+    const auto id = gBrain->teachAssociation(response, cue);
     if (id != 0) gBrain->saveState(statePath);
     return static_cast<jlong>(id);
 }
@@ -214,10 +212,13 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecallTextAssociation(
     const auto input = toUtf8(env, inputValue);
     if (input.empty() || input.size() > 4096) return env->NewStringUTF("0|0|");
     std::lock_guard<std::mutex> lock(gMutex);
-    const auto frames = textToImpulseFrames(input);
-    if (frames.empty()) return env->NewStringUTF("0|0|");
-    const auto match = gBrain->matchTemporalAssociation(frames);
-    const auto encoded = encodeTemporalMatch(match);
+    const auto cue = textToImpulseCue(input);
+    if (cue.empty()) return env->NewStringUTF("0|0|");
+    const auto match = gBrain->matchAssociation(cue);
+    std::ostringstream result;
+    result << match.id << "|" << std::fixed << std::setprecision(3)
+           << match.confidence << "|" << match.response;
+    const auto encoded = result.str();
     return env->NewStringUTF(encoded.c_str());
 }
 
