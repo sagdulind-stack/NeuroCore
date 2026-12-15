@@ -103,8 +103,8 @@ fun DrawingLessonScreen() {
                         try {
                             val id = store.submitLesson(lessonTitle, lessonStages)
                             val result = DrawingTrainer.trainLesson(context.applicationContext, lessonTitle, lessonStages)
-                            store.markTrainingResult(id, result)
                             val saved = if (result.learnedPrototypes > 0) BrainStateStore.save(context.applicationContext) else false
+                            store.markTrainingResult(id, result, saved)
                             stages.clear(); stages.addAll(store.loadDraft())
                             message = "Урок $id обработан. ${result.message} Кадров: ${result.processedFrames}, пропущено: ${result.skippedFrames}. " +
                                 if (saved) "Обученная зрительная память сохранена." else "Сохранение нейронной памяти не подтверждено; проверь раздел «Память»."
