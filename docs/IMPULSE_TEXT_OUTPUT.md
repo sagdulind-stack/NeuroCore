@@ -43,3 +43,10 @@ The decoder also filters competing candidates by Jaccard similarity between the 
 - Native generation accepts a maximum of 2,000 Unicode code points (not UTF-8 bytes) and independently stops at 2,000 whitespace-delimited words.
 - The chat requests the full 2,000-character allowance. The generator no longer stops just because it emitted a period, question mark, exclamation mark, or newline; it continues while the spiking decoder finds valid next-symbol candidates, until a limit or a missing candidate is reached.
 - These are hard upper limits, not a promise that every response will reach 2,000 characters or words. It can stop earlier when the trained brain has no sufficiently matching next-symbol association.
+
+
+## Raw-audio conversation integration
+
+The chat voice mode no longer uses Android SpeechRecognizer or Android TextToSpeech. The foreground BrainService captures transient 16 kHz PCM and sends it through the native cochlea-inspired auditory encoder; its feature events are injected as spikes into the same Brain. When the user labels a recent spoken sample in the hearing-learning screen, the complete utterance impulse cue is also associated with that written label in the Brain. Chat decodes a completed utterance through that Brain association, then passes the recognized text to the same impulse text generator. Generated text is rendered only from acoustic units the user has taught; AudioTrack is a PCM playback sink, not a speech model.
+
+This creates a model-free, turn-based voice loop, not unrestricted speech understanding. It requires the user to teach spoken word/phrase samples and output sound units. Unknown audio is reported as unknown rather than transcribed by a hidden recognizer. See [REALTIME_AUDIO_CONVERSATION.md](REALTIME_AUDIO_CONVERSATION.md) for the full data path and current limits.
