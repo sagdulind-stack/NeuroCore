@@ -20,6 +20,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+data class TeacherEvaluation(
+    val correct: Boolean,
+    val explanation: String,
+    val improvedAnswer: String
+)
+
 data class OfflineTeacherDownloadState(
     val installed: Boolean = false,
     val ready: Boolean = false,
@@ -223,6 +229,41 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             "Верни только JSON в формате {\"lessons\":[{\"subject\":\"название предмета\",\"question\":\"короткий вопрос для проверки\",\"answer\":\"точный ответ с кратким объяснением\"}]}. " +
             "Сделай 4-6 качественных карточек, по возможности распределив их между предметами. Факты должны быть корректными, ответы самодостаточными. Не используй Markdown."
         OfflineTeacherRuntime.generate(prompt, 1100)
+    }
+
+    /**
+     * Qwen is the examiner/teacher only. It grades the answer produced by NeuroCore's
+     * impulse brain and returns a simpler explanation plus corrected teaching material.
+     */
+    suspend fun evaluateStudentAnswer(
+        question: String,
+        expectedAnswer: String,
+        neuroCoreAnswer: String
+    ): TeacherEvaluation = withContext(Dispatchers.IO) {
+        if (!state.value.ready) return@withContext TeacherEvaluation(
+            false, "Офлайн-учитель Qwen сейчас не загружен.", expectedAnswer
+        )
+        val prompt = "Ты строгий, но доброжелательный офлайн-учитель. Проверь ответ ученика NeuroCore. " +
+            "Сравнивай смысл, а не дословное совпадение. Если ответ пустой, не по теме или содержит ошибку — correct=false. " +
+            "Если верен по смыслу — correct=true. Если неверен, объясни проще, приведи короткое понятное объяснение " +
+            "и сформулируй правильный самодостаточный ответ для повторного обучения. " +
+            "Верни ТОЛЬКО JSON без Markdown: {\"correct\":true,\"explanation\":\"...\",\"improved_answer\":\"...\"}. " +
+            "Вопрос: " + question.take(700) + "\nЭталон: " + expectedAnswer.take(1000) +
+            "\nОтвет NeuroCore: " + neuroCoreAnswer.take(1000)
+        val raw = OfflineTeacherRuntime.generate(prompt, 420).trim()
+        runCatching {
+            val first = raw.indexOf('{')
+            val last = raw.lastIndexOf('}')
+            require(first >= 0 && last > first)
+            val json = org.json.JSONObject(raw.substring(first, last + 1))
+            TeacherEvaluation(
+                correct = json.optBoolean("correct", false),
+                explanation = json.optString("explanation").trim(),
+                improvedAnswer = json.optString("improved_answer").trim().ifBlank { expectedAnswer }
+            )
+        }.getOrElse {
+            TeacherEvaluation(false, "Учитель не смог надёжно проверить ответ. Повторим объяснение.", expectedAnswer)
+        }
     }
 
     fun unloadTeacher() {
