@@ -180,21 +180,28 @@ fun LearningWorkbenchScreen() {
                                         require(first >= 0 && last > first) { "Учитель не вернул JSON." }
                                         val lessons = JSONObject(raw.substring(first, last + 1)).getJSONArray("lessons")
                                         var added = 0
+                                        val createdCards = mutableListOf<StudyCard>()
                                         for (i in 0 until lessons.length()) {
                                             val item = lessons.optJSONObject(i) ?: continue
                                             val q = item.optString("question").trim()
                                             val a = item.optString("answer").trim()
                                             val subject = item.optString("subject").ifBlank { subjects.firstOrNull() ?: "Без предмета" }
                                             if (q.isNotBlank() && a.isNotBlank() && cards.size < 5000) {
-                                                val learned = teachSequence(q, a)
-                                                if (learned) {
-                                                    cards.add(StudyCard(subject = subject, question = q, answer = a))
-                                                    added++
-                                                }
+                                                val card = StudyCard(subject = subject, question = q, answer = a)
+                                                cards.add(card)
+                                                createdCards.add(card)
+                                                added++
                                             }
                                         }
                                         require(added > 0) { "В ответе нет карточек." }
                                         persist()
+                                        var passed = 0
+                                        createdCards.forEachIndexed { index, card ->
+                                            teacherProgress = "Qwen обучает по новым карточкам: " + (index + 1) + "/" + createdCards.size
+                                            if (runTeacherCycle(card)) passed++
+                                        }
+                                        teacherProgress = ""
+                                        teacherStatus = "Qwen создал $added карточек и провёл цикл обучения. Самостоятельные ответы подтверждены на " + passed + " карточках."
                                         added
                                     }.getOrElse { error ->
                                         teacherStatus = "Ошибка подготовки урока: " + error.message
@@ -285,9 +292,7 @@ fun LearningWorkbenchScreen() {
                 if (q.isNotBlank() && a.isNotBlank() && subjects.isNotEmpty()) {
                     modelTraining = true
                     scope.launch {
-                        val learned = withContext(Dispatchers.IO) {
-                            NeuroCoreBridge.teachTextSequence(q, a, brainStateFile.absolutePath) > 0
-                        }
+                        val learned = teachSequence(q, a)
                         if (learned) {
                             subjects.forEach { name ->
                                 if (cards.size < 5000) cards.add(StudyCard(subject = name, question = q, answer = a))
