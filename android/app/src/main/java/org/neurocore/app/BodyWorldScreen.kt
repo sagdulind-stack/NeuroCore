@@ -73,7 +73,10 @@ fun BodyWorldScreen() {
     var running by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Мир загружен. Сцена локальная и ограничена 64 предметами.") }
     var bodyX by remember { mutableFloatStateOf(0f) }
-    var autoStep by remember { mutableIntStateOf(0) }\n    var showManualCreate by remember { mutableStateOf(false) }
+    var autoStep by remember { mutableIntStateOf(0) }
+    var showManualCreate by remember { mutableStateOf(false) }
+    var agentActions by remember { mutableIntStateOf(0) }
+    val governor = remember { ResourceGovernor(context.applicationContext) }
 
     fun persist() {
         runCatching { store.save(objects.toList()) }
