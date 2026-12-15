@@ -2,7 +2,6 @@ package org.neurocore.app
 
 import android.content.Context
 import java.io.File
-import java.nio.charset.StandardCharsets
 import java.util.Properties
 import kotlin.math.max
 
@@ -123,7 +122,7 @@ class CharacterLanguageModel(context: Context) {
             p.setProperty("$index.a", pair.second)
         }
         val temp = File(file.parentFile, "character_model.tmp")
-        temp.outputStream().use { p.store(it, "NeuroCore from-scratch character language model") }
+        temp.outputStream().use { p.store(it, "NeuroCore from-scratch character language model"); it.fd.sync() }
         try {
             java.nio.file.Files.move(
                 temp.toPath(), file.toPath(),
@@ -131,7 +130,7 @@ class CharacterLanguageModel(context: Context) {
                 java.nio.file.StandardCopyOption.ATOMIC_MOVE
             )
         } catch (_: Exception) {
-            if (!temp.renameTo(file)) error("Не удалось атомарно сохранить языковую модель.")
+            java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
         true
     }.getOrDefault(false)
