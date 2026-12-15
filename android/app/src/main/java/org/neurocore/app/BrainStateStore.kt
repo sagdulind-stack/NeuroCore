@@ -240,6 +240,9 @@ object BrainStateStore {
         }
     }
 
+    /** Canonical neural checkpoint shared by the school, voice and chat screens. */
+    fun stateFile(context: Context): File = primary(context)
+
     fun hasAnyState(context: Context): Boolean =
         primary(context).exists() || (1..BACKUP_COUNT).any { backup(context, it).exists() } ||
             learningCandidates(context).any { it.exists() } || LearningShardStore.hasAnyShardFiles(context)
