@@ -917,7 +917,13 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentSegment(JNIEnv* env,jobject,jstring label,jstring written){
  const auto l=toUtf8(env,label),w=toUtf8(env,written);if(l.empty())return 0;
  std::lock_guard<std::mutex> lock(gMutex);if(gRecentAcousticSegments.empty())return 0;
- return static_cast<jlong>(gLearning.teachSoundSequence(l,w,gRecentAcousticSegments.back()));
+ const auto id=gLearning.teachSoundSequence(l,w,gRecentAcousticSegments.back());
+ // Bind the complete raw-audio impulse cue to the user-provided written form
+ // in the same spiking Brain used by text generation.
+ const std::string learnedText=w.empty()?l:w;
+ if(!gLastUtteranceCue.empty()&&!learnedText.empty())
+  (void)gBrain->teachAssociation(learnedText,gLastUtteranceCue);
+ return static_cast<jlong>(id);
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecentSegmentStatus(JNIEnv* env,jobject){
@@ -994,18 +1000,12 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecognizeRecentSegment(JNIEnv* env,
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeDecodeLatestUtterance(JNIEnv* env,jobject){
  std::lock_guard<std::mutex> lock(gMutex);
- if(gRecentUtteranceSegments.empty())return env->NewStringUTF("");
- std::string decoded;
- const auto& utterance=gRecentUtteranceSegments.back();
- if(utterance.empty()||utterance.size()>64)return env->NewStringUTF("");
- for(const auto& sequence:utterance){
-  const auto match=gLearning.recognizeSoundSequence(sequence);
-  if(!match.id||match.confidence<0.72F||match.writtenForm.empty())
-   return env->NewStringUTF("");
-  if(decoded.size()+match.writtenForm.size()>512)return env->NewStringUTF("");
-  decoded+=match.writtenForm;
- }
- return env->NewStringUTF(decoded.c_str());
+ if(gLastUtteranceCue.empty())return env->NewStringUTF("");
+ // Decode through the impulse Brain's learned output-neuron associations.
+ const auto match=gBrain->matchAssociation(gLastUtteranceCue);
+ if(!match.id||match.confidence<0.65F||match.response.empty())
+  return env->NewStringUTF("");
+ return env->NewStringUTF(match.response.c_str());
 }
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceRevision(JNIEnv*,jobject){
