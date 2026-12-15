@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 @Composable
 fun DrawingLessonScreen() {
@@ -28,6 +29,8 @@ fun DrawingLessonScreen() {
     var pendingStage by remember { mutableIntStateOf(-1) }
     var pendingVideo by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var isTraining by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     fun persist() { store.saveDraft(stages.toList()) }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -92,18 +95,31 @@ fun DrawingLessonScreen() {
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
             onClick = {
-                runCatching { store.submitLesson(title.trim(), stages.toList()) }
-                    .onSuccess { id ->
-                        stages.clear(); stages.addAll(store.loadDraft())
-                        message = "Урок сохранён и помещён в очередь обучения: $id. Медиафайлы сохранены отдельно от речевой памяти."
+                if (!isTraining) {
+                    isTraining = true
+                    val lessonStages = stages.toList()
+                    val lessonTitle = title.trim()
+                    scope.launch {
+                        try {
+                            val id = store.submitLesson(lessonTitle, lessonStages)
+                            val result = DrawingTrainer.trainLesson(context.applicationContext, lessonTitle, lessonStages)
+                            val saved = if (result.learnedPrototypes > 0) BrainStateStore.save(context.applicationContext) else false
+                            stages.clear(); stages.addAll(store.loadDraft())
+                            message = "Урок $id обработан. ${result.message} Кадров: ${result.processedFrames}, пропущено: ${result.skippedFrames}. " +
+                                if (saved) "Обученная зрительная память сохранена." else "Сохранение нейронной памяти не подтверждено; проверь раздел «Память»."
+                        } catch (error: Exception) {
+                            message = error.message ?: "Не удалось выполнить обучение."
+                        } finally {
+                            isTraining = false
+                        }
                     }
-                    .onFailure { message = it.message ?: "Не удалось завершить урок." }
+                }
             },
-            enabled = stages.isNotEmpty() && stages.all { it.videoFile.isNotBlank() && it.imageFile.isNotBlank() },
+            enabled = !isTraining && stages.isNotEmpty() && stages.all { it.videoFile.isNotBlank() && it.imageFile.isNotBlank() },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Завершить обучение") }
+        ) { Text(if (isTraining) "Идёт обработка примеров…" else "Обучить зрительную кору на уроке") }
         Text(
-            "Важно: сейчас приложение сохраняет упорядоченный набор пар «видео → целевая картинка» и ставит задачу в отдельную очередь. Полноценный генератор рисунков/тренер модели ещё не подключён — поэтому приложение не будет ложно сообщать, что уже научилось рисовать.",
+            "Приложение извлекает ограниченное число кадров из видео и целевые изображения, обучая зрительную кору распознавать визуальные образцы этапов. Это реальное обучение визуальным прототипам, но пока не генерация новых изображений и не полноценная рисовательная модель.",
             style = MaterialTheme.typography.bodySmall
         )
     }
