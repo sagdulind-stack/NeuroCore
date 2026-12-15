@@ -28,3 +28,7 @@ This is not yet open-ended generative language like ChatGPT. At present, the spi
 The next genuine neural-language milestone is a trainable spiking readout: output neurons should learn sequences of character/speech activations from examples, and text should be decoded from those output spikes. That must be implemented inside the same Brain dynamics and saved with the same brain state—not as a second language model.
 
 No APK build was started for these changes. The native and Android changes still require compilation and device testing after the user authorizes a build.
+
+## Future API connections and local-first privacy
+
+API connections are a later feature and are not implemented by this change. The intended design is to keep provider URLs, keys, connection settings, chat history, and learned brain state on the phone. Secrets should be encrypted with Android Keystore-backed storage, never committed to GitHub, and only sent to a provider when the user explicitly invokes that connection. A remote API must remain an optional tool, not a replacement chat brain.
