@@ -980,7 +980,8 @@ class MainActivity : ComponentActivity() {
                                 Triple("⌂", "Главная", 0),
                                 Triple("◇", "Возможности", 2),
                                 Triple("▤", "Журнал", 3),
-                                Triple("⚙", "Настройки", 1)
+                                Triple("⚙", "Настройки", 1),
+                                Triple("✎", "Рисование", 6)
                             )
                             navItems.forEach { item ->
                                 val active = when (item.third) {
