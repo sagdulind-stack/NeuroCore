@@ -270,7 +270,7 @@ fun NeuroChatScreen(
         chatStatus = "NeuroCore формирует ответ…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                val generated = NeuroCoreBridge.generateText(conversationPrompt, 160).trim()
+                val generated = NeuroCoreBridge.generateText(conversationPrompt, 2000).trim()
                 if (generated.isNotBlank()) {
                     Triple(generated, "Символьная генерация из импульсной памяти NeuroCore · можно дообучить", false)
                 } else {
