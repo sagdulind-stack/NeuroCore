@@ -70,7 +70,7 @@ fun LearningWorkbenchScreen() {
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var currentId by remember { mutableStateOf<String?>(null) }
-    var reveal by remember { mutableStateOf(false) }
+    var userAnswer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Добавь собственные материалы: вопрос и правильный ответ. NeuroCore не получает готовый школьный словарь.") }
     val current = cards.firstOrNull { it.id == currentId }
 
@@ -91,29 +91,38 @@ fun LearningWorkbenchScreen() {
         Text("Проверка знаний", style = MaterialTheme.typography.titleMedium)
         Button(onClick = {
             val next = cards.firstOrNull { !it.mastered }
-            currentId = next?.id; reveal = false
+            currentId = next?.id; userAnswer = ""
             status = if (next == null) "Все карточки прошли критерий освоения. Добавь новые задания для дальнейшего обучения."
                 else "Ответь самостоятельно, затем открой эталон и оцени результат."
         }, enabled = cards.any { !it.mastered }, modifier = Modifier.fillMaxWidth()) { Text("Начать / продолжить проверку") }
         if (current != null) {
             Text("${current.subject}: ${current.question}", style = MaterialTheme.typography.titleMedium)
-            if (reveal) {
-                Text("Эталон: ${current.answer}")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        val i = cards.indexOfFirst { it.id == current.id }
-                        if (i >= 0) cards[i] = current.copy(attempts = current.attempts + 1)
-                        persist(); currentId = null; reveal = false
-                        status = "Ответ отмечен как требующий повторения."
-                    }) { Text("Не освоено") }
-                    Button(onClick = {
-                        val i = cards.indexOfFirst { it.id == current.id }
-                        if (i >= 0) cards[i] = current.copy(attempts = current.attempts + 1, correct = current.correct + 1)
-                        persist(); currentId = null; reveal = false
-                        status = "Результат сохранён. Для освоения нужно минимум 3 проверки и точность не ниже 80%."
-                    }) { Text("Ответил верно") }
-                }
-            } else OutlinedButton(onClick = { reveal = true }) { Text("Показать эталон") }
+            OutlinedTextField(
+                value = userAnswer,
+                onValueChange = { userAnswer = it },
+                label = { Text("Твой ответ") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                enabled = userAnswer.isNotBlank(),
+                onClick = {
+                    fun normalize(value: String) = value.trim().lowercase()
+                        .replace(Regex("\\s+"), " ")
+                        .replace(Regex("[.!?,;:]+$"), "")
+                    val isCorrect = normalize(userAnswer) == normalize(current.answer)
+                    val i = cards.indexOfFirst { it.id == current.id }
+                    if (i >= 0) cards[i] = current.copy(
+                        attempts = current.attempts + 1,
+                        correct = current.correct + if (isCorrect) 1 else 0
+                    )
+                    persist()
+                    status = if (isCorrect) "Ответ совпал с эталоном. Проверка засчитана."
+                        else "Ответ не совпал с эталоном. Правильный ответ: ${current.answer}"
+                    currentId = null
+                    userAnswer = ""
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Проверить ответ") }
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
         Text("Освоение не засчитывается по таймеру: нужно минимум три проверки и точность не ниже 80%. Это учебный тренажёр пользовательских материалов, а не встроенная школьная база знаний.", style = MaterialTheme.typography.bodySmall)
