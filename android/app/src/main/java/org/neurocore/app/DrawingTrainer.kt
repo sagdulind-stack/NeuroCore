@@ -49,9 +49,12 @@ object DrawingTrainer {
                     val b = color and 0xff
                     gray[i] = ((r * 299 + g * 587 + b * 114) / 1000).toByte()
                 }
-                NeuroCoreBridge.processVisualFrame(gray, INPUT_SIZE, INPUT_SIZE)
-                // The visual descriptor is produced from the just-processed frame.
-                if (NeuroCoreBridge.teachVisual(label, intArrayOf(0)) > 0L) learned++ else skipped++
+                val learnedId = synchronized(NeuroCoreBridge.stateLock) {
+                    NeuroCoreBridge.processVisualFrame(gray, INPUT_SIZE, INPUT_SIZE)
+                    // Keep the frame descriptor paired with its label even if the camera is active.
+                    NeuroCoreBridge.teachVisual(label, intArrayOf(0))
+                }
+                if (learnedId > 0L) learned++ else skipped++
                 processed++
                 gray.fill(0)
                 pixels.fill(0)
