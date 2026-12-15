@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Properties
 import java.util.UUID
 import org.json.JSONObject
@@ -72,15 +71,17 @@ class StudyStore(context: Context) {
 fun LearningWorkbenchScreen() {
     val context = LocalContext.current
     val store = remember { StudyStore(context.applicationContext) }
-    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin").apply { parentFile?.mkdirs() } }
+    val brainStateFile = remember { BrainStateStore.stateFile(context) }
+    val teacherManager = remember { OfflineTeacherModelManager.get(context.applicationContext) }
+    val teacherState by teacherManager.state.collectAsState()
     var brainReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            if (brainStateFile.exists() && NeuroCoreBridge.validateState(brainStateFile.absolutePath)) {
-                NeuroCoreBridge.loadState(brainStateFile.absolutePath)
-            }
+        val loaded = withContext(Dispatchers.IO) {
+            if (BrainService.currentBrainRunning) true
+            else BrainStateStore.load(context) != BrainStateStore.LoadResult.RECOVERY_REQUIRED
         }
-        brainReady = true
+        brainReady = loaded
+        teacherManager.refresh()
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
     val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Тело и мир", "Искусство и изображения")
@@ -106,14 +107,48 @@ fun LearningWorkbenchScreen() {
     var status by remember { mutableStateOf("Добавь собственные материалы: вопрос и правильный ответ. NeuroCore не получает готовый школьный словарь.") }
     var teacherBusy by remember { mutableStateOf(false) }
     var teacherStatus by remember { mutableStateOf("") }
+    var teacherProgress by remember { mutableStateOf("") }
     val current = cards.firstOrNull { it.id == currentId }
 
     fun persist() { store.save(cards.toList()) }
+
+    suspend fun teachSequence(prompt: String, response: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val trained = NeuroCoreBridge.teachTextSequence(prompt, response, brainStateFile.absolutePath) > 0
+            trained && BrainStateStore.save(context)
+        }
+
+    suspend fun runTeacherCycle(card: StudyCard): Boolean {
+        if (!teachSequence(card.question, card.answer)) return false
+        repeat(3) { attemptIndex ->
+            val attempt = attemptIndex + 1
+            teacherProgress = "Карточка «" + card.subject + "»: попытка " + attempt + "/3 — NeuroCore отвечает самостоятельно…"
+            val studentAnswer = withContext(Dispatchers.IO) {
+                NeuroCoreBridge.generateText(card.question, 240).trim()
+            }
+            teacherProgress = "Карточка «" + card.subject + "»: Qwen проверяет ответ " + attempt + "/3…"
+            val evaluation = teacherManager.evaluateStudentAnswer(card.question, card.answer, studentAnswer)
+            if (studentAnswer.isNotBlank() && evaluation.correct) {
+                teacherProgress = "Карточка «" + card.subject + "»: ответ проверен Qwen как правильный."
+                return true
+            }
+            val explanation = evaluation.explanation.ifBlank {
+                "Сравни вопрос с правильным ответом и запомни смысл: " + card.answer
+            }
+            teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку и повторно обучает мозг…"
+            val corrected = evaluation.improvedAnswer.ifBlank { card.answer }
+            val reinforced = teachSequence(
+                card.question + "\nОбъяснение учителя: " + explanation,
+                corrected
+            )
+            val directReinforcement = teachSequence(card.question, card.answer)
+            if (!reinforced || !directReinforcement) return false
+        }
+        return false
+    }
+
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
-        val teacherManager = remember { OfflineTeacherModelManager.get(context.applicationContext) }
-        val teacherState by teacherManager.state.collectAsState()
-        LaunchedEffect(Unit) { teacherManager.refresh() }
         if (teacherState.installed) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -151,7 +186,7 @@ fun LearningWorkbenchScreen() {
                                             val a = item.optString("answer").trim()
                                             val subject = item.optString("subject").ifBlank { subjects.firstOrNull() ?: "Без предмета" }
                                             if (q.isNotBlank() && a.isNotBlank() && cards.size < 5000) {
-                                                val learned = withContext(Dispatchers.IO) { NeuroCoreBridge.teachTextSequence(q, a, brainStateFile.absolutePath) > 0 }
+                                                val learned = teachSequence(q, a)
                                                 if (learned) {
                                                     cards.add(StudyCard(subject = subject, question = q, answer = a))
                                                     added++
@@ -204,6 +239,30 @@ fun LearningWorkbenchScreen() {
             }
         }
         Text("Карточек: ${cards.size} · освоено: ${cards.count { it.mastered }}")
+        if (teacherState.ready) {
+            Button(
+                enabled = brainReady && cards.isNotEmpty() && !teacherBusy,
+                onClick = {
+                    teacherBusy = true
+                    scope.launch {
+                        var passed = 0
+                        var failed = 0
+                        val snapshot = cards.toList()
+                        snapshot.forEachIndexed { index, card ->
+                            teacherProgress = "Qwen обучает по карточкам: " + (index + 1) + "/" + snapshot.size
+                            if (runTeacherCycle(card)) passed++ else failed++
+                        }
+                        persist()
+                        teacherStatus = "Цикл завершён. Qwen подтвердил самостоятельные ответы: " + passed +
+                            "; пока не усвоено: " + failed + ". Проверка не подменяет оценку знаний пользователя."
+                        teacherProgress = ""
+                        teacherBusy = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (teacherBusy) "Qwen обучает по всем карточкам…" else "Обучить всеми карточками") }
+            if (teacherProgress.isNotBlank()) Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
+        }
         Text("Выбери несколько предметов для параллельного обучения:")
         availableSubjects.chunked(3).forEach { group ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -255,7 +314,7 @@ fun LearningWorkbenchScreen() {
             val promptSnapshot = modelPrompt
             val responseSnapshot = modelResponse
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { NeuroCoreBridge.teachTextSequence(promptSnapshot, responseSnapshot, brainStateFile.absolutePath) > 0 }
+                val ok = teachSequence(promptSnapshot, responseSnapshot)
                 modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить последовательность: проверь загрузку нативного ядра и лимит памяти."
                 if (ok) { modelPrompt = ""; modelResponse = "" }
                 modelTraining = false
@@ -298,7 +357,7 @@ fun LearningWorkbenchScreen() {
                 val q = if (bodySkillType == "Общение") bodySkillPrompt.trim() else "План действий NeuroCore в мире"
                 val a = bodySkillResponse.trim()
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { NeuroCoreBridge.teachTextSequence(q, a, brainStateFile.absolutePath) > 0 }
+                    val ok = teachSequence(q, a)
                     bodySkillStatus = when {
                         ok && bodySkillType == "Общение" -> "Пример общения изучен и сохранён."
                         ok -> "План действий сохранён. Запусти NeuroCore во вкладке «Тело», чтобы он выполнял изученную последовательность."
