@@ -217,14 +217,33 @@ fun LearningWorkbenchScreen() {
         OutlinedTextField(customSubject, { customSubject = it }, label = { Text("Другой предмет (необязательно)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(question, { question = it }, label = { Text("Вопрос / задание") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(answer, { answer = it }, label = { Text("Правильный ответ / объяснение") }, modifier = Modifier.fillMaxWidth())
-        Button(onClick = {
-            val subjects = (selectedSubjects + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
-            if (question.isNotBlank() && answer.isNotBlank() && subjects.isNotEmpty()) {
-                subjects.forEach { name -> if (cards.size < 5000) cards.add(StudyCard(subject = name, question = question.trim(), answer = answer.trim())) }
-                question = ""; answer = ""; persist()
-                status = "Материал добавлен по предметам: " + subjects.joinToString()
-            } else status = "Выбери хотя бы один предмет и заполни вопрос с правильным ответом."
-        }, modifier = Modifier.fillMaxWidth()) { Text("Добавить учебный материал") }
+        Button(
+            enabled = brainReady && !modelTraining,
+            onClick = {
+                val subjects = (selectedSubjects + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
+                val q = question.trim()
+                val a = answer.trim()
+                if (q.isNotBlank() && a.isNotBlank() && subjects.isNotEmpty()) {
+                    modelTraining = true
+                    scope.launch {
+                        val learned = withContext(Dispatchers.IO) {
+                            NeuroCoreBridge.teachTextSequence(q, a, brainStateFile.absolutePath) > 0
+                        }
+                        if (learned) {
+                            subjects.forEach { name ->
+                                if (cards.size < 5000) cards.add(StudyCard(subject = name, question = q, answer = a))
+                            }
+                            question = ""; answer = ""; persist()
+                            status = "Материал преобразован в импульсы и передан общему мозгу по предметам: " + subjects.joinToString()
+                        } else {
+                            status = "Мозг не принял материал. Проверь, что нативное ядро загружено и лимит памяти не достигнут."
+                        }
+                        modelTraining = false
+                    }
+                } else status = "Выбери хотя бы один предмет и заполни вопрос с правильным ответом."
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (modelTraining) "Передача импульсов…" else "Обучить мозг и добавить материал") }
         Divider()
         Text("Обучение импульсного мозга", style = MaterialTheme.typography.titleMedium)
         Text("Школьных материалов: ${cards.size} · мозг: " + if (brainReady) "подключён" else "загружается")
@@ -237,14 +256,14 @@ fun LearningWorkbenchScreen() {
             val responseSnapshot = modelResponse
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { NeuroCoreBridge.teachTextSequence(promptSnapshot, responseSnapshot, brainStateFile.absolutePath) > 0 }
-                modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить пример: проверь длину и лимит памяти модели."
+                modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить последовательность: проверь загрузку нативного ядра и лимит памяти."
                 if (ok) { modelPrompt = ""; modelResponse = "" }
                 modelTraining = false
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (modelTraining) "Обучение…" else "Обучить импульсный мозг на примере") }
-        OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Проверить модель: введи фразу") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = brainReady && chatPrompt.isNotBlank(), onClick = { generatedResponse = NeuroCoreBridge.generateText(chatPrompt, 160).ifBlank { "Пока не хватает выученных импульсных связей. Сначала обучи меня этому в школе." } }, modifier = Modifier.fillMaxWidth()) { Text("Получить ответ модели") }
-        if (generatedResponse.isNotBlank()) Text("Ответ NeuroCore: $generatedResponse")
+        OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Проверить NeuroCore: введи фразу") }, modifier = Modifier.fillMaxWidth())
+        Button(enabled = brainReady && chatPrompt.isNotBlank(), onClick = { generatedResponse = NeuroCoreBridge.generateText(chatPrompt, 160).ifBlank { "Пока не хватает выученных импульсных связей. Сначала обучи меня этому в школе." } }, modifier = Modifier.fillMaxWidth()) { Text("Проверить генерацию импульсного мозга") }
+        if (generatedResponse.isNotBlank()) Text("Ответ импульсного мозга: $generatedResponse")
         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
         Text("Школа передаёт вопрос и правильный ответ в общий импульсный мозг. Символы кодируются в импульсные сигналы; мозг обучает переходы и сохраняет их в общей памяти. Это ранний механизм последовательного обучения, а не готовая система человеческого понимания.", style = MaterialTheme.typography.bodySmall)
         Text("Чтобы научить тело действовать: введи вопрос «План действий NeuroCore в мире», а в ответ — последовательность команд через точку с запятой, например: «иди вправо; создай куб; иди влево; создай дерево». Вкладка «Тело» будет выполнять только распознанные команды.", style = MaterialTheme.typography.bodySmall)
@@ -279,7 +298,7 @@ fun LearningWorkbenchScreen() {
                 val q = if (bodySkillType == "Общение") bodySkillPrompt.trim() else "План действий NeuroCore в мире"
                 val a = bodySkillResponse.trim()
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { languageModel.teach(q, a) }
+                    val ok = withContext(Dispatchers.IO) { NeuroCoreBridge.teachTextSequence(q, a, brainStateFile.absolutePath) > 0 }
                     bodySkillStatus = when {
                         ok && bodySkillType == "Общение" -> "Пример общения изучен и сохранён."
                         ok -> "План действий сохранён. Запусти NeuroCore во вкладке «Тело», чтобы он выполнял изученную последовательность."
