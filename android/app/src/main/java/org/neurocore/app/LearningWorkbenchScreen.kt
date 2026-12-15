@@ -99,6 +99,41 @@ fun LearningWorkbenchScreen() {
     fun persist() { store.save(cards.toList()) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
+        val teacherManager = remember { OfflineTeacherModelManager.get(context.applicationContext) }
+        val teacherState by teacherManager.state.collectAsState()
+        LaunchedEffect(Unit) { teacherManager.refresh() }
+        if (teacherState.installed) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Офлайн-учитель Qwen3 1.7B", style = MaterialTheme.typography.titleMedium)
+                    Text("Файл модели скачан и проверен. Размер около 1,28 ГБ.")
+                    Text("Подключение движка llama.cpp и запуск генерации уроков ещё не завершены.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Офлайн-учитель Qwen3 1.7B", style = MaterialTheme.typography.titleMedium)
+                    Text("Одна основная модель · GGUF · Q4_K_M · загрузка примерно 1,28 ГБ.")
+                    Button(
+                        enabled = !teacherState.downloading,
+                        onClick = { teacherManager.startDownload() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (teacherState.downloading) "Загрузка модели…" else "Скачать офлайн-учителя") }
+                    if (teacherState.downloading) {
+                        LinearProgressIndicator(
+                            progress = { teacherState.progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("${(teacherState.progress * 100).toInt()}% · ${teacherState.receivedMb} / ${teacherState.totalMb} МБ")
+                    }
+                    if (teacherState.message.isNotBlank()) {
+                        Text(teacherState.message, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Скачивание можно продолжить после повторного открытия раздела. Модель хранится в приватной памяти приложения.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         Text("Карточек: ${cards.size} · освоено: ${cards.count { it.mastered }}")
         Text("Выбери несколько предметов для параллельного обучения:")
         availableSubjects.chunked(3).forEach { group ->
