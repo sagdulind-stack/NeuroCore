@@ -83,10 +83,18 @@ struct Model {
    float logits[V],mx=-1e30f;for(int v=0;v<V;v++){float z=bo[v];for(int j=0;j<H;j++)z+=wo[v*H+j]*state[j];logits[v]=z/0.85f;mx=std::max(mx,logits[v]);}
    float sum=0;for(float&z:logits){z=std::exp(std::max(-40.0f,z-mx));sum+=z;}
    std::uniform_real_distribution<float>d(0,sum);float pick=d(rng);int token=0;for(;token<V-1;token++){pick-=logits[token];if(pick<=0)break;}
-   if(token==0||token=='\n'||token=='\r')break;out.push_back((char)token);
+   if(token==0||token=='
+'||token=='\r')break;out.push_back((char)token);
    float next[H];for(int j=0;j<H;j++){float z=bh[j];for(int k=0;k<E;k++)z+=wx[j*E+k]*emb[token*E+k];for(int k=0;k<H;k++)z+=wh[j*H+k]*state[k];next[j]=std::tanh(z);}std::copy(next,next+H,state.begin());
   }
-  std::string valid;\n  for(size_t i=0;i<out.size();){\n   unsigned char b=(unsigned char)out[i]; size_t count=b<0x80?1:(b>=0xC2&&b<=0xDF?2:(b>=0xE0&&b<=0xEF?3:(b>=0xF0&&b<=0xF4?4:0)));\n   if(count==0||i+count>out.size()){i++;continue;}\n   bool ok=true; for(size_t j=1;j<count;j++)if(((unsigned char)out[i+j]&0xC0)!=0x80)ok=false;\n   if(ok){valid.append(out,i,count);i+=count;}else i++;\n  }\n  return valid;
+  std::string valid;
+  for(size_t i=0;i<out.size();){
+   unsigned char b=(unsigned char)out[i]; size_t count=b<0x80?1:(b>=0xC2&&b<=0xDF?2:(b>=0xE0&&b<=0xEF?3:(b>=0xF0&&b<=0xF4?4:0)));
+   if(count==0||i+count>out.size()){i++;continue;}
+   bool ok=true; for(size_t j=1;j<count;j++)if(((unsigned char)out[i+j]&0xC0)!=0x80)ok=false;
+   if(ok){valid.append(out,i,count);i+=count;}else i++;
+  }
+  return valid;
  }
 };
 std::mutex mutex; Model model; std::string loadedPath;
