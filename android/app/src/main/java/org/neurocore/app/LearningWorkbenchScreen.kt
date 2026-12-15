@@ -72,7 +72,16 @@ class StudyStore(context: Context) {
 fun LearningWorkbenchScreen() {
     val context = LocalContext.current
     val store = remember { StudyStore(context.applicationContext) }
-    val languageModel = remember { CharacterLanguageModelProvider.get(context.applicationContext) }
+    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin").apply { parentFile?.mkdirs() } }
+    var brainReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            if (brainStateFile.exists() && NeuroCoreBridge.validateState(brainStateFile.absolutePath)) {
+                NeuroCoreBridge.loadState(brainStateFile.absolutePath)
+            }
+        }
+        brainReady = true
+    }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
     val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Тело и мир", "Искусство и изображения")
     var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
@@ -142,7 +151,7 @@ fun LearningWorkbenchScreen() {
                                             val a = item.optString("answer").trim()
                                             val subject = item.optString("subject").ifBlank { subjects.firstOrNull() ?: "Без предмета" }
                                             if (q.isNotBlank() && a.isNotBlank() && cards.size < 5000) {
-                                                val learned = withContext(Dispatchers.IO) { languageModel.teach(q, a) }
+                                                val learned = withContext(Dispatchers.IO) { NeuroCoreBridge.teachTextSequence(q, a, brainStateFile.absolutePath) > 0 }
                                                 if (learned) {
                                                     cards.add(StudyCard(subject = subject, question = q, answer = a))
                                                     added++
@@ -217,27 +226,27 @@ fun LearningWorkbenchScreen() {
             } else status = "Выбери хотя бы один предмет и заполни вопрос с правильным ответом."
         }, modifier = Modifier.fillMaxWidth()) { Text("Добавить учебный материал") }
         Divider()
-        Text("Языковая модель NeuroCore", style = MaterialTheme.typography.titleMedium)
-        val modelStats = languageModel.stats()
-        Text("Примеров: ${modelStats.examples} · контекстов символов: ${modelStats.contexts} · переходов: ${modelStats.transitions}")
+        Text("Обучение импульсного мозга", style = MaterialTheme.typography.titleMedium)
+        Text("Школьных материалов: ${cards.size} · мозг: " + if (brainReady) "подключён" else "загружается")
+        Text("Каждый урок кодируется в импульсы и обучает тот же мозг, который отвечает в чате.")
         OutlinedTextField(value = modelPrompt, onValueChange = { modelPrompt = it }, label = { Text("Фраза / вопрос для обучения") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = modelResponse, onValueChange = { modelResponse = it }, label = { Text("Как NeuroCore должен ответить") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = !modelTraining && modelPrompt.isNotBlank() && modelResponse.isNotBlank(), onClick = {
+        Button(enabled = brainReady && !modelTraining && modelPrompt.isNotBlank() && modelResponse.isNotBlank(), onClick = {
             modelTraining = true
             val promptSnapshot = modelPrompt
             val responseSnapshot = modelResponse
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { languageModel.teach(promptSnapshot, responseSnapshot) }
+                val ok = withContext(Dispatchers.IO) { NeuroCoreBridge.teachTextSequence(promptSnapshot, responseSnapshot, brainStateFile.absolutePath) > 0 }
                 modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить пример: проверь длину и лимит памяти модели."
                 if (ok) { modelPrompt = ""; modelResponse = "" }
                 modelTraining = false
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (modelTraining) "Обучение…" else "Обучить языковую модель на примере") }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (modelTraining) "Обучение…" else "Обучить импульсный мозг на примере") }
         OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Проверить модель: введи фразу") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = chatPrompt.isNotBlank() && modelStats.examples > 0, onClick = { generatedResponse = languageModel.generate(chatPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Получить ответ модели") }
+        Button(enabled = brainReady && chatPrompt.isNotBlank(), onClick = { generatedResponse = NeuroCoreBridge.generateText(chatPrompt, 160).ifBlank { "Пока не хватает выученных импульсных связей. Сначала обучи меня этому в школе." } }, modifier = Modifier.fillMaxWidth()) { Text("Получить ответ модели") }
         if (generatedResponse.isNotBlank()) Text("Ответ NeuroCore: $generatedResponse")
         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
-        Text("Это обучаемая символьная n-граммная языковая модель с нуля: она запоминает примеры и строит продолжения из выученных переходов. Она не является трансформером/LLM и не обладает пониманием смысла.", style = MaterialTheme.typography.bodySmall)
+        Text("Школа передаёт вопрос и правильный ответ в общий импульсный мозг. Символы кодируются в импульсные сигналы; мозг обучает переходы и сохраняет их в общей памяти. Это ранний механизм последовательного обучения, а не готовая система человеческого понимания.", style = MaterialTheme.typography.bodySmall)
         Text("Чтобы научить тело действовать: введи вопрос «План действий NeuroCore в мире», а в ответ — последовательность команд через точку с запятой, например: «иди вправо; создай куб; иди влево; создай дерево». Вкладка «Тело» будет выполнять только распознанные команды.", style = MaterialTheme.typography.bodySmall)
         Divider()
         Text("Практика: тело, мир и общение", style = MaterialTheme.typography.titleMedium)
