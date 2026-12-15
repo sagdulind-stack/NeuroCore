@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Properties
@@ -135,6 +136,17 @@ fun BodyWorldScreen() {
     ) {
         Text("Тело и общий мир", style = MaterialTheme.typography.headlineSmall)
         Text("Одна сцена: человекоподобный аватар, пол и свободное пространство. Предметы остаются в этом же мире.")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("3D-скелет NeuroCore", style = MaterialTheme.typography.titleMedium)
+                AndroidView(
+                    factory = { viewContext -> HumanBody3DView(viewContext) },
+                    update = { view -> view.setAgentPose(bodyX, running) },
+                    modifier = Modifier.fillMaxWidth().height(270.dp)
+                )
+                Text("Прототип 3D-скелета: суставы, сегменты рук и ног, пять пальцев на каждой кисти и пять пальцев на каждой стопе. Это пока скелетный манекен, не детализированная анатомическая модель.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
