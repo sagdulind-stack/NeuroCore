@@ -11,7 +11,10 @@ The first on-device language model is a compact byte-level Elman RNN:
 - 256-way next-byte softmax;
 - back-propagation through time with clipped gradients;
 - locally initialized weights, persisted to `filesDir/neurocore_language/neurocore_rnn.bin`;
-- incremental training from the user's saved question/answer examples.
+- incremental training from the user's saved question/answer examples;
+- an in-chat field for training on up to 12,000 characters of user-provided text, with resource/thermal admission checks;
+- recent conversation turns are included in the generation prompt;
+- top-k sampling, temperature control, and a short repetition penalty during generation.
 
 The JNI implementation is `core/src/neuro_language_model_jni.cpp`; Kotlin integration is `NeuroLanguageModelBridge.kt`. Chat generation uses this model after checking exact learned answers. No downloaded pretrained language weights are required.
 
@@ -19,7 +22,7 @@ The JNI implementation is `core/src/neuro_language_model_jni.cpp`; Kotlin integr
 
 This is a genuine trainable neural language model, but it is **not yet a full Transformer LLM**. It is intentionally a small first generation that can be trained on-device with bounded batches. With a small training corpus it may produce repetitive, incoherent, or incomplete text. It does not gain general world knowledge automatically and must not be presented as a human-level assistant.
 
-The current training UI advances at most 32 saved examples per training pass (8 examples per native batch) to limit CPU heat and battery load. Open the chat again after adding more examples to continue incremental training. The model stores weights locally; it does not upload learned text.
+Saved dialogue examples are trained incrementally in batches of at most 32 examples (8 per native batch). The chat also offers a bounded text-training field (up to 12,000 characters per submission). Training is refused when ResourceGovernor reports unsafe RAM, storage, battery, or thermal conditions. The model stores weights locally; it does not upload learned text.
 
 ## Next engineering milestones
 
