@@ -32,6 +32,8 @@ class HumanBody3DView @JvmOverloads constructor(
     fun setAgentPose(positionX: Float, walking: Boolean) {
         bodyRenderer.positionX = positionX.coerceIn(-4f, 4f)
         bodyRenderer.walking = walking
+        renderMode = if (walking) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
+        requestRender()
     }
 }
 
