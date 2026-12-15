@@ -24,6 +24,7 @@ data class DrawingLessonRecord(
  * Media is copied into app-private storage so SAF temporary URI grants are not needed later.
  */
 class DrawingLessonStore(private val context: Context) {
+    private val maxMediaBytes = 80L * 1024L * 1024L
     private val root = File(context.filesDir, "drawing_lessons").apply { mkdirs() }
     private val mediaDir = File(root, "media").apply { mkdirs() }
     private val draftFile = File(root, "draft.properties")
@@ -36,9 +37,21 @@ class DrawingLessonStore(private val context: Context) {
         val target = File(mediaDir, name)
         context.contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Не удалось открыть выбранный файл." }.use { source ->
-                target.outputStream().use { output -> source.copyTo(output) }
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= maxMediaBytes) { "Файл слишком большой: предел одного видео или изображения — 80 МБ." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
             }
         }
+        if (!target.isFile || target.length() == 0L) { target.delete(); error("Файл пустой или не сохранён.") }
         return name
     }
 
