@@ -88,6 +88,10 @@ std::vector<neurocore::NeuronId> toCue(JNIEnv* env, jintArray array) {
 std::vector<neurocore::NeuronId> textToImpulseCue(const std::string& text) {
     std::vector<neurocore::NeuronId> cue;
     if (text.empty()) return cue;
+    std::vector<std::uint8_t> outputMask(gBrain->neurons().size(), 0);
+    for (const auto& association : gBrain->associations())
+        if (association.hasOutputNeuron && association.outputNeuron < outputMask.size())
+            outputMask[association.outputNeuron] = 1;
     const std::size_t safeLength = std::min<std::size_t>(text.size(), 576);
     constexpr std::size_t bytesPerFrame = 64;
     for (std::size_t start = 0; start < safeLength; start += bytesPerFrame) {
@@ -118,7 +122,9 @@ std::vector<neurocore::NeuronId> textToImpulseCue(const std::string& text) {
         const auto& neurons = gBrain->neurons();
         std::size_t hiddenAdded = 0;
         for (std::size_t i = 256; i < neurons.size() && hiddenAdded < 96; ++i) {
-            if (neurons[i].spikeCount > before[i]) {
+            const bool isOutput = i < outputMask.size() && outputMask[i] != 0;
+            const std::uint64_t previousSpikes = i < before.size() ? before[i] : 0;
+            if (!isOutput && neurons[i].spikeCount > previousSpikes) {
                 active.push_back(static_cast<neurocore::NeuronId>(i));
                 ++hiddenAdded;
             }
@@ -257,10 +263,35 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, 
     const auto prompt=toUtf8(env,promptValue); if(prompt.empty()||prompt.size()>4096)return env->NewStringUTF("");
     const jint limit=std::clamp(maxCharacters,1,240); std::lock_guard<std::mutex> lock(gMutex);
     std::string history=prompt, output;
-    for(jint i=0;i<limit;++i){const auto cue=textToImpulseCue(tailContext(history)); if(cue.empty())break;
-        const auto next=gBrain->matchAssociation(cue); if(next.id==0||next.confidence<0.65F||next.response.empty())break;
-        const auto units=utf8Units(next.response); if(units.size()!=1)break;
-        output+=units.front(); history+=units.front();
+    for(jint i=0;i<limit;++i){
+        std::vector<std::uint64_t> outputBefore(gBrain->neurons().size(), 0);
+        for(const auto& association : gBrain->associations())
+            if(association.hasOutputNeuron && association.outputNeuron < outputBefore.size())
+                outputBefore[association.outputNeuron] = gBrain->neurons()[association.outputNeuron].spikeCount;
+        const auto cue=textToImpulseCue(tailContext(history));
+        if(cue.empty())break;
+
+        const neurocore::AssociationTrace* best=nullptr;
+        std::uint64_t bestSpikeDelta=0;
+        std::uint32_t bestRepetitions=0;
+        const auto& neurons=gBrain->neurons();
+        for(const auto& association : gBrain->associations()){
+            if(!association.hasOutputNeuron || association.outputNeuron>=outputBefore.size() ||
+               association.outputNeuron>=neurons.size()) continue;
+            const auto current=neurons[association.outputNeuron].spikeCount;
+            const auto delta=current>=outputBefore[association.outputNeuron]
+                ? current-outputBefore[association.outputNeuron] : 0;
+            if(delta>bestSpikeDelta || (delta==bestSpikeDelta && delta>0 && association.repetitions>bestRepetitions)){
+                best=&association;
+                bestSpikeDelta=delta;
+                bestRepetitions=association.repetitions;
+            }
+        }
+        if(!best || bestSpikeDelta==0 || best->response.empty())break;
+        const auto units=utf8Units(best->response);
+        if(units.size()!=1)break;
+        output+=units.front();
+        history+=units.front();
         if(units.front()=="."||units.front()=="?"||units.front()=="!"||units.front()=="\n")break;
     }
     return env->NewStringUTF(output.c_str());
