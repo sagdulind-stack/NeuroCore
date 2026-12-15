@@ -670,8 +670,9 @@ class MainActivity : ComponentActivity() {
                                     dialogueContextInput = dialogueContextDisplay.toString()
                                 }
                                 teachingMessage = when {
-                                    textLearned && neuralSaved -> "Пример записан в языковую модель и нейронную память; ход №$id."
-                                    textLearned -> "Пример записан в символьную языковую модель. Звуковая ветвь не создана: обучи соответствующий звук."
+                                    textLearned && id > 0L && neuralSaved -> "Пример записан в языковую модель и нейронную память; ход №$id."
+                                    textLearned && id > 0L -> "Языковая модель обучена, но сохранение нейронной памяти не подтвердилось: ${BrainStateStore.status(this@MainActivity)}"
+                                    textLearned -> "Пример записан в символьную языковую модель. Для отдельной звуковой ветви нужно обучить соответствующий звук."
                                     else -> "Не удалось сохранить языковой пример. Проверь заполнение и лимит модели."
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Запомнить ход диалога") }
