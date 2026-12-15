@@ -17,6 +17,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "org.neurocore.app"
+        ndk { abiFilters += listOf("arm64-v8a") }
         minSdk = 26
         targetSdk = 35
         versionCode = 9 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
