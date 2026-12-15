@@ -10,6 +10,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -162,8 +163,8 @@ private class HumanBodyRenderer : GLSurfaceView.Renderer {
 
     private fun drawEllipsoid(cx: Float, cy: Float, cz: Float, sx: Float, sy: Float, sz: Float, color: FloatArray) {
         val vertices = ArrayList<Float>()
-        val latSteps = 10
-        val lonSteps = 16
+        val latSteps = 6
+        val lonSteps = 8
         fun vertex(lat: Int, lon: Int): FloatArray {
             val theta = PI * lat / latSteps
             val phi = 2.0 * PI * lon / lonSteps
