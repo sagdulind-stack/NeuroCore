@@ -33,6 +33,7 @@ add_library(neurocore SHARED
     src/learning_cortex.cpp
     src/jni_bridge.cpp
     src/offline_teacher_jni.cpp
+    src/neuro_language_model_jni.cpp
 )
 target_include_directories(neurocore PUBLIC include)
 target_compile_features(neurocore PUBLIC cxx_std_20)
