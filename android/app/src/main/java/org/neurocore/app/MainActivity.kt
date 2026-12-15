@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             var selectedTab by remember { mutableIntStateOf(0) }
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос")
+            val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос", "Обучение рисованию")
 
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
@@ -927,7 +927,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (showCameraWindow) {
+                        if (selectedTab == 6) {\n                            DrawingLessonScreen()\n                        }\n                        if (showCameraWindow) {
                             Dialog(
                                 onDismissRequest = { showCameraWindow = false },
                                 properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -984,7 +984,7 @@ class MainActivity : ComponentActivity() {
                             )
                             navItems.forEach { item ->
                                 val active = when (item.third) {
-                                    2 -> selectedTab == 2 || selectedTab == 4 || selectedTab == 5
+                                    2 -> selectedTab == 2 || selectedTab == 4 || selectedTab == 5 || selectedTab == 6
                                     else -> selectedTab == item.third
                                 }
                                 Card(
