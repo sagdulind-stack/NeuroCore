@@ -2,6 +2,10 @@ name: Build and publish NeuroCore release
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/build-trigger/trigger.txt'
 
 permissions:
   contents: write
