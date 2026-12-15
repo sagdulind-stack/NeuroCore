@@ -145,7 +145,7 @@ private class NeuroChatVoiceController(context: Context) {
                 val languageResult = tts?.setLanguage(Locale("ru", "RU"))
                 if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
                     languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    tts?.language = Locale.getDefault()
+                    tts?.setLanguage(Locale.getDefault())
                 }
                 onStatus?.invoke("Голосовой ответ готов.")
             } else {
@@ -207,7 +207,7 @@ private class NeuroChatVoiceController(context: Context) {
             recognizer.cancel()
             recognizer.startListening(intent)
         }.onFailure {
-            onStatus?.invoke("Не удалось включить распознавание речи: \${it.message ?: "ошибка"}")
+            onStatus?.invoke("Не удалось включить распознавание речи: ${it.message ?: "ошибка"}")
         }
     }
 
