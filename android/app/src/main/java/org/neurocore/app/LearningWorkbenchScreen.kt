@@ -108,6 +108,8 @@ fun LearningWorkbenchScreen() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Офлайн-учитель Qwen3 1.7B", style = MaterialTheme.typography.titleMedium)
                     Text("Файл модели скачан и проверен. Размер около 1,28 ГБ.")
+                    LinearProgressIndicator(progress = 1f, modifier = Modifier.fillMaxWidth())
+                    Text("100% · загрузка завершена")
                     Button(
                         enabled = !teacherState.loading,
                         onClick = {
