@@ -97,20 +97,24 @@ std::vector<std::vector<neurocore::NeuronId>> textToImpulseFrames(const std::str
         before.reserve(gBrain->neurons().size());
         for (const auto& neuron : gBrain->neurons()) before.push_back(neuron.spikeCount);
         std::vector<neurocore::NeuronId> active;
-        for (std::size_t i = start; i < end; ++i) {
-            const auto value = static_cast<unsigned char>(text[i]);
-            const auto position = static_cast<std::uint32_t>(i - start);
-            const auto directChannel = static_cast<neurocore::NeuronId>(value);
-            const auto sequenceChannel = static_cast<neurocore::NeuronId>(
-                (static_cast<std::uint32_t>(value) + position * 37U) & 255U);
-            gBrain->enqueueInputSpike(directChannel, 2.0F);
-            gBrain->enqueueInputSpike(sequenceChannel, 2.0F);
-            active.push_back(directChannel);
-            active.push_back(sequenceChannel);
+        for (int pass = 0; pass < 3; ++pass) {
+            for (std::size_t i = start; i < end; ++i) {
+                const auto value = static_cast<unsigned char>(text[i]);
+                const auto position = static_cast<std::uint32_t>(i - start);
+                const auto directChannel = static_cast<neurocore::NeuronId>(value);
+                const auto sequenceChannel = static_cast<neurocore::NeuronId>(
+                    (static_cast<std::uint32_t>(value) + position * 37U) & 255U);
+                gBrain->enqueueInputSpike(directChannel, 2.0F);
+                gBrain->enqueueInputSpike(sequenceChannel, 2.0F);
+                if (pass == 0) {
+                    active.push_back(directChannel);
+                    active.push_back(sequenceChannel);
+                }
+            }
+            gBrain->step(0.001);
+            gBrain->step(0.001);
+            gBrain->step(0.001);
         }
-        gBrain->step(0.001);
-        gBrain->step(0.001);
-        gBrain->step(0.001);
         const auto& neurons = gBrain->neurons();
         for (std::size_t i = 256; i < neurons.size() && i < 512; ++i) {
             if (neurons[i].spikeCount > before[i])
