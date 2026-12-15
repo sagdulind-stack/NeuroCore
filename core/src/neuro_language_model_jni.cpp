@@ -31,7 +31,7 @@ struct Model {
   std::ofstream f(p+".tmp",std::ios::binary|std::ios::trunc); if(!f)return false;
   std::uint32_t magic=0x4E434C4D; f.write((char*)&magic,4); f.write((char*)&trained,sizeof(trained));
   for(auto*a:{&emb,&wx,&wh,&bh,&wo,&bo}) f.write((char*)a->data(),(std::streamsize)(a->size()*sizeof(float)));
-  f.flush(); if(!f.good())return false; f.close(); std::remove(p.c_str()); return std::rename((p+".tmp").c_str(),p.c_str())==0;
+  f.flush(); if(!f.good())return false; f.close(); return std::rename((p+".tmp").c_str(),p.c_str())==0;
  }
  void train(const std::string&s,int epochs){
   if(s.size()<2)return;
