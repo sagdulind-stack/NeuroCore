@@ -183,13 +183,13 @@ std::vector<std::uint64_t> LearningCortex::composeWrittenForm(const std::string&
   if(std::isspace(current)||std::ispunct(current)){++position;continue;}
   // Ignore common UTF-8 punctuation during speech rendering; pauses are
   // inserted between the learned acoustic units by VoiceSynth's caller.
+  std::size_t punctuationBytes=0;
   if(text.compare(position,3,"—")==0||text.compare(position,3,"…")==0||
-     text.compare(position,3,"“")==0||text.compare(position,3,"”")==0||
-     text.compare(position,2,"«")==0||text.compare(position,2,"»")==0){
-   position+=text.compare(position,3,"—")==0||text.compare(position,3,"…")==0||
-             text.compare(position,3,"“")==0||text.compare(position,3,"”")==0?3:2;
-   continue;
-  }
+     text.compare(position,3,"“")==0||text.compare(position,3,"”")==0)
+   punctuationBytes=3;
+  else if(text.compare(position,2,"«")==0||text.compare(position,2,"»")==0)
+   punctuationBytes=2;
+  if(punctuationBytes){position+=punctuationBytes;continue;}
   const LearnedSound* best=nullptr;
   for(const auto& sound:sounds_){
    const auto& form=sound.writtenForm;
