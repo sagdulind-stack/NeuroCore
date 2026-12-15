@@ -222,7 +222,7 @@ fun LearningWorkbenchScreen() {
                                         teacherStatus = "Ошибка подготовки урока: " + error.message
                                         0
                                     }
-                                    if (count > 0 && teacherStatus.isBlank()) teacherStatus = "Qwen подготовил $count карточек и провёл обучение."
+                                    // Detailed result is set by the teacher cycle above; do not overwrite it here.
                                     teacherBusy = false
                                 }
                             },
