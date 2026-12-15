@@ -107,7 +107,17 @@ fun LearningWorkbenchScreen() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Офлайн-учитель Qwen3 1.7B", style = MaterialTheme.typography.titleMedium)
                     Text("Файл модели скачан и проверен. Размер около 1,28 ГБ.")
-                    Text("Подключение движка llama.cpp и запуск генерации уроков ещё не завершены.", style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        enabled = !teacherState.loading,
+                        onClick = {
+                            scope.launch {
+                                val ready = teacherManager.loadTeacher()
+                                teacherStatus = if (ready) "Qwen3 1.7B запущен офлайн." else "Не удалось запустить Qwen. Проверь свободную память."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (teacherState.loading) "Запуск Qwen…" else "Запустить офлайн-учителя") }
+                    Text(teacherStatus, style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else {
