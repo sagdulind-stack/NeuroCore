@@ -933,6 +933,12 @@ class MainActivity : ComponentActivity() {
                         if (selectedTab == 7) {
                             BodyWorldScreen()
                         }
+                        if (selectedTab == 8) {
+                            LearningWorkbenchScreen()
+                        }
+                        if (selectedTab == 9) {
+                            ResourceSettingsScreen()
+                        }
                         if (showCameraWindow) {
                             Dialog(
                                 onDismissRequest = { showCameraWindow = false },
@@ -988,7 +994,9 @@ class MainActivity : ComponentActivity() {
                                 Triple("▤", "Журнал", 3),
                                 Triple("⚙", "Настройки", 1),
                                 Triple("✎", "Рисование", 6),
-                                Triple("◉", "Тело", 7)
+                                Triple("◉", "Тело", 7),
+                                Triple("▣", "Школа", 8),
+                                Triple("◌", "Ресурсы", 9)
                             )
                             navItems.forEach { item ->
                                 val active = when (item.third) {
