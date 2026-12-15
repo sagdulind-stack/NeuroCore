@@ -35,24 +35,29 @@ class DrawingLessonStore(private val context: Context) {
             ?: if (isVideo) "mp4" else "img"
         val name = "${UUID.randomUUID()}.$extension"
         val target = File(mediaDir, name)
-        context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "Не удалось открыть выбранный файл." }.use { source ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= maxMediaBytes) { "Файл слишком большой: предел одного видео или изображения — 80 МБ." }
-                        output.write(buffer, 0, count)
+        try {
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Не удалось открыть выбранный файл." }.use { source ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= maxMediaBytes) { "Файл слишком большой: предел одного видео или изображения — 80 МБ." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
                     }
-                    output.fd.sync()
                 }
             }
+            if (!target.isFile || target.length() == 0L) error("Файл пустой или не сохранён.")
+            return name
+        } catch (error: Exception) {
+            target.delete()
+            throw error
         }
-        if (!target.isFile || target.length() == 0L) { target.delete(); error("Файл пустой или не сохранён.") }
-        return name
     }
 
     @Synchronized fun loadDraft(): List<DrawingStage> {
@@ -79,9 +84,12 @@ class DrawingLessonStore(private val context: Context) {
             p.setProperty("stage.$i.image", stage.imageFile)
         }
         val temp = File(root, "draft.tmp")
-        temp.outputStream().use { p.store(it, "NeuroCore drawing lesson draft") }
-        if (draftFile.exists()) draftFile.delete()
-        check(temp.renameTo(draftFile)) { "Не удалось сохранить черновик обучения." }
+        temp.outputStream().use { p.store(it, "NeuroCore drawing lesson draft"); it.fd.sync() }
+        try {
+            java.nio.file.Files.move(temp.toPath(), draftFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            check(java.nio.file.Files.move(temp.toPath(), draftFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) != null) { "Не удалось сохранить черновик обучения." }
+        }
     }
 
     @Synchronized fun submitLesson(title: String, stages: List<DrawingStage>): String {
