@@ -31,7 +31,7 @@ object NeuroLanguageModelBridge {
         val prefs = context.applicationContext.getSharedPreferences("neurocore_language_training", Context.MODE_PRIVATE)
         val trainedCount = prefs.getInt("trained_example_count", 0).coerceIn(0, examples.size)
         if (trainedCount == examples.size) return@withContext true
-        val newCorpus = examples.drop(trainedCount).joinToString("\\n") { "Вопрос: ${it.first}\\nОтвет: ${it.second}" }
+        val newCorpus = examples.drop(trainedCount).joinToString("\n") { "Вопрос: ${it.first}\nОтвет: ${it.second}" }
         val ok = runCatching { nativeTrain(modelFile(context).absolutePath, newCorpus.take(180_000), 2) }.getOrDefault(false)
         if (ok) prefs.edit().putInt("trained_example_count", examples.size).apply()
         ok
