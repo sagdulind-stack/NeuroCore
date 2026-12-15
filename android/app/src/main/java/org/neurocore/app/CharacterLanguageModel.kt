@@ -42,12 +42,9 @@ class CharacterLanguageModel(context: Context) {
         val a = response.trim()
         if (q.isEmpty() || a.isEmpty() || q.length > MAX_TEXT_CHARS || a.length > MAX_TEXT_CHARS) return false
         if (examples.size >= MAX_EXAMPLES || trainedCharacters + q.length + a.length > MAX_TOTAL_CHARS) return false
-        if (examples.any { it.first == q && it.second == a }) {
-            val index = examples.indexOfFirst { it.first == q && it.second == a }
-            if (index >= 0) examples.removeAt(index)
-        }
         examples.add(q to a)
-        rebuild()
+        addSequence((q + " → " + a + "\n").codePoints().toArray())
+        trainedCharacters += q.length + a.length
         return persist()
     }
 
