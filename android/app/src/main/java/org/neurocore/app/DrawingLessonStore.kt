@@ -142,5 +142,21 @@ class DrawingLessonStore(private val context: Context) {
         }
     }
 
+    @Synchronized fun markTrainingFailure(id: String, reason: String) {
+        require(id.matches(Regex("lesson-[A-Za-z0-9-]{8,100}"))) { "Недопустимый ID урока." }
+        val record = File(queueDir, "$id.properties")
+        require(record.isFile) { "Запись урока не найдена." }
+        val p = Properties().apply { record.inputStream().use(::load) }
+        p.setProperty("pipeline_status", "visual_training_failed")
+        p.setProperty("pipeline_note", reason.take(500))
+        val temp = File(queueDir, "$id.failed.tmp")
+        temp.outputStream().use { p.store(it, "NeuroCore drawing training failure"); it.fd.sync() }
+        try {
+            java.nio.file.Files.move(temp.toPath(), record.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            java.nio.file.Files.move(temp.toPath(), record.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
     fun mediaFile(name: String): File? = name.takeIf { it.isNotBlank() }?.let { File(mediaDir, it) }?.takeIf { it.isFile }
 }
