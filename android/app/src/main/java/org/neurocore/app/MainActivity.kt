@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
             var dialogueContextDisplay by remember { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
-            var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово и подожди примерно полсекунды тишины — мозг зафиксирует отдельный образ.") }
+            var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово или короткую фразу отдельно, подожди около полсекунды тишины, введи её написание и обучи мозг.") }
             var memorySummary by remember { mutableStateOf("") }
             var memorySearch by remember { mutableStateOf("") }
             var memoryPage by remember { mutableIntStateOf(0) }
