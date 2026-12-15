@@ -265,18 +265,12 @@ fun NeuroChatScreen(
         chatStatus = "NeuroCore формирует ответ…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                val parts = NeuroCoreBridge.recallTextAssociation(prompt).split("|", limit = 3)
-                val associationId = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                val confidence = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
-                val recalledText = parts.getOrNull(2).orEmpty()
-                if (associationId > 0L && confidence >= 0.65f && recalledText.isNotBlank()) {
-                    Triple(recalledText, "Ответ сформирован импульсным мозгом: выученная нейронная связь", true)
+                val generated = NeuroCoreBridge.generateText(prompt, 160).trim()
+                if (generated.isNotBlank()) {
+                    Triple(generated, "Символьная генерация из импульсной памяти NeuroCore", true)
                 } else {
-                    Triple(
-                        "Я пока не знаю ответа на это. Объясни мне, как правильно ответить, и я сохраню эту связь в своей нейронной памяти.",
-                        "Импульсный мозг: требуется обучение",
-                        false
-                    )
+                    Triple("Пока не могу продолжить эту мысль: мне не хватает выученных связей. Объясни ответ — я обучусь продолжать его по символам.",
+                        "Выходной фильтр: не найден достаточно сильный следующий символ", false)
                 }
             }
             val assistantLine = NeuroChatMessage(
@@ -330,7 +324,7 @@ fun NeuroChatScreen(
     ) {
         Text("Чат NeuroCore", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Текстовый ответ — это выражение работы того же импульсного мозга NeuroCore. Вход кодируется электрическими импульсами, а выученные связи хранятся в нейронной памяти телефона.",
+            "NeuroCore выбирает следующий символ через импульсную активность и выученные связи. Выходной фильтр собирает символы в читаемый UTF-8 текст; отдельная языковая модель не используется.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -376,7 +370,7 @@ fun NeuroChatScreen(
                 if (messages.isEmpty()) {
                     item {
                         Text(
-                            "Начни разговор. Если NeuroCore ещё не знает ответ, объясни ему правильный ответ — мозг сохранит связь.",
+                            "Обучай NeuroCore примерами: он запоминает переходы от короткого контекста к следующему символу.",
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyMedium
@@ -404,23 +398,23 @@ fun NeuroChatScreen(
                         }
                         if (!message.fromUser && message.question.isNotBlank()) {
                             if (message.learned) {
-                                Text("Ответ уже связан с нейронной памятью", style = MaterialTheme.typography.labelSmall)
+                                Text("Ответ использован для обучения последовательности", style = MaterialTheme.typography.labelSmall)
                             } else {
                                 TextButton(onClick = {
                                     scope.launch {
                                         val statePath = brainStateFile.absolutePath
                                         val saved = withContext(Dispatchers.IO) {
-                                            NeuroCoreBridge.teachTextAssociation(message.question, message.text, statePath) > 0L
+                                            NeuroCoreBridge.teachTextSequence(message.question, message.text, statePath) > 0
                                         }
                                         messages = messages.map {
                                             if (it.id == message.id) it.copy(learned = saved,
-                                                source = if (saved) "Связь сохранена в импульсном мозге" else it.source) else it
+                                                source = if (saved) "Последовательность символов выучена мозгом" else it.source) else it
                                         }
                                         history.save(messages)
-                                        chatStatus = if (saved) "Импульсный мозг закрепил этот ответ в нейронных связях."
+                                        chatStatus = if (saved) "Импульсный мозг обучил последовательность символов и сохранил состояние."
                                             else "Не удалось закрепить ответ. Проверь, загружено ли состояние мозга."
                                     }
-                                }) { Text("Научить импульсный мозг этому ответу") }
+                                }) { Text("Обучить мозг продолжению этой фразы") }
                             }
                         }
                     }
