@@ -132,6 +132,24 @@ std::vector<neurocore::NeuronId> textToImpulseCue(const std::string& text) {
 }
 
 
+// UTF-8 output filter: preserve complete Unicode code points when advancing context.
+std::vector<std::string> utf8Units(const std::string& value) {
+    std::vector<std::string> units;
+    for (std::size_t i = 0; i < value.size();) {
+        const unsigned char lead = static_cast<unsigned char>(value[i]);
+        std::size_t width = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : (lead & 0xF8) == 0xF0 ? 4 : 1;
+        if (i + width > value.size()) width = 1;
+        bool valid = true;
+        for (std::size_t j = 1; valid && j < width; ++j) valid = (static_cast<unsigned char>(value[i+j]) & 0xC0) == 0x80;
+        if (!valid) width = 1;
+        units.emplace_back(value.substr(i, width)); i += width;
+    }
+    return units;
+}
+std::string tailContext(const std::string& text, std::size_t maxUnits = 4) {
+    const auto units = utf8Units(text); const std::size_t begin = units.size() > maxUnits ? units.size()-maxUnits : 0;
+    std::string tail; for (std::size_t i=begin;i<units.size();++i) tail += units[i]; return tail;
+}
 std::vector<std::vector<neurocore::NeuronId>> toTemporalFrames(
     const std::vector<neurocore::NeuronId>& cue) {
     std::vector<std::vector<neurocore::NeuronId>> frames(9);
@@ -222,6 +240,31 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecallTextAssociation(
     return env->NewStringUTF(encoded.c_str());
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTextSequence(JNIEnv* env, jobject, jstring promptValue, jstring textValue, jstring statePathValue) {
+    const auto prompt=toUtf8(env,promptValue), text=toUtf8(env,textValue), path=toUtf8(env,statePathValue);
+    if(prompt.empty()||text.empty()||path.empty()||prompt.size()>4096||text.size()>8192)return 0;
+    const auto units=utf8Units(text); if(units.empty()||units.size()>2048)return 0;
+    std::lock_guard<std::mutex> lock(gMutex); std::string history=prompt; jint learned=0;
+    for(const auto& unit:units){const auto cue=textToImpulseCue(tailContext(history));
+        if(cue.empty()||gBrain->teachAssociation(unit,cue)==0)break;
+        history+=unit; ++learned;
+    }
+    return learned>0&&gBrain->saveState(path)?learned:0;
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, jstring promptValue, jint maxCharacters) {
+    const auto prompt=toUtf8(env,promptValue); if(prompt.empty()||prompt.size()>4096)return env->NewStringUTF("");
+    const jint limit=std::clamp(maxCharacters,1,240); std::lock_guard<std::mutex> lock(gMutex);
+    std::string history=prompt, output;
+    for(jint i=0;i<limit;++i){const auto cue=textToImpulseCue(tailContext(history)); if(cue.empty())break;
+        const auto next=gBrain->matchAssociation(cue); if(next.id==0||next.confidence<0.65F||next.response.empty())break;
+        const auto units=utf8Units(next.response); if(units.size()!=1)break;
+        output+=units.front(); history+=units.front();
+        if(units.front()=="."||units.front()=="?"||units.front()=="!"||units.front()=="\n")break;
+    }
+    return env->NewStringUTF(output.c_str());
+}
 extern "C" JNIEXPORT jshortArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateVoice(JNIEnv* env, jobject, jint durationMs) {
     std::lock_guard<std::mutex> lock(gMutex);
