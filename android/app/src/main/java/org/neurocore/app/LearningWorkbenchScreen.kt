@@ -95,6 +95,8 @@ fun LearningWorkbenchScreen() {
     var bodySkillTraining by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Добавь собственные материалы: вопрос и правильный ответ. NeuroCore не получает готовый школьный словарь.") }
+    var teacherBusy by remember { mutableStateOf(false) }
+    var teacherStatus by remember { mutableStateOf("") }
     val current = cards.firstOrNull { it.id == currentId }
 
     fun persist() { store.save(cards.toList()) }
