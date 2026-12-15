@@ -215,8 +215,9 @@ std::uint64_t Brain::teachAssociation(const std::string& response, const std::ve
         const double score = total ? static_cast<double>(common) / total : 0.0;
         if (score > bestScore) { bestScore = score; best = &association; }
     }
-    if (best && bestScore >= 0.65) {
-        best->response = response;
+    if (best && bestScore >= 0.65 && best->response == response) {
+        // Reinforce an existing context→symbol candidate. A different symbol
+        // becomes a separate competing output neuron instead of overwriting it.
         ++best->repetitions;
         best->lastReinforcedMs = simulationTimeMs_;
         return ensureOutputNeuron(*best) ? best->id : 0;
