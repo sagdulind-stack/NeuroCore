@@ -9,6 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Properties
 import java.util.UUID
@@ -83,6 +86,8 @@ fun LearningWorkbenchScreen() {
     var chatPrompt by remember { mutableStateOf("") }
     var generatedResponse by remember { mutableStateOf("") }
     var modelStatus by remember { mutableStateOf("Модель начинает без словаря и учится только на твоих примерах.") }
+    var modelTraining by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Добавь собственные материалы: вопрос и правильный ответ. NeuroCore не получает готовый школьный словарь.") }
     val current = cards.firstOrNull { it.id == currentId }
 
@@ -117,11 +122,17 @@ fun LearningWorkbenchScreen() {
         Text("Примеров: ${modelStats.examples} · контекстов символов: ${modelStats.contexts} · переходов: ${modelStats.transitions}")
         OutlinedTextField(value = modelPrompt, onValueChange = { modelPrompt = it }, label = { Text("Фраза / вопрос для обучения") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = modelResponse, onValueChange = { modelResponse = it }, label = { Text("Как NeuroCore должен ответить") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = modelPrompt.isNotBlank() && modelResponse.isNotBlank(), onClick = {
-            val ok = languageModel.teach(modelPrompt, modelResponse)
-            modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить пример: проверь длину и лимит памяти модели."
-            if (ok) { modelPrompt = ""; modelResponse = "" }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Обучить языковую модель на примере") }
+        Button(enabled = !modelTraining && modelPrompt.isNotBlank() && modelResponse.isNotBlank(), onClick = {
+            modelTraining = true
+            val promptSnapshot = modelPrompt
+            val responseSnapshot = modelResponse
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { languageModel.teach(promptSnapshot, responseSnapshot) }
+                modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить пример: проверь длину и лимит памяти модели."
+                if (ok) { modelPrompt = ""; modelResponse = "" }
+                modelTraining = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (modelTraining) "Обучение…" else "Обучить языковую модель на примере") }
         OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Проверить модель: введи фразу") }, modifier = Modifier.fillMaxWidth())
         Button(enabled = chatPrompt.isNotBlank() && modelStats.examples > 0, onClick = { generatedResponse = languageModel.generate(chatPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Получить ответ модели") }
         if (generatedResponse.isNotBlank()) Text("Ответ NeuroCore: $generatedResponse")
