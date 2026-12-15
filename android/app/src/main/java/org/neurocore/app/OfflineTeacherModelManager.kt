@@ -121,7 +121,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
                 throw IllegalStateException("Сервер не подтвердил загрузку файла.")
             }
             val responseLength = connection.contentLengthLong
-            val total = if (responseLength > 0L) responseLength + if (append) offset else 0L else -1L
+            val total = if (responseLength > 0L) responseLength + if (append) offset else 0L else EXPECTED_MODEL_BYTES
             if (total > MAX_MODEL_BYTES) throw IllegalStateException("Размер модели превышает допустимый предел 2 ГБ.")
 
             FileOutputStream(partialFile, append).use { output ->
@@ -230,6 +230,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     companion object {
         private const val MB = 1024L * 1024L
         private const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
+        private const val EXPECTED_MODEL_BYTES = 1_282_439_264L
         private const val MODEL_URL = "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf"
         private const val EXPECTED_SHA256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
         @Volatile private var instance: OfflineTeacherModelManager? = null
