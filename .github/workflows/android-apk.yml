@@ -2,6 +2,9 @@ name: Build and publish NeuroCore release
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'android/app/src/main/java/org/neurocore/app/MainActivity.kt'
 
 permissions:
   contents: write
