@@ -62,9 +62,12 @@ private class BodyWorldStore(context: Context) {
             }
         }
         val tmp = File(file.parentFile, "world.tmp")
-        tmp.outputStream().use { p.store(it, "NeuroCore bounded local world") }
-        if (file.exists()) file.delete()
-        check(tmp.renameTo(file)) { "Не удалось сохранить мир." }
+        tmp.outputStream().use { p.store(it, "NeuroCore bounded local world"); it.fd.sync() }
+        try {
+            java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 }
 
