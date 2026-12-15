@@ -154,3 +154,11 @@ class CharacterLanguageModel(context: Context) {
         }.onFailure { examples.clear(); transitions.clear(); trainedCharacters = 0 }
     }
 }
+
+
+object CharacterLanguageModelProvider {
+    @Volatile private var shared: CharacterLanguageModel? = null
+    fun get(context: Context): CharacterLanguageModel = shared ?: synchronized(this) {
+        shared ?: CharacterLanguageModel(context.applicationContext).also { shared = it }
+    }
+}
