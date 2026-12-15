@@ -87,6 +87,11 @@ fun LearningWorkbenchScreen() {
     var generatedResponse by remember { mutableStateOf("") }
     var modelStatus by remember { mutableStateOf("Модель начинает без словаря и учится только на твоих примерах.") }
     var modelTraining by remember { mutableStateOf(false) }
+    var bodySkillType by remember { mutableStateOf("Ходьба и движения") }
+    var bodySkillPrompt by remember { mutableStateOf("") }
+    var bodySkillResponse by remember { mutableStateOf("") }
+    var bodySkillStatus by remember { mutableStateOf("Здесь можно обучать действиям и примерам общения.") }
+    var bodySkillTraining by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Добавь собственные материалы: вопрос и правильный ответ. NeuroCore не получает готовый школьный словарь.") }
     val current = cards.firstOrNull { it.id == currentId }
@@ -139,6 +144,50 @@ fun LearningWorkbenchScreen() {
         Text(modelStatus, style = MaterialTheme.typography.bodySmall)
         Text("Это обучаемая символьная n-граммная языковая модель с нуля: она запоминает примеры и строит продолжения из выученных переходов. Она не является трансформером/LLM и не обладает пониманием смысла.", style = MaterialTheme.typography.bodySmall)
         Text("Чтобы научить тело действовать: введи вопрос «План действий NeuroCore в мире», а в ответ — последовательность команд через точку с запятой, например: «иди вправо; создай куб; иди влево; создай дерево». Вкладка «Тело» будет выполнять только распознанные команды.", style = MaterialTheme.typography.bodySmall)
+        Divider()
+        Text("Практика: тело, мир и общение", style = MaterialTheme.typography.titleMedium)
+        Text("Выбери навык и дай NeuroCore пример. Знания сохраняются в локальной языковой модели и могут использоваться в сцене.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Ходьба и движения", "Создание предметов", "Общение").forEach { skill ->
+                FilterChip(selected = bodySkillType == skill, onClick = { bodySkillType = skill }, label = { Text(skill) })
+            }
+        }
+        OutlinedTextField(
+            value = bodySkillPrompt,
+            onValueChange = { bodySkillPrompt = it },
+            label = { Text(if (bodySkillType == "Общение") "Фраза, которую NeuroCore должен понять" else "Название ситуации (необязательно)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = bodySkillResponse,
+            onValueChange = { bodySkillResponse = it },
+            label = { Text(if (bodySkillType == "Общение") "Ответ NeuroCore" else "Последовательность действий через ;") },
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            enabled = !bodySkillTraining && bodySkillResponse.isNotBlank() &&
+                (bodySkillType != "Общение" || bodySkillPrompt.isNotBlank()),
+            onClick = {
+                bodySkillTraining = true
+                val q = if (bodySkillType == "Общение") bodySkillPrompt.trim() else "План действий NeuroCore в мире"
+                val a = bodySkillResponse.trim()
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { languageModel.teach(q, a) }
+                    bodySkillStatus = when {
+                        ok && bodySkillType == "Общение" -> "Пример общения изучен и сохранён."
+                        ok -> "План действий сохранён. Запусти NeuroCore во вкладке «Тело», чтобы он выполнял изученную последовательность."
+                        else -> "Не удалось сохранить навык: проверь ресурсные ограничения устройства."
+                    }
+                    if (ok) { bodySkillPrompt = ""; bodySkillResponse = "" }
+                    bodySkillTraining = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (bodySkillTraining) "Обучение…" else "Обучить выбранному навыку") }
+        Text(bodySkillStatus, style = MaterialTheme.typography.bodySmall)
+        Text("Команды мира: «иди вправо», «иди влево», «создай куб», «создай шар», «создай дерево», «создай рисунок». Общение обучается отдельными парами «фраза → ответ».", style = MaterialTheme.typography.bodySmall)
+        Text("Рисование: добавляй видео процесса и целевые изображения во вкладке «Рисование». Сейчас тренер обучает визуальные прототипы по кадрам, но ещё не создаёт произвольные новые картинки. Генератор изображений и видеогенерация — отдельные будущие нейросетевые модули.", style = MaterialTheme.typography.bodySmall)
         Divider()
         Text("Проверка знаний", style = MaterialTheme.typography.titleMedium)
         Button(onClick = {
