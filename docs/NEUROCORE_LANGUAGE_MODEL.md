@@ -1,36 +1,30 @@
-# NeuroCore native language model
+# NeuroCore text conversation through the spiking brain
 
-## Current implementation
+## One brain, multiple ways to communicate
 
-The chat now calls NeuroCore's own native autoregressive neural network. It does not call Qwen or Llama to compose chat replies.
+NeuroCore does not use a separate RNN, Transformer, tokenizer-based language model, or cloud model to produce chat replies. The chat is connected to the same native C++ spiking brain used by the rest of the app.
 
-The first on-device language model is a compact byte-level Elman RNN:
-- 256 byte tokens (UTF-8 byte stream);
-- 24-dimensional learned token embeddings;
-- 64 recurrent hidden units;
-- 256-way next-byte softmax;
-- back-propagation through time with clipped gradients;
-- locally initialized weights, persisted to `filesDir/neurocore_language/neurocore_rnn.bin`;
-- incremental training from the user's saved question/answer examples;
-- an in-chat field for training on up to 12,000 characters of user-provided text, with resource/thermal admission checks;
-- recent conversation turns are included in the generation prompt;
-- top-k sampling, temperature control, and a short repetition penalty during generation.
+## Text input path
 
-The JNI implementation is `core/src/neuro_language_model_jni.cpp`; Kotlin integration is `NeuroLanguageModelBridge.kt`. Chat generation uses this model after checking exact learned answers. No downloaded pretrained language weights are required.
+1. The UTF-8 bytes of the user's message are encoded as timed input events. This is a low-level signal representation, not a learned vocabulary or token sequence.
+2. Each input event injects current/spikes into sensory neurons in the existing 512-neuron network.
+3. The network is stepped at millisecond-scale intervals. Spikes propagate through recurrent synapses and affect membrane potentials.
+4. Active sensory and recurrent neurons are collected as a sequence of temporal activity frames.
+5. The same Brain temporal associative memory recalls a response previously taught for a sufficiently similar activity pattern.
+6. The recalled text is displayed and may be spoken by Android's speech service.
 
-## Important limitations
+## Teaching a reply
 
-This is a genuine trainable neural language model, but it is **not yet a full Transformer LLM**. It is intentionally a small first generation that can be trained on-device with bounded batches. With a small training corpus it may produce repetitive, incoherent, or incomplete text. It does not gain general world knowledge automatically and must not be presented as a human-level assistant.
+When the user supplies a correct reply and taps **Teach the spiking brain this answer**, the input message is passed through the same impulse encoder. The response is stored as a temporal association inside Brain, not in a separate language model. The complete brain state is saved in the app-private file filesDir/neurocore_brain/brain_state.bin and reloaded when the chat opens.
 
-Saved dialogue examples are trained incrementally in batches of at most 32 examples (8 per native batch). The chat also offers a bounded text-training field (up to 12,000 characters per submission). Training is refused when ResourceGovernor reports unsafe RAM, storage, battery, or thermal conditions. The model stores weights locally; it does not upload learned text.
+## Personality
 
-## Next engineering milestones
+The chat presents NeuroCore as friendly, curious, calm, and honest about gaps in what it has learned. These are initial interaction preferences, not claims that the network has human emotions.
 
-1. Add native unit tests for forward pass, loss reduction, checkpoint round-trip, and deterministic generation.
-2. Add a real subword tokenizer (BPE or unigram) and explicit BOS/EOS/PAD tokens.
-3. Replace the Elman RNN with a small decoder-only Transformer with causal self-attention, layer normalization, residual connections, and AdamW.
-4. Add a training-data manager with user-approved local text import, deduplication, privacy controls, and resumable training.
-5. Add validation loss, token/s, RAM, thermal and battery telemetry to the Learning screen.
-6. Only after correctness and device profiling, tune model dimensions for the HONOR ELI-NX9.
+## Current limitations
 
-Do not enable Qwen/Llama as the chat response backend again unless the user explicitly asks for an external teacher.
+This is not yet open-ended generative language like ChatGPT. At present, the spiking brain can retrieve and express taught responses through its own temporal associations. It does not yet compose arbitrary new sentences from neuron activity. Unknown questions receive an explicit request for teaching instead of fabricated answers.
+
+The next genuine neural-language milestone is a trainable spiking readout: output neurons should learn sequences of character/speech activations from examples, and text should be decoded from those output spikes. That must be implemented inside the same Brain dynamics and saved with the same brain state—not as a second language model.
+
+No APK build was started for these changes. The native and Android changes still require compilation and device testing after the user authorizes a build.
