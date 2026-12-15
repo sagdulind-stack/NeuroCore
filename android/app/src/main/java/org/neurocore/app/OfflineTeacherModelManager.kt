@@ -21,6 +21,8 @@ import java.security.MessageDigest
 
 data class OfflineTeacherDownloadState(
     val installed: Boolean = false,
+    val ready: Boolean = false,
+    val loading: Boolean = false,
     val downloading: Boolean = false,
     val progress: Float = 0f,
     val receivedMb: Long = 0,
@@ -52,6 +54,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             if (valid) {
                 mutableState.value = OfflineTeacherDownloadState(
                     installed = true,
+                    ready = state.value.ready,
                     receivedMb = modelFile.length() / MB,
                     totalMb = modelFile.length() / MB,
                     message = "Модель проверена по SHA-256 и сохранена на устройстве."
@@ -166,6 +169,36 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             totalMb = modelFile.length() / MB,
             message = "Модель скачана и проверена."
         )
+    }
+
+    suspend fun loadTeacher(): Boolean = withContext(Dispatchers.IO) {
+        if (!modelFile.isFile || sha256(modelFile) != EXPECTED_SHA256) {
+            mutableState.value = state.value.copy(installed = false, ready = false, message = "Файл модели не прошёл проверку.")
+            return@withContext false
+        }
+        mutableState.value = state.value.copy(loading = true, message = "Загрузка Qwen в оперативную память…")
+        val loaded = OfflineTeacherRuntime.load(modelFile.absolutePath)
+        mutableState.value = state.value.copy(
+            installed = true,
+            ready = loaded,
+            loading = false,
+            message = if (loaded) "Qwen3 1.7B готов к работе офлайн." else "Не удалось запустить Qwen. Проверь свободную память устройства."
+        )
+        loaded
+    }
+
+    suspend fun generateLesson(subjects: List<String>): String = withContext(Dispatchers.IO) {
+        if (!state.value.ready) return@withContext ""
+        val subjectText = subjects.distinct().take(8).joinToString(", ")
+        val prompt = "Подготовь учебный материал для NeuroCore по предметам: $subjectText. " +
+            "Верни только JSON в формате {\"lessons\":[{\"subject\":\"название предмета\",\"question\":\"короткий вопрос для проверки\",\"answer\":\"точный ответ с кратким объяснением\"}]}. " +
+            "Сделай 4-6 качественных карточек, по возможности распределив их между предметами. Факты должны быть корректными, ответы самодостаточными. Не используй Markdown."
+        OfflineTeacherRuntime.generate(prompt, 1100)
+    }
+
+    fun unloadTeacher() {
+        OfflineTeacherRuntime.unload()
+        mutableState.value = state.value.copy(ready = false, loading = false, message = "Офлайн-учитель выгружен из оперативной памяти.")
     }
 
     fun modelPath(): String? = if (state.value.installed && modelFile.isFile) modelFile.absolutePath else null
