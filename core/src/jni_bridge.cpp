@@ -273,6 +273,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, 
 
         const neurocore::AssociationTrace* best=nullptr;
         std::uint64_t bestSpikeDelta=0;
+        double bestScore=0.0;
         std::uint32_t bestRepetitions=0;
         const auto& neurons=gBrain->neurons();
         for(const auto& association : gBrain->associations()){
@@ -281,8 +282,26 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, 
             const auto current=neurons[association.outputNeuron].spikeCount;
             const auto delta=current>=outputBefore[association.outputNeuron]
                 ? current-outputBefore[association.outputNeuron] : 0;
-            if(delta>bestSpikeDelta || (delta==bestSpikeDelta && delta>0 && association.repetitions>bestRepetitions)){
+            if(delta==0 || association.cueNeurons.empty()) continue;
+
+            // Require both an actual output-neuron spike and a sufficiently close
+            // sensory context. This prevents a weakly related association from
+            // winning merely because its output neuron received one propagated spike.
+            std::size_t common=0, left=0, right=0;
+            while(left<cue.size() && right<association.cueNeurons.size()){
+                if(cue[left]==association.cueNeurons[right]){++common;++left;++right;}
+                else if(cue[left]<association.cueNeurons[right])++left;
+                else ++right;
+            }
+            const std::size_t unionCount=cue.size()+association.cueNeurons.size()-common;
+            const double similarity=unionCount
+                ? static_cast<double>(common)/static_cast<double>(unionCount) : 0.0;
+            if(similarity<0.50) continue;
+            const double score=similarity*(1.0+0.05*std::log1p(static_cast<double>(association.repetitions)));
+            if(score>bestScore || (std::abs(score-bestScore)<1e-9 && delta>bestSpikeDelta) ||
+               (std::abs(score-bestScore)<1e-9 && delta==bestSpikeDelta && association.repetitions>bestRepetitions)){
                 best=&association;
+                bestScore=score;
                 bestSpikeDelta=delta;
                 bestRepetitions=association.repetitions;
             }
