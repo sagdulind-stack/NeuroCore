@@ -68,7 +68,7 @@ class StudyStore(context: Context) {
 fun LearningWorkbenchScreen() {
     val context = LocalContext.current
     val store = remember { StudyStore(context.applicationContext) }
-    val languageModel = remember { CharacterLanguageModel(context.applicationContext) }
+    val languageModel = remember { CharacterLanguageModelProvider.get(context.applicationContext) }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
     val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика")
     var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
