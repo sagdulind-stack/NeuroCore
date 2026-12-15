@@ -43,7 +43,7 @@ object NeuroLanguageModelBridge {
         while (cursor < target) {
             val end = minOf(target, cursor + 8)
             val corpus = examples.subList(cursor, end).joinToString("\n") {
-                "Пользователь: \${it.first.take(512)}\nNeuroCore: \${it.second.take(512)}\n"
+                "Пользователь: ${it.first.take(512)}\nNeuroCore: ${it.second.take(512)}\n"
             }
             val ok = runCatching {
                 nativeTrain(modelFile(context).absolutePath, corpus, 1)
