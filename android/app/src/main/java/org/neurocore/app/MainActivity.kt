@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
             val uiScope = rememberCoroutineScope()
             var dialogueLearning by remember { mutableStateOf(false) }
 // Compose coroutine scope and dialogue-learning state are declared above.
+            var resumeMicAfterChatVoice by remember { mutableStateOf(false) }
             var selectedTab by remember { mutableIntStateOf(0) }
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             val navItems = listOf(
@@ -1021,7 +1022,15 @@ class MainActivity : ComponentActivity() {
                             ResourceSettingsScreen()
                         }
                         if (selectedTab == 10) {
-                            NeuroChatScreen(characterModel)
+                            NeuroChatScreen(characterModel) { voiceActive ->
+                                if (voiceActive) {
+                                    resumeMicAfterChatVoice = micEnabled
+                                    if (micEnabled) stopMic()
+                                } else if (resumeMicAfterChatVoice) {
+                                    resumeMicAfterChatVoice = false
+                                    requestMic()
+                                }
+                            }
                         }
                         if (showCameraWindow) {
                             Dialog(
