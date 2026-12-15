@@ -36,3 +36,10 @@ The structural-plasticity tick processes only neurons present at the start of ea
 
 
 The decoder also filters competing candidates by Jaccard similarity between the current impulse cue and each candidate's learned cue (minimum 0.50), and only accepts candidates whose output neuron actually spiked during the current generation step.
+
+
+## Long-form generation limits
+
+- Native generation accepts a maximum of 2,000 Unicode code points (not UTF-8 bytes) and independently stops at 2,000 whitespace-delimited words.
+- The chat requests the full 2,000-character allowance. The generator no longer stops just because it emitted a period, question mark, exclamation mark, or newline; it continues while the spiking decoder finds valid next-symbol candidates, until a limit or a missing candidate is reached.
+- These are hard upper limits, not a promise that every response will reach 2,000 characters or words. It can stop earlier when the trained brain has no sufficiently matching next-symbol association.
