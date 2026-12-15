@@ -202,7 +202,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTextAssociation(
     const auto cue = textToImpulseCue(input);
     if (cue.empty()) return 0;
     const auto id = gBrain->teachAssociation(response, cue);
-    if (id != 0) gBrain->saveState(statePath);
+    if (id == 0 || !gBrain->saveState(statePath)) return 0;
     return static_cast<jlong>(id);
 }
 
