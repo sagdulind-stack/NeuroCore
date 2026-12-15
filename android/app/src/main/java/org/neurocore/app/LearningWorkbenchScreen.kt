@@ -335,8 +335,10 @@ fun LearningWorkbenchScreen() {
                             if (runTeacherCycle(card)) passed++ else failed++
                         }
                         persist()
-                        teacherStatus = "Цикл завершён. Qwen подтвердил самостоятельные ответы: " + passed +
-                            "; пока не усвоено: " + failed + ". Проверка не подменяет оценку знаний пользователя."
+                        teacherStatus = "Выучено самим NeuroCore: " + cards.count { it.teacherMastered } +
+                            " из " + cards.size + ". Осталось в очереди: " + cards.count { !it.teacherMastered } +
+                            ". Ошибочные карточки не засчитываются и остаются для повторного обучения. Подтверждено в этом запуске: " + passed +
+                            "; не завершено: " + failed + "."
                         if (!teacherStopRequested) teacherProgress = ""
                         teacherBusy = false
                         teacherStopRequested = false
