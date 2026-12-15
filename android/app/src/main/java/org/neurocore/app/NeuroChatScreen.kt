@@ -260,12 +260,17 @@ fun NeuroChatScreen(
         )
         messages = (messages + userLine).takeLast(120)
         history.save(messages)
+        // Keep recent dialogue turns in the impulse input, not just the newest line.
+        // The native encoder then forms its longer character context from this transcript.
+        val conversationPrompt = messages.takeLast(8).joinToString("\n") { line ->
+            (if (line.fromUser) "Пользователь: " else "NeuroCore: ") + line.text
+        } + "\nNeuroCore:"
         input = ""
         sending = true
         chatStatus = "NeuroCore формирует ответ…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                val generated = NeuroCoreBridge.generateText(prompt, 160).trim()
+                val generated = NeuroCoreBridge.generateText(conversationPrompt, 160).trim()
                 if (generated.isNotBlank()) {
                     Triple(generated, "Символьная генерация из импульсной памяти NeuroCore · можно дообучить", false)
                 } else {
@@ -278,7 +283,7 @@ fun NeuroChatScreen(
                 fromUser = false,
                 text = result.first,
                 source = result.second,
-                question = prompt,
+                question = conversationPrompt,
                 learned = result.third
             )
             messages = (messages + assistantLine).takeLast(120)
