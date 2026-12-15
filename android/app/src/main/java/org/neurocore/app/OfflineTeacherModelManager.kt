@@ -176,6 +176,16 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             mutableState.value = state.value.copy(installed = false, ready = false, message = "Файл модели не прошёл проверку.")
             return@withContext false
         }
+        val governor = ResourceGovernor(appContext)
+        val snapshot = governor.snapshot()
+        if (!governor.mayRunTraining(snapshot) || snapshot.availableRamMb < 1800L) {
+            mutableState.value = state.value.copy(
+                ready = false,
+                loading = false,
+                message = "Недостаточно ресурсов для Qwen. Нужно не менее 1800 МБ свободной RAM, нормальная температура и достаточный заряд."
+            )
+            return@withContext false
+        }
         mutableState.value = state.value.copy(loading = true, message = "Загрузка Qwen в оперативную память…")
         val loaded = OfflineTeacherRuntime.load(modelFile.absolutePath)
         mutableState.value = state.value.copy(
