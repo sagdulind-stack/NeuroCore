@@ -219,7 +219,7 @@ std::uint64_t Brain::teachAssociation(const std::string& response, const std::ve
         best->response = response;
         ++best->repetitions;
         best->lastReinforcedMs = simulationTimeMs_;
-        return best->id;
+        return ensureOutputNeuron(*best) ? best->id : 0;
     }
 
     AssociationTrace association;
@@ -228,6 +228,7 @@ std::uint64_t Brain::teachAssociation(const std::string& response, const std::ve
     association.cueNeurons = std::move(cue);
     association.lastReinforcedMs = simulationTimeMs_;
     associations_.push_back(std::move(association));
+    if (!ensureOutputNeuron(associations_.back())) { associations_.pop_back(); return 0; }
     return associations_.back().id;
 }
 
@@ -482,6 +483,22 @@ bool Brain::hasSynapse(NeuronId source, NeuronId target) const {
     return false;
 }
 
+bool Brain::ensureOutputNeuron(AssociationTrace& association) {
+    if (association.hasOutputNeuron && association.outputNeuron < neurons_.size()) return true;
+    if (association.cueNeurons.empty() || neurons_.size() >= kGrowthNeuronLimit ||
+        synapses_.size() + association.cueNeurons.size() > kGrowthSynapseLimit) return false;
+    NeuronState output;
+    output.threshold = -61.0;
+    output.membraneTauMs = 8.0;
+    const auto outputId = addNeuron(output);
+    association.outputNeuron = outputId;
+    association.hasOutputNeuron = true;
+    for (const auto source : association.cueNeurons) {
+        if (source != outputId && !hasSynapse(source, outputId)) connect(source, outputId, 1.8F);
+    }
+    return true;
+}
+
 void Brain::adaptStructure(NeuronId justFired) {
     // Structural plasticity is deliberately bounded for mobile devices.
     // Repeated co-activity creates a weak connection; occasional novelty creates
@@ -616,6 +633,9 @@ bool Brain::saveState(const std::string& path) const {
         const auto cueCount = static_cast<std::uint32_t>(association.cueNeurons.size());
         appendPod(payload, cueCount);
         for (const auto id : association.cueNeurons) appendPod(payload, id);
+        const std::uint8_t hasOutput = association.hasOutputNeuron ? 1 : 0;
+        appendPod(payload, hasOutput);
+        appendPod(payload, association.outputNeuron);
     }
     const auto temporalCount = static_cast<std::uint64_t>(temporalAssociations_.size());
     appendPod(payload, temporalCount);
@@ -655,7 +675,7 @@ bool Brain::saveState(const std::string& path) const {
     if (payload.size() > kMaxPayload) return false;
 
     const char magic[4] = {'N','C','R','1'};
-    const std::uint32_t version = 6;
+    const std::uint32_t version = 7;
     const std::uint64_t payloadSize = payload.size();
     const std::uint64_t digest = checksum(payload);
     const std::string temporary = path + ".tmp";
@@ -682,7 +702,7 @@ bool Brain::loadState(const std::string& path) {
     char magic[4]{}; std::uint32_t version{}; std::uint64_t size{}, digest{};
     in.read(magic, sizeof(magic)); in.read(reinterpret_cast<char*>(&version), sizeof(version));
     in.read(reinterpret_cast<char*>(&size), sizeof(size)); in.read(reinterpret_cast<char*>(&digest), sizeof(digest));
-    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || (version < 1 || version > 6) || size > kMaxPayload) return false;
+    if (!in.good() || std::memcmp(magic, "NCR1", 4) != 0 || (version < 1 || version > 7) || size > kMaxPayload) return false;
     std::vector<std::uint8_t> payload(static_cast<std::size_t>(size));
     in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
     if (!in.good() || checksum(payload) != digest) return false;
@@ -772,6 +792,12 @@ bool Brain::loadState(const std::string& path) {
             if (!std::is_sorted(association.cueNeurons.begin(), association.cueNeurons.end()) ||
                 std::adjacent_find(association.cueNeurons.begin(), association.cueNeurons.end()) != association.cueNeurons.end() ||
                 !std::isfinite(association.lastReinforcedMs)) return false;
+            if (version >= 7) {
+                std::uint8_t hasOutput = 0;
+                if (!readPod(payload, offset, hasOutput) || !readPod(payload, offset, association.outputNeuron) ||
+                    hasOutput > 1 || (hasOutput != 0 && association.outputNeuron >= neuronCount)) return false;
+                association.hasOutputNeuron = hasOutput != 0;
+            }
             loadedNextAssociationId = std::max(loadedNextAssociationId, association.id + 1);
             loadedAssociations.push_back(std::move(association));
         }
