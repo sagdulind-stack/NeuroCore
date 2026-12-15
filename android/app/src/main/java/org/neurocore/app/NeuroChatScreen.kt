@@ -226,6 +226,7 @@ fun NeuroChatScreen(
 ) {
     val context = LocalContext.current
     val history = remember { NeuroChatHistory(context) }
+    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin") }
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(history.load()) }
     var input by remember { mutableStateOf("") }
@@ -236,6 +237,11 @@ fun NeuroChatScreen(
     val voiceController = remember { NeuroChatVoiceController(context) }
     val chatListState = rememberLazyListState()
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            if (brainStateFile.exists()) NeuroCoreBridge.loadState(brainStateFile.absolutePath)
+        }
+    }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
     }
@@ -398,7 +404,7 @@ fun NeuroChatScreen(
                             } else {
                                 TextButton(onClick = {
                                     scope.launch {
-                                        val statePath = File(context.filesDir, "neurocore_brain/brain_state.bin").absolutePath
+                                        val statePath = brainStateFile.absolutePath
                                         val saved = withContext(Dispatchers.IO) {
                                             NeuroCoreBridge.teachTextAssociation(message.question, message.text, statePath) > 0L
                                         }
