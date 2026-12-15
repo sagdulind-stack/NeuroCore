@@ -134,12 +134,16 @@ fun LearningWorkbenchScreen() {
             cards[startingIndex] = cards[startingIndex].copy(teacherMastered = false)
             persist()
         }
-        if (!teachSequence(card.question, card.answer)) return false
         var attempt = card.teacherAttempts
         while (!teacherStopRequested) {
             val snapshot = withContext(Dispatchers.IO) { resourceGovernor.snapshot() }
             if (!resourceGovernor.mayRunTraining(snapshot)) {
                 teacherProgress = "Обучение «" + card.subject + "» приостановлено: телефон бережёт память, заряд и температуру. Продолжение автоматически через 15 секунд."
+                delay(15_000)
+                continue
+            }
+            if (!teachSequence(card.question, card.answer)) {
+                teacherProgress = "Не удалось записать карточку в общий мозг. Она не засчитана; повторная попытка через 15 секунд."
                 delay(15_000)
                 continue
             }
@@ -202,8 +206,9 @@ fun LearningWorkbenchScreen() {
             )
             val directReinforcement = teachSequence(card.question, card.answer)
             if (!reinforced || !directReinforcement) {
-                teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повтори обучение после восстановления памяти."
-                return false
+                teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повторная попытка через 15 секунд."
+                delay(15_000)
+                continue
             }
         }
         teacherProgress = "Обучение остановлено пользователем. Карточка осталась невыученной и не засчитана."
