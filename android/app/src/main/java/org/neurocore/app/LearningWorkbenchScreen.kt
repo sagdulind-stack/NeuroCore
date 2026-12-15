@@ -317,7 +317,7 @@ fun LearningWorkbenchScreen() {
         Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
         if (teacherState.ready) {
             Button(
-                enabled = brainReady && cards.isNotEmpty() && (!teacherBusy || teacherStopRequested),
+                enabled = brainReady && cards.isNotEmpty() && (!teacherBusy || !teacherStopRequested),
                 onClick = {
                     if (teacherBusy) {
                         teacherStopRequested = true
