@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Properties
 import java.util.UUID
+import org.json.JSONObject
 import kotlin.math.max
 
 data class StudyCard(
@@ -117,6 +118,48 @@ fun LearningWorkbenchScreen() {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (teacherState.loading) "Запуск Qwen…" else "Запустить офлайн-учителя") }
+                    if (teacherState.ready) {
+                        Button(
+                            enabled = !teacherBusy && selectedSubjects.isNotEmpty(),
+                            onClick = {
+                                teacherBusy = true
+                                scope.launch {
+                                    val subjects = selectedSubjects.toList() + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                    val raw = teacherManager.generateLesson(subjects)
+                                    val count = runCatching {
+                                        val first = raw.indexOf('{')
+                                        val last = raw.lastIndexOf('}')
+                                        require(first >= 0 && last > first) { "Учитель не вернул JSON." }
+                                        val lessons = JSONObject(raw.substring(first, last + 1)).getJSONArray("lessons")
+                                        var added = 0
+                                        for (i in 0 until lessons.length()) {
+                                            val item = lessons.optJSONObject(i) ?: continue
+                                            val q = item.optString("question").trim()
+                                            val a = item.optString("answer").trim()
+                                            val subject = item.optString("subject").ifBlank { subjects.firstOrNull() ?: "Без предмета" }
+                                            if (q.isNotBlank() && a.isNotBlank() && cards.size < 5000) {
+                                                cards.add(StudyCard(subject = subject, question = q, answer = a))
+                                                added++
+                                            }
+                                        }
+                                        require(added > 0) { "В ответе нет карточек." }
+                                        persist()
+                                        added
+                                    }.getOrElse { error ->
+                                        teacherStatus = "Ошибка подготовки урока: " + error.message
+                                        0
+                                    }
+                                    if (count > 0) teacherStatus = "Qwen подготовил $count карточек. Они сохранены в учебной памяти NeuroCore."
+                                    teacherBusy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (teacherBusy) "Qwen готовит урок…" else "Обучить NeuroCore выбранным предметам") }
+                        OutlinedButton(
+                            onClick = { teacherManager.unloadTeacher(); teacherStatus = "Учитель выгружен из оперативной памяти." },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Выгрузить учителя из памяти") }
+                    }
                     Text(teacherStatus, style = MaterialTheme.typography.bodySmall)
                 }
             }
