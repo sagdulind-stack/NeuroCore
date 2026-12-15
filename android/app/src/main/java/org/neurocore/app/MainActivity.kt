@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
             var graphScale by remember { mutableFloatStateOf(1f) }
             var graphPanX by remember { mutableFloatStateOf(0f) }
             var graphPanY by remember { mutableFloatStateOf(0f) }
+            val characterModel = remember { CharacterLanguageModel(applicationContext) }
             var selectedTab by remember { mutableIntStateOf(0) }
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
@@ -660,14 +661,19 @@ class MainActivity : ComponentActivity() {
                             OutlinedTextField(value = dialogueResponse, onValueChange = { dialogueResponse = it },
                                 label = { Text("Ответ, которому нужно обучить") }, modifier = Modifier.fillMaxWidth())
                             OutlinedButton(onClick = {
+                                val textLearned = characterModel.teach(dialogueUserText.trim(), dialogueResponse.trim())
                                 val id = NeuroCoreBridge.teachRecentDialogue(dialogueUserText.trim(), dialogueResponse.trim())
-                                val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                                val neuralSaved = id > 0L && BrainStateStore.save(this@MainActivity)
                                 storageMessage = BrainStateStore.status(this@MainActivity)
                                 if (id > 0L) {
                                     dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
                                     dialogueContextInput = dialogueContextDisplay.toString()
                                 }
-                                teachingMessage = if (saved) "Ход диалога №$id сохранён. Он стал текущим контекстом этой ветви." else "Не удалось создать ход: сначала обучи отдельные звуковые образцы, затем произнеси знакомый звук."
+                                teachingMessage = when {
+                                    textLearned && neuralSaved -> "Пример записан в языковую модель и нейронную память; ход №$id."
+                                    textLearned -> "Пример записан в символьную языковую модель. Звуковая ветвь не создана: обучи соответствующий звук."
+                                    else -> "Не удалось сохранить языковой пример. Проверь заполнение и лимит модели."
+                                }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Запомнить ход диалога") }
                             OutlinedButton(onClick = {
                                 val textMatch = if (dialogueUserText.isNotBlank())
@@ -675,9 +681,10 @@ class MainActivity : ComponentActivity() {
                                 val parts = (if (textMatch.substringBefore("|") != "0") textMatch
                                     else NeuroCoreBridge.recallRecentDialogue()).split("|", limit = 3)
                                 val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                                val response = parts.getOrNull(2).orEmpty()
-                                teachingMessage = if (id > 0L) "Ответ из контекста: $response"
-                                    else "Для выбранной ветви нет точного текстового или звукового совпадения."
+                                val learnedResponse = parts.getOrNull(2).orEmpty()
+                                val response = if (id > 0L) learnedResponse else characterModel.generate(dialogueUserText.trim())
+                                teachingMessage = if (response.isNotBlank()) "Ответ NeuroCore: $response"
+                                    else "Пока нет подходящего обученного ответа. Добавь пример в языковую модель."
                             }, modifier = Modifier.fillMaxWidth()) { Text("Вспомнить следующий ответ") }
                             Text(teachingMessage, style = MaterialTheme.typography.bodyMedium)
                             OutlinedButton(
