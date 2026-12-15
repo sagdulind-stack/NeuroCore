@@ -1025,12 +1025,13 @@ class MainActivity : ComponentActivity() {
                         if (selectedTab == 10) {
                             NeuroChatScreen(
                                 onVoiceSessionChanged = { voiceActive ->
-                                    chatVoiceActive = voiceActive
                                     if (voiceActive) {
+                                        chatVoiceActive = true
                                         resumeMicAfterChatVoice = micEnabled
                                         if (micEnabled) stopMic()
                                         startWithMicrophone()
-                                    } else {
+                                    } else if (chatVoiceActive) {
+                                        chatVoiceActive = false
                                         stopMic()
                                         if (resumeMicAfterChatVoice) {
                                             resumeMicAfterChatVoice = false
