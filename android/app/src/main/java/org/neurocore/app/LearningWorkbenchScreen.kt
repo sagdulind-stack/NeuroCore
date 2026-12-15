@@ -155,7 +155,7 @@ fun LearningWorkbenchScreen() {
             var corrected = evaluation.improvedAnswer.ifBlank { card.answer }
 
             if (passed && evaluation.followUpQuestion.isNotBlank() && evaluation.followUpAnswer.isNotBlank()) {
-                teachSequence(evaluation.followUpQuestion, evaluation.followUpAnswer)
+                // Do NOT teach the follow-up answer before asking it: that would leak the answer.
                 teacherProgress = "Qwen проверяет понимание новым вопросом, без подсказки…"
                 val followUpResponse = withContext(Dispatchers.IO) {
                     NeuroCoreBridge.generateText(evaluation.followUpQuestion, 200).trim()
@@ -319,6 +319,7 @@ fun LearningWorkbenchScreen() {
                         var failed = 0
                         val snapshot = cards.toList()
                         snapshot.forEachIndexed { index, card ->
+                            if (teacherStopRequested) return@forEachIndexed
                             teacherProgress = "Qwen обучает по карточкам: " + (index + 1) + "/" + snapshot.size
                             if (runTeacherCycle(card)) passed++ else failed++
                         }
