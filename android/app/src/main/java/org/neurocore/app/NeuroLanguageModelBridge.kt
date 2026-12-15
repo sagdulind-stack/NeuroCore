@@ -29,12 +29,21 @@ object NeuroLanguageModelBridge {
     suspend fun trainNewExamples(context: Context, examples: List<Pair<String, String>>): Boolean = withContext(Dispatchers.IO) {
         if (!available || examples.isEmpty()) return@withContext false
         val prefs = context.applicationContext.getSharedPreferences("neurocore_language_training", Context.MODE_PRIVATE)
-        val trainedCount = prefs.getInt("trained_example_count", 0).coerceIn(0, examples.size)
-        if (trainedCount == examples.size) return@withContext true
-        val newCorpus = examples.drop(trainedCount).joinToString("\n") { "Вопрос: ${it.first}\nОтвет: ${it.second}" }
-        val ok = runCatching { nativeTrain(modelFile(context).absolutePath, newCorpus.take(180_000), 2) }.getOrDefault(false)
-        if (ok) prefs.edit().putInt("trained_example_count", examples.size).apply()
-        ok
+        var cursor = prefs.getInt("trained_example_count", 0).coerceIn(0, examples.size)
+        val target = minOf(examples.size, cursor + 32)
+        while (cursor < target) {
+            val end = minOf(target, cursor + 8)
+            val corpus = examples.subList(cursor, end).joinToString("\n") {
+                "Вопрос: ${it.first.take(512)}\nОтвет: ${it.second.take(512)}\n"
+            }
+            val ok = runCatching {
+                nativeTrain(modelFile(context).absolutePath, corpus, 1)
+            }.getOrDefault(false)
+            if (!ok) return@withContext false
+            cursor = end
+            prefs.edit().putInt("trained_example_count", cursor).apply()
+        }
+        true
     }
 
     suspend fun generate(context: Context, prompt: String, maxTokens: Int = 240): String = withContext(Dispatchers.IO) {
