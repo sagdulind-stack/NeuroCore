@@ -167,8 +167,9 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             progress = 1f,
             receivedMb = modelFile.length() / MB,
             totalMb = modelFile.length() / MB,
-            message = "Модель скачана и проверена."
+            message = "Модель скачана и проверена. Запускаю офлайн-учителя…"
         )
+        loadTeacher()
     }
 
     suspend fun loadTeacher(): Boolean = withContext(Dispatchers.IO) {
