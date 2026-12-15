@@ -231,6 +231,7 @@ fun NeuroChatScreen(
     var messages by remember { mutableStateOf(history.load()) }
     var input by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var brainReady by remember { mutableStateOf(false) }
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
     var chatStatus by remember { mutableStateOf("") }
@@ -239,8 +240,11 @@ fun NeuroChatScreen(
     val latestVoiceSessionChanged by rememberUpdatedState(onVoiceSessionChanged)
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            if (brainStateFile.exists()) NeuroCoreBridge.loadState(brainStateFile.absolutePath)
+            if (brainStateFile.exists() && NeuroCoreBridge.validateState(brainStateFile.absolutePath)) {
+                NeuroCoreBridge.loadState(brainStateFile.absolutePath)
+            }
         }
+        brainReady = true
     }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
@@ -248,7 +252,7 @@ fun NeuroChatScreen(
 
     fun sendMessage(rawText: String) {
         val prompt = rawText.trim().take(1800)
-        if (prompt.isBlank() || sending) return
+        if (prompt.isBlank() || sending || !brainReady) return
         val userLine = NeuroChatMessage(
             id = System.currentTimeMillis() * 1000L + messages.size,
             fromUser = true,
@@ -437,9 +441,10 @@ fun NeuroChatScreen(
         )
         Button(
             onClick = { sendMessage(input) },
-            enabled = input.isNotBlank() && !sending,
+            enabled = input.isNotBlank() && !sending && brainReady,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Отправить") }
+        if (!brainReady) Text("Загружаю нейронную память…", style = MaterialTheme.typography.bodySmall)
         if (chatStatus.isNotBlank()) Text(chatStatus, style = MaterialTheme.typography.bodySmall)
         Text(
             "Голосовой ввод использует службу распознавания Android с предпочтением офлайн-режима; наличие полностью автономного распознавания зависит от установленного языкового пакета. Озвучивание ответа выполняет системный синтез речи Android.",
