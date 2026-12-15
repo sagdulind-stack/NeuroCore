@@ -31,7 +31,6 @@ import org.json.JSONArray
 import org.neurocore.app.service.BrainService
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
 
 private data class NeuroChatMessage(
     val id: Long,
@@ -166,6 +165,9 @@ private class NeuroChatVoiceController {
                 playback = track
                 val written = track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                 if (written <= 0 || !active) return@Thread
+                // Give BrainService time to release the microphone before speaker playback.
+                Thread.sleep(150L)
+                if (!active) return@Thread
                 track.play()
                 while (active && !Thread.currentThread().isInterrupted &&
                     track.playbackHeadPosition < written &&
