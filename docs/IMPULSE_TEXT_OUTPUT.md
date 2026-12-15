@@ -1,21 +1,27 @@
 # Impulse-driven text output
 
-The chat path now has a first trainable character-sequence readout implemented in the native NeuroCore bridge. It does not call Qwen, Llama, llama.cpp, or a remote language model.
+The chat path uses the same native spiking Brain for input processing, learned output-neuron activity, and local persistence. Chat does not call Qwen, Llama, llama.cpp, or a remote language model to generate answers.
 
 ## Data path
 
 1. The prompt's recent four Unicode code points are encoded by `textToImpulseCue` into input events.
-2. The spiking Brain processes those events and produces a sorted activity cue.
-3. The Brain's associative memory selects the learned next Unicode code point for that cue.
-4. The UTF-8 output filter preserves complete code points while appending the next symbol to the rolling context.
-5. The process repeats until no sufficiently strong association is found, a sentence-ending mark is produced, or the output limit is reached.
+2. The spiking Brain processes those events and produces a population activity cue.
+3. During training, the Brain creates a dedicated output neuron for each learned next-code-point association. Cue neurons are connected to that output neuron with excitatory synapses.
+4. During generation, the prompt is stimulated again. The decoder measures which trained output neurons actually fired and selects the corresponding learned Unicode code point.
+5. The UTF-8 output filter preserves complete code points while appending the selected symbol to the rolling context. The process repeats until no output neuron fires, a sentence-ending mark is produced, or the output limit is reached.
 
-## Training
+## Training and school integration
 
-The chat's “Обучить мозг продолжению этой фразы” action teaches a sequence one Unicode code point at a time. Each step associates the last four code points of the prompt plus already-seen target text with the next code point. The full Brain state, including the learned associations, is saved to the local state file.
+- Chat feedback teaches a sequence one Unicode code point at a time.
+- The school workbench now sends teacher-generated lessons, manually added question/answer material, examples, and body/world skills through the same `NeuroCoreBridge.teachTextSequence` path.
+- The body/world agent requests its learned action sequence from `NeuroCoreBridge.generateText`, rather than the retired standalone character-model provider.
+- The same local `neurocore_brain/brain_state.bin` is loaded by the school, chat, and body/world screens.
+- Each association stores its output-neuron ID. Brain state format version 7 persists this mapping and the corresponding neurons/synapses. Versions 1–6 remain readable; old associations are upgraded with an output neuron when reinforced through training.
+
+The offline Qwen school helper, if installed, only prepares lesson questions and answers. It does not answer chat messages or replace the impulse brain; the school passes its lesson material into NeuroCore for learning.
 
 ## Honest limitations
 
-This is an initial character-level associative readout, not human cognition and not yet a robust open-domain language model. It can continue contexts it has encountered during training; unseen contexts may stop immediately. Repeated identical four-character contexts can compete for one association, and the current associative store may overwrite a previous next-symbol response. It has no grammar objective, semantic planning, or probability distribution over multiple candidate symbols yet. The UI therefore lets the user reinforce generated text as additional training data.
+This is a first spiking character readout, not human cognition or a robust open-domain language model. It learns one next code point from a short rolling context. Similar contexts can activate competing output neurons; longer context, multi-candidate competition, semantic grounding, grammar-independent sequence objectives, and systematic evaluation remain future work. Unseen contexts may produce no output. The UTF-8 filter is a representation safeguard; it does not create meaning. Output quality depends on the examples taught to the impulse brain.
 
-The UTF-8 filter is a representation/decoding safeguard; it does not itself create meaning. Output quality depends on examples taught to the impulse brain. No build or on-device verification is implied by these source changes.
+The structural-plasticity tick processes only neurons present at the start of each simulation tick, so newly created neurons join the next tick without invalidating the active iteration. These source changes have not been compiled or verified on a device.
