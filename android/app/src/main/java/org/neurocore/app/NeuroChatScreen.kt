@@ -14,7 +14,6 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -204,7 +203,6 @@ private class NeuroChatVoiceController(context: Context) {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         runCatching {
-            recognizer.cancel()
             recognizer.startListening(intent)
         }.onFailure {
             onStatus?.invoke("Не удалось включить распознавание речи: ${it.message ?: "ошибка"}")
@@ -234,7 +232,7 @@ fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
     var chatStatus by remember { mutableStateOf("") }
     val voiceController = remember { NeuroChatVoiceController(context) }
 
-    fun sendMessage(rawText: String, fromVoice: Boolean = false) {
+    fun sendMessage(rawText: String) {
         val prompt = rawText.trim()
         if (prompt.isBlank() || sending) return
         val userLine = NeuroChatMessage(
@@ -274,7 +272,7 @@ fun NeuroChatScreen(characterModel: CharacterLanguageModel) {
         }
     }
 
-    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String -> sendMessage(spoken, true) })
+    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String -> sendMessage(spoken) })
     val latestVoiceStatus by rememberUpdatedState(newValue = { status: String -> voiceStatus = status })
     SideEffect {
         voiceController.onRecognized = { latestVoiceMessage(it) }
