@@ -33,3 +33,6 @@ The structural-plasticity tick processes only neurons present at the start of ea
 - The chat passes up to the eight most recent user/assistant messages into the impulse encoder. The actual neural context remains bounded by the native tail window.
 - When the same context is taught with a different next symbol, the brain now retains a separate output-neuron candidate instead of overwriting the earlier symbol. Repeated examples reinforce their matching candidate; generation compares output-neuron spike activity and uses repetition count to break ties.
 - This is a bounded character-level predictive mechanism, not semantic understanding. It can still produce weak or repetitive text when training coverage is sparse, and it must be compiled and tested on-device before being called operational.
+
+
+The decoder also filters competing candidates by Jaccard similarity between the current impulse cue and each candidate's learned cue (minimum 0.50), and only accepts candidates whose output neuron actually spiked during the current generation step.
