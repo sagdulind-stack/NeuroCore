@@ -16,7 +16,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Properties
 import java.util.UUID
@@ -84,7 +86,17 @@ fun BodyWorldScreen() {
     var showManualCreate by remember { mutableStateOf(false) }
     var agentActions by remember { mutableIntStateOf(0) }
     val governor = remember { ResourceGovernor(context.applicationContext) }
-    val languageModel = remember { CharacterLanguageModelProvider.get(context.applicationContext) }
+    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin").apply { parentFile?.mkdirs() } }
+    var brainReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            if (brainStateFile.exists() && NeuroCoreBridge.validateState(brainStateFile.absolutePath)) {
+                NeuroCoreBridge.loadState(brainStateFile.absolutePath)
+            }
+        }
+        brainReady = true
+    }
 
     fun persist() {
         runCatching { store.save(objects.toList(), bodyX) }
@@ -97,7 +109,7 @@ fun BodyWorldScreen() {
             val resources = governor.snapshot()
             if (governor.mayRunTraining(resources) && objects.size < 64) {
                 // A user-taught action sequence can control the agent; otherwise use a bounded exploration policy.
-                val learnedPlan = languageModel.generate("План действий NeuroCore в мире", 240)
+                val learnedPlan = NeuroCoreBridge.generateText("План действий NeuroCore в мире", 240)
                 val actions = learnedPlan.split(";").map { it.trim().lowercase() }.filter { it.isNotBlank() }
                 val command = actions.getOrNull(autoStep % actions.size.coerceAtLeast(1)).orEmpty()
                 val learnedAction = when {
@@ -207,7 +219,7 @@ fun BodyWorldScreen() {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { running = !running }) { Text(if (running) "Пауза" else "Запустить") }
+            Button(enabled = brainReady, onClick = { running = !running }) { Text(if (running) "Пауза" else "Запустить") }
             OutlinedButton(onClick = { bodyX = (bodyX + 1f).coerceAtMost(4f); persist(); message = "Положение аватара изменено." }) { Text("Шаг вправо") }
             OutlinedButton(onClick = { bodyX = (bodyX - 1f).coerceAtLeast(-4f); persist(); message = "Положение аватара изменено." }) { Text("Шаг влево") }
         }
