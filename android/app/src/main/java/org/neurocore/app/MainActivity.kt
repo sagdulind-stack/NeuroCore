@@ -927,7 +927,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (selectedTab == 6) {\n                            DrawingLessonScreen()\n                        }\n                        if (showCameraWindow) {
+                        if (selectedTab == 6) {
+                            DrawingLessonScreen()
+                        }
+                        if (showCameraWindow) {
                             Dialog(
                                 onDismissRequest = { showCameraWindow = false },
                                 properties = DialogProperties(usePlatformDefaultWidth = false)
