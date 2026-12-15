@@ -135,6 +135,20 @@ class MainActivity : ComponentActivity() {
             var dialogueLearning by remember { mutableStateOf(false) }
 // Compose coroutine scope and dialogue-learning state are declared above.
             var selectedTab by remember { mutableIntStateOf(0) }
+            val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+            val navItems = listOf(
+                Triple("⌂", "Обзор", 0),
+                Triple("⚙", "Настройки", 1),
+                Triple("♫", "Обучение слуху", 2),
+                Triple("▤", "Память", 3),
+                Triple("⌘", "Сеть и производительность", 4),
+                Triple("〰", "Голос", 5),
+                Triple("✎", "Обучение рисованию", 6),
+                Triple("◉", "Тело и мир", 7),
+                Triple("▣", "Школьное обучение", 8),
+                Triple("◌", "Ресурсы", 9),
+                Triple("💬", "Чат", 10)
+            )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
             val tabTitles = listOf("Обзор", "Настройки", "Обучение", "Память", "Сеть", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы")
@@ -270,6 +284,39 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        ModalDrawerSheet(modifier = Modifier.fillMaxHeight().width(320.dp)) {
+                            Column(
+                                Modifier.fillMaxSize().padding(vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    "Разделы NeuroCore",
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Column(
+                                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                                ) {
+                                    navItems.forEach { item ->
+                                        NavigationDrawerItem(
+                                            icon = { Text(item.first) },
+                                            label = { Text(item.second) },
+                                            selected = selectedTab == item.third,
+                                            onClick = {
+                                                selectedTab = item.third
+                                                uiScope.launch { drawerState.close() }
+                                            },
+                                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -280,6 +327,18 @@ class MainActivity : ComponentActivity() {
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            Card(
+                                onClick = { uiScope.launch { drawerState.open() } },
+                                modifier = Modifier.size(46.dp),
+                                shape = androidx.compose.foundation.shape.CircleShape
+                            ) {
+                                Box(
+                                    Modifier.fillMaxSize(),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
+                                    Text("☰", style = MaterialTheme.typography.titleLarge)
+                                }
+                            }
                             Image(
                                 painter = painterResource(id = org.neurocore.app.R.drawable.ic_neurocore_brain),
                                 contentDescription = "Логотип NeuroCore — светящийся нейронный мозг",
@@ -961,6 +1020,9 @@ class MainActivity : ComponentActivity() {
                         if (selectedTab == 9) {
                             ResourceSettingsScreen()
                         }
+                        if (selectedTab == 10) {
+                            NeuroChatScreen(characterModel)
+                        }
                         if (showCameraWindow) {
                             Dialog(
                                 onDismissRequest = { showCameraWindow = false },
@@ -1006,46 +1068,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val navItems = listOf(
-                                Triple("⌂", "Главная", 0),
-                                Triple("◇", "Возможности", 2),
-                                Triple("▤", "Журнал", 3),
-                                Triple("⚙", "Настройки", 1),
-                                Triple("✎", "Рисование", 6),
-                                Triple("◉", "Тело", 7),
-                                Triple("▣", "Школа", 8),
-                                Triple("◌", "Ресурсы", 9)
-                            )
-                            navItems.forEach { item ->
-                                val active = when (item.third) {
-                                    2 -> selectedTab == 2 || selectedTab == 4 || selectedTab == 5 || selectedTab == 6 || selectedTab == 7 || selectedTab == 8 || selectedTab == 9
-                                    else -> selectedTab == item.third
-                                }
-                                Card(
-                                    onClick = { selectedTab = item.third },
-                                    modifier = Modifier.weight(1f),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                            else MaterialTheme.colorScheme.surface
-                                    )
-                                ) {
-                                    Column(
-                                        Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 3.dp),
-                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                                    ) {
-                                        Text(item.first, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.titleMedium)
-                                        Text(item.second, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
+
                     }
+                }
                 }
             }
         }
