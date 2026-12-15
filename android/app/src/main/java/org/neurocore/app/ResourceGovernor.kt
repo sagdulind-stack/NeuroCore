@@ -30,13 +30,12 @@ class ResourceGovernor(private val context: Context) {
         val stat = android.os.StatFs(root.absolutePath)
         val total = stat.totalBytes
         val free = stat.availableBytes
-        val usedByApp = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         val thermal = if (android.os.Build.VERSION.SDK_INT >= 29) {
             (context.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
         } else 0
         return ResourceSnapshot(
             mi.availMem / (1024 * 1024), am.memoryClass,
-            usedByApp / (1024 * 1024), free / (1024 * 1024),
+            (total - free).coerceAtLeast(0L) / (1024 * 1024), free / (1024 * 1024),
             thermal, mi.lowMemory
         )
     }
@@ -67,7 +66,7 @@ fun ResourceSettingsScreen() {
         Text("Ресурсы NeuroCore", style = MaterialTheme.typography.headlineSmall)
         Text("Свободная RAM: ${snapshot.availableRamMb} МБ")
         Text("Лимит heap приложения Android: ${snapshot.appHeapLimitMb} МБ")
-        Text("Занято файлами приложения: ${snapshot.usedStorageMb} МБ")
+        Text("Занято на разделе накопителя: ${snapshot.usedStorageMb} МБ")
         Text("Свободно на разделе приложения: ${snapshot.freeStorageMb} МБ")
         Text("Тепловой статус Android: ${snapshot.thermalStatus}")
         Text("Минимальный свободный запас RAM: ${minRam.toInt()} МБ")
