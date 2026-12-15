@@ -69,7 +69,7 @@ class HumanBody3DView @JvmOverloads constructor(
         paint.color = color
         paint.style = Paint.Style.FILL
         canvas.drawOval(c.x - rx * scale, c.y - ry * scale, c.x + rx * scale, c.y + ry * scale, paint)
-        paint.color = 0x335FFFFFF
+        paint.color = 0x33FFFFFF
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(1f, 1.2f * scale)
         canvas.drawArc(c.x - rx * scale, c.y - ry * scale, c.x + rx * scale, c.y + ry * scale, 205f, 125f, false, paint)
