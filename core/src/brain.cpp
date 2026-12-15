@@ -418,6 +418,9 @@ std::uint64_t Brain::teachMemory(const std::string& label, const std::vector<Neu
         }
     }
 
+    if (neurons_.size() + 4U > kGrowthNeuronLimit ||
+        synapses_.size() + cue.size() * 4U + 4U > kGrowthSynapseLimit) return 0;
+
     MemoryTrace memory;
     memory.id = nextMemoryId_++;
     memory.label = label;
