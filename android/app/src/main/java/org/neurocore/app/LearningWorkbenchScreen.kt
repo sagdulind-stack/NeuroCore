@@ -125,7 +125,7 @@ fun LearningWorkbenchScreen() {
                             progress = teacherState.progress,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text("${(teacherState.progress * 100).toInt()}% · ${teacherState.receivedMb} / ${teacherState.totalMb} МБ")
+                        Text("${(teacherState.progress * 100).toInt()}% загружено · осталось ${(100 - teacherState.progress * 100).toInt()}% · ${teacherState.receivedMb} / ${teacherState.totalMb} МБ")
                     }
                     if (teacherState.message.isNotBlank()) {
                         Text(teacherState.message, style = MaterialTheme.typography.bodySmall)
