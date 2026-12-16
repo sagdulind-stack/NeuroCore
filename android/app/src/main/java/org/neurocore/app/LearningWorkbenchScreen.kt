@@ -150,6 +150,7 @@ fun LearningWorkbenchScreen() {
     var teacherStopRequested by remember { mutableStateOf(false) }
     val resourceGovernor = remember { ResourceGovernor(appContext) }
     val current = cards.firstOrNull { it.id == currentId }
+    val internetGate = NeuroCoreInternetGate.status(appContext, courseUnits, cards.toList())
     LaunchedEffect(teacherState.trainingActive) {
         teacherBusy = teacherState.trainingActive
         if (!teacherState.trainingActive) {
@@ -294,6 +295,18 @@ fun LearningWorkbenchScreen() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Интернет-доступ NeuroCore", style = MaterialTheme.typography.titleMedium)
+                Text(if (internetGate.unlocked) "Открыт: все обязательные предметы и языковая основа освоены."
+                    else "Заблокирован. " + internetGate.reason, color = if (internetGate.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                LinearProgressIndicator(
+                    progress = { if (internetGate.totalUnits == 0) 0f else internetGate.completedUnits.toFloat() / internetGate.totalUnits },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Подтверждено разделов: ${internetGate.completedUnits}/${internetGate.totalUnits}. Прерванное или незавершённое обучение не открывает доступ.")
+            }
+        }
         if (teacherState.installed) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
