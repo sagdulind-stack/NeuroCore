@@ -571,8 +571,10 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                 if (!gCurrentUtteranceSegments.empty()) {
                     gRecentUtteranceSegments.push_back(gCurrentUtteranceSegments);
                     while (gRecentUtteranceSegments.size() > 8) gRecentUtteranceSegments.pop_front();
-                    ++gUtteranceRevision;
                 }
+                // A captured clip is reviewable even if the acoustic segmenter did not
+                // produce a stable phonetic segment; no text is inferred from the audio.
+                if (!gLastUtterancePcm.empty()) ++gUtteranceRevision;
                 gSpeechActive = false;
                 gUtteranceSamples = 0;
                 gSilenceSamples = 0;
