@@ -261,6 +261,53 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         OfflineTeacherRuntime.generate(prompt, 420).trim()
     }
 
+    /**
+     * Ask Qwen for the complete bounded curriculum outline before teaching starts.
+     * The app stores the outline; units are generated and taught one at a time to fit phone RAM.
+     */
+    suspend fun generateCourseOutline(subject: String): String = withContext(Dispatchers.IO) {
+        if (!state.value.ready) return@withContext ""
+        val prompt = "Составь последовательную полную учебную программу по предмету «" + subject.take(100) + "» " +
+            "от абсолютных основ до продвинутого уровня в рамках полного школьного курса. " +
+            "Не ограничивайся 4-6 темами: перечисли 10-16 логически связанных разделов, включая базовые понятия, " +
+            "основные темы, практику, применение, повторение и итоговую проверку. Не утверждай, что это все знания человечества; " +
+            "обозначь границы как полный школьный курс. Верни только JSON: " +
+            "{\\"units\\":[{\\"title\\":\\"название раздела\\",\\"objectives\\":\\"что ученик должен понять и уметь\\\"}]}. " +
+            "Названия не должны дублироваться. Порядок от простого к сложному."
+        val raw = OfflineTeacherRuntime.generate(prompt, 1500).trim()
+        if (raw.isBlank()) {
+            OfflineTeacherRuntime.unload()
+            mutableState.value = state.value.copy(ready = false, loading = false,
+                message = "Qwen не смог составить программу. Учитель выгружен.")
+        }
+        raw
+    }
+
+    /**
+     * Generate only one unit at a time. Every item contains teaching material plus a
+     * separate question; the answer is not inserted into the question prompt.
+     */
+    suspend fun generateUnitLesson(unit: CourseUnit): String = withContext(Dispatchers.IO) {
+        if (!state.value.ready) return@withContext ""
+        val prompt = "Ты офлайн-учитель. Подготовь урок для NeuroCore по предмету «" +
+            unit.subject.take(100) + "», раздел «" + unit.title.take(160) + "». Цели: " +
+            unit.objectives.take(900) + ". Ученик начинает с нуля и не знает терминов. " +
+            "Сначала дай ясное объяснение с несколькими примерами в поле lesson, затем сформулируй проверочный вопрос " +
+            "и точный самодостаточный ответ. Создай 3-5 разных карточек, от простого к сложному; не повторяй один и тот же факт. " +
+            "Для языковой основы не используй готовый словарь как уже известное знание: вводи каждый пример через наблюдение, " +
+            "звук/символ/предмет и практику. Для слуховых разделов обязательно укажи, что проверка звуков требует настоящего " +
+            "аудиосэмпла с микрофона; не выдавай текстовую карточку за обучение акустике. Верни только JSON без Markdown: " +
+            "{\\"lessons\\":[{\\"question\\":\\"новый вопрос\\",\\"answer\\":\\"правильный ответ\\",\\"lesson\\":\\"объяснение и примеры\\",\\"topic\\":\\"тема карточки\\"}]}. " +
+            "Не включай ответы в формулировку вопроса."
+        val raw = OfflineTeacherRuntime.generate(prompt, 1400).trim()
+        if (raw.isBlank()) {
+            OfflineTeacherRuntime.unload()
+            mutableState.value = state.value.copy(ready = false, loading = false,
+                message = "Qwen не смог подготовить раздел «" + unit.title + "». Учитель выгружен.")
+        }
+        raw
+    }
+
     suspend fun generateLesson(subjects: List<String>): String = withContext(Dispatchers.IO) {
         if (!state.value.ready) return@withContext ""
         val subjectText = subjects.distinct().take(8).joinToString(", ")
