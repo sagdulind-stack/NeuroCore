@@ -202,6 +202,7 @@ fun NeuroChatScreen(
     var brainReady by remember { mutableStateOf(false) }
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
+    var voiceHeardText by remember { mutableStateOf("") }
     var chatStatus by remember { mutableStateOf("") }
     val voiceController = remember { NeuroChatVoiceController() }
     val chatListState = rememberLazyListState()
@@ -263,7 +264,8 @@ fun NeuroChatScreen(
         }
     }
 
-    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String -> sendMessage(spoken) })
+    // Voice recognition is shown for user confirmation before it enters the chat.
+    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String -> voiceHeardText = spoken })
     val latestVoiceStatus by rememberUpdatedState(newValue = { status: String -> voiceStatus = status })
     val latestPlaybackChanged by rememberUpdatedState(newValue = onVoicePlaybackChanged)
     SideEffect {
@@ -337,6 +339,39 @@ fun NeuroChatScreen(
             Text("● Голосовой режим включён", color = Color(0xFF16A36A), style = MaterialTheme.typography.labelLarge)
         }
         Text(voiceStatus, style = MaterialTheme.typography.bodySmall)
+        if (voiceActive || voiceHeardText.isNotBlank()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Что NeuroCore услышал", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (voiceHeardText.isBlank()) "Пока нет распознанного слова. Произнеси короткую фразу — результат появится здесь."
+                        else "Проверь результат. Если слово распознано неверно, исправь его перед отправкой.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = voiceHeardText,
+                        onValueChange = { voiceHeardText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Распознанное слово или фраза") },
+                        minLines = 1,
+                        maxLines = 3,
+                        enabled = !sending
+                    )
+                    Button(
+                        onClick = {
+                            val confirmed = voiceHeardText.trim()
+                            if (confirmed.isNotBlank()) {
+                                voiceHeardText = ""
+                                sendMessage(confirmed)
+                            }
+                        },
+                        enabled = voiceHeardText.isNotBlank() && !sending && brainReady,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Передать в чат NeuroCore") }
+                }
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             LazyColumn(
                 Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 430.dp).padding(10.dp),
@@ -417,10 +452,5 @@ fun NeuroChatScreen(
         ) { Text("Отправить") }
         if (!brainReady) Text("Загружаю нейронную память…", style = MaterialTheme.typography.bodySmall)
         if (chatStatus.isNotBlank()) Text(chatStatus, style = MaterialTheme.typography.bodySmall)
-        Text(
-            "Голосовой ввод использует службу распознавания Android с предпочтением офлайн-режима; наличие полностью автономного распознавания зависит от установленного языкового пакета. Озвучивание ответа выполняет системный синтез речи Android.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
