@@ -539,9 +539,9 @@ class MainActivity : ComponentActivity() {
                                     Modifier.fillMaxWidth().padding(18.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                            Text("NeuroChat · живое восприятие", style = MaterialTheme.typography.titleLarge)
-                            Text("Это не готовый разговорный ИИ. Пока мозг сопоставляет текущий звуковой образ с тем, чему ты его обучил. Неизвестные звуки не превращаются в выдуманные слова.")
-                            Text(if (micEnabled && brainRunning) "Слуховой поток активен" else "Слуховой поток остановлен",
+                            Text("Запись и обучение слуха", style = MaterialTheme.typography.titleLarge)
+                            Text("Автоматической расшифровки речи здесь нет. Приложение сохраняет временный звуковой фрагмент, показывает его для прослушивания, а правильную письменную форму задаёшь ты.")
+                            Text(if (micEnabled && brainRunning) "Микрофон активен — ожидаю отдельное произнесение" else "Микрофон остановлен",
                                 style = MaterialTheme.typography.labelMedium)
                             if (trainingAudioPreview.isNotEmpty()) {
                                 Card(Modifier.fillMaxWidth()) {
@@ -577,9 +577,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Text("Запись появится здесь после того, как ты произнесёшь отдельный звук или слово и сделаешь паузу.", style = MaterialTheme.typography.bodySmall)
                             }
-                            Text(liveRecognition, style = MaterialTheme.typography.bodyLarge)
-                            if (liveSequence.isNotBlank()) Text("Последовательность выученных слов: $liveSequence", style = MaterialTheme.typography.bodyLarge)
-                            if (liveSpelling.isNotBlank()) Text("Сборка выученных букв/знаков: $liveSpelling", style = MaterialTheme.typography.bodyLarge)
+                            Text("Никакое слово не подставляется автоматически: NeuroCore получает звуковые признаки, а письменную форму ты подтверждаешь вручную.", style = MaterialTheme.typography.bodyMedium)
                             Text("Говори слова по одному с паузой не менее 450 мс — мозг пока соединяет только отдельно зафиксированные знакомые слова.")
                             Text("Активных слуховых и зрительных признаков: $liveCueCount (до 512)",
                                 style = MaterialTheme.typography.bodySmall)
