@@ -358,7 +358,7 @@ fun LearningWorkbenchScreen() {
                                                         ))
                                                     }
                                                 }
-                                                require(currentUnits.size >= 10) { "Qwen вернул неполную программу: ${currentUnits.size} разделов вместо минимум 10. Повтори создание программы." }
+                                                require(currentUnits.size >= 18) { "Qwen вернул неполную программу: ${currentUnits.size} разделов вместо минимум 18. Полный школьный курс должен охватывать все основные области предмета. Повтори создание программы." }
                                                 currentUnits
                                             }.getOrElse { error ->
                                                 teacherStatus = "Ошибка программы $subject: ${error.message}"
