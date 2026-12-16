@@ -281,7 +281,9 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             "Верни только JSON без Markdown: " +
             "{\"units\":[{\"title\":\"уникальное название раздела\",\"objectives\":\"конкретные знания и умения, которые можно проверить\"}]}. " +
             "Не объединяй несколько крупных областей в один раздел, не дублируй названия, соблюдай переход от простого к сложному. Верни 20-24 подробных раздела, если предмет и этап это позволяют."
-        val raw = OfflineTeacherRuntime.generate(prompt, 1900).trim()
+        val programmingRequirements = if (subject.contains("программ", ignoreCase = true)) " Для программирования обязательно охвати компьютерную грамотность и алгоритмическое мышление, переменные и типы, условия и циклы, функции, структуры данных, алгоритмы и сложность, ООП, Git, командную строку, ОС, сети, базы данных и SQL, API, веб и мобильную разработку, тестирование, отладку, безопасность, архитектуру, сборку и развёртывание, командную работу, документацию и реальные проекты. Обучай практическому написанию, запуску, тестированию и исправлению кода, а не только определениям. Используй несколько языков программирования и объясняй, где каждый уместен." else ""
+        val finalPrompt = prompt + programmingRequirements
+        val raw = OfflineTeacherRuntime.generate(finalPrompt, 1900).trim()
         if (raw.isBlank()) {
             OfflineTeacherRuntime.unload()
             mutableState.value = state.value.copy(ready = false, loading = false,
