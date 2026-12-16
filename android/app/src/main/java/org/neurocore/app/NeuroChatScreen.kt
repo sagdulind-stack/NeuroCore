@@ -195,7 +195,6 @@ fun NeuroChatScreen(
 ) {
     val context = LocalContext.current
     val history = remember { NeuroChatHistory(context) }
-    val brainStateFile = remember { File(context.filesDir, "neurocore-state.bin") }
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(history.load()) }
     var input by remember { mutableStateOf("") }
@@ -379,9 +378,8 @@ fun NeuroChatScreen(
                             } else {
                                 TextButton(onClick = {
                                     scope.launch {
-                                        val statePath = brainStateFile.absolutePath
                                         val saved = withContext(Dispatchers.IO) {
-                                            NeuroCoreBridge.teachTextSequence(message.question, message.text, statePath) > 0 && BrainStateStore.save(context)
+                                            NeuroCoreBridge.teachTextSequence(message.question, message.text) > 0 && BrainStateStore.save(context)
                                         }
                                         messages = messages.map {
                                             if (it.id == message.id) it.copy(learned = saved,

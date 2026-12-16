@@ -135,7 +135,7 @@ object NeuroCoreBridge {
         } else 0L
     fun recallTextAssociation(input: String): String =
         if (loaded && input.isNotBlank()) synchronized(stateLock) { nativeRecallTextAssociation(input) } else "0|0|"
-    fun teachTextSequence(prompt: String, text: String, statePath: String): Int =
+    fun teachTextSequence(prompt: String, text: String, statePath: String = ""): Int =
         if (loaded && prompt.isNotBlank() && text.isNotBlank()) synchronized(stateLock) { nativeTeachTextSequence(prompt, text, statePath) } else 0
     fun generateText(prompt: String, maxCharacters: Int = 160): String =
         if (loaded && prompt.isNotBlank()) synchronized(stateLock) { nativeGenerateText(prompt, maxCharacters.coerceIn(1, 2000)) } else ""

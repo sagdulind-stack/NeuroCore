@@ -251,15 +251,16 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeRecallTextAssociation(
 
 extern "C" JNIEXPORT jint JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachTextSequence(JNIEnv* env, jobject, jstring promptValue, jstring textValue, jstring statePathValue) {
-    const auto prompt=toUtf8(env,promptValue), text=toUtf8(env,textValue), path=toUtf8(env,statePathValue);
-    if(prompt.empty()||text.empty()||path.empty()||prompt.size()>4096||text.size()>8192)return 0;
+    const auto prompt=toUtf8(env,promptValue), text=toUtf8(env,textValue);
+    if(prompt.empty()||text.empty()||prompt.size()>4096||text.size()>8192)return 0;
     const auto units=utf8Units(text); if(units.empty()||units.size()>2048)return 0;
     std::lock_guard<std::mutex> lock(gMutex); std::string history=prompt; jint learned=0;
     for(const auto& unit:units){const auto cue=textToImpulseCue(tailContext(history));
         if(cue.empty()||gBrain->teachAssociation(unit,cue)==0)break;
         history+=unit; ++learned;
     }
-    return learned>0&&gBrain->saveState(path)?learned:0;
+    // The caller commits both brain and cortex through BrainStateStore.
+    return learned;
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeGenerateText(JNIEnv* env, jobject, jstring promptValue, jint maxCharacters) {
