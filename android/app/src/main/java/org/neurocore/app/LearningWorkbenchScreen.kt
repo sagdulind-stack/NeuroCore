@@ -190,31 +190,31 @@ fun LearningWorkbenchScreen() {
         var attempt = card.teacherAttempts
         while (!teacherStopRequested && !teacherManager.trainingStopRequested) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) {
-                teacherProgress = "Основной NeuroCore остановился. Карточка не засчитана; запусти основной мозг и повтори."
+                teacherProgress = "Основной NeuroCore остановился. Карточка не засчитана; запусти основной мозг и повтори."; teacherManager.setTrainingProgress(teacherProgress)
                 teacherStopRequested = true
                 return false
             }
             if (!teacherManager.state.value.ready) {
-                teacherProgress = "Офлайн-учитель Qwen не готов. Карточка не засчитана."
+                teacherProgress = "Офлайн-учитель Qwen не готов. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
                 teacherStopRequested = true
                 return false
             }
             val snapshot = withContext(Dispatchers.IO) { resourceGovernor.snapshot() }
             if (!resourceGovernor.mayContinueLoadedTeacher(snapshot)) {
-                teacherProgress = "Обучение «" + card.subject + "» приостановлено: телефон бережёт память, заряд и температуру. Продолжение автоматически через 15 секунд."
+                teacherProgress = "Обучение «" + card.subject + "» приостановлено: телефон бережёт память, заряд и температуру. Продолжение автоматически через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
                 delay(15_000)
                 continue
             }
             if (card.lesson.isNotBlank()) {
-                teacherProgress = "Qwen объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"
+                teacherProgress = "Qwen объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"; teacherManager.setTrainingProgress(teacherProgress)
                 if (!teachSequence("Урок по теме: " + card.topic + "\\nВопрос: " + card.question, card.lesson)) {
-                    teacherProgress = "Не удалось записать объяснение в общий мозг. Карточка не засчитана."
+                    teacherProgress = "Не удалось записать объяснение в общий мозг. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
                     delay(15_000)
                     continue
                 }
             }
             if (!teachSequence(card.question, card.answer)) {
-                teacherProgress = "Не удалось записать карточку в общий мозг. Она не засчитана; повторная попытка через 15 секунд."
+                teacherProgress = "Не удалось записать карточку в общий мозг. Она не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
                 delay(15_000)
                 continue
             }
@@ -224,14 +224,14 @@ fun LearningWorkbenchScreen() {
                 cards[updatedIndex] = cards[updatedIndex].copy(teacherAttempts = attempt)
                 persist()
             }
-            teacherProgress = "Карточка «" + card.subject + "»: попытка " + attempt + " — NeuroCore отвечает самостоятельно…"
+            teacherProgress = "Карточка «" + card.subject + "»: попытка " + attempt + " — NeuroCore отвечает самостоятельно…"; teacherManager.setTrainingProgress(teacherProgress)
             val studentAnswer = withContext(Dispatchers.IO) {
                 NeuroCoreBridge.generateText(card.question, 240).trim()
             }
-            teacherProgress = "Карточка «" + card.subject + "»: Qwen проверяет ответ…"
+            teacherProgress = "Карточка «" + card.subject + "»: Qwen проверяет ответ…"; teacherManager.setTrainingProgress(teacherProgress)
             val evaluation = teacherManager.evaluateStudentAnswer(card.question, card.answer, studentAnswer)
             if (evaluation.runtimeError || !teacherManager.state.value.ready) {
-                teacherProgress = evaluation.explanation.ifBlank { "Qwen перестал отвечать. Обучение остановлено, карточка не засчитана." }
+                teacherProgress = evaluation.explanation.ifBlank { "Qwen перестал отвечать. Обучение остановлено, карточка не засчитана." }; teacherManager.setTrainingProgress(teacherProgress)
                 teacherStopRequested = true
                 return false
             }
@@ -241,7 +241,7 @@ fun LearningWorkbenchScreen() {
 
             if (passed && evaluation.followUpQuestion.isNotBlank() && evaluation.followUpAnswer.isNotBlank()) {
                 // Do NOT teach the follow-up answer before asking it: that would leak the answer.
-                teacherProgress = "Qwen проверяет понимание новым вопросом, без подсказки…"
+                teacherProgress = "Qwen проверяет понимание новым вопросом, без подсказки…"; teacherManager.setTrainingProgress(teacherProgress)
                 val followUpResponse = withContext(Dispatchers.IO) {
                     NeuroCoreBridge.generateText(evaluation.followUpQuestion, 200).trim()
                 }
@@ -249,7 +249,7 @@ fun LearningWorkbenchScreen() {
                     evaluation.followUpQuestion, evaluation.followUpAnswer, followUpResponse
                 )
                 if (followUpCheck.runtimeError || !teacherManager.state.value.ready) {
-                    teacherProgress = followUpCheck.explanation.ifBlank { "Qwen перестал отвечать при дополнительной проверке." }
+                    teacherProgress = followUpCheck.explanation.ifBlank { "Qwen перестал отвечать при дополнительной проверке." }; teacherManager.setTrainingProgress(teacherProgress)
                     teacherStopRequested = true
                     return false
                 }
@@ -275,11 +275,11 @@ fun LearningWorkbenchScreen() {
                     cards[index] = cards[index].copy(teacherMastered = true, teacherAttempts = attempt)
                     persist()
                 }
-                teacherProgress = "Карточка «" + card.subject + "» выучена: NeuroCore самостоятельно ответил и прошёл дополнительную проверку."
+                teacherProgress = "Карточка «" + card.subject + "» выучена: NeuroCore самостоятельно ответил и прошёл дополнительную проверку."; teacherManager.setTrainingProgress(teacherProgress)
                 return true
             }
 
-            teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"
+            teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
             val teachingExplanation = explanation.ifBlank { "Разберём проще. Правильный ответ: " + card.answer }
             val reinforced = teachSequence(
                 card.question + "\nОбъяснение учителя: " + teachingExplanation,
@@ -287,12 +287,12 @@ fun LearningWorkbenchScreen() {
             )
             val directReinforcement = teachSequence(card.question, card.answer)
             if (!reinforced || !directReinforcement) {
-                teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повторная попытка через 15 секунд."
+                teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
                 delay(15_000)
                 continue
             }
         }
-        teacherProgress = "Обучение остановлено пользователем. Карточка осталась невыученной и не засчитана."
+        teacherProgress = "Обучение остановлено пользователем. Карточка осталась невыученной и не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
         return false
     }
 
@@ -310,12 +310,12 @@ fun LearningWorkbenchScreen() {
                 Text("Подтверждено разделов: ${internetGate.completedUnits}/${internetGate.totalUnits}. Прерванное или незавершённое обучение не открывает доступ.")
             }
         }
-        if (teacherState.trainingActive || teacherBusy || teacherProgress.isNotBlank()) {
+        if (teacherState.trainingActive || teacherBusy || teacherProgress.isNotBlank() || teacherState.trainingProgress.isNotBlank()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Текущий ход обучения", style = MaterialTheme.typography.titleMedium)
                     if (teacherState.trainingActive || teacherBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text(teacherProgress.ifBlank { if (teacherState.trainingActive) "Задача выполняется. Ожидай обновления этапа." else "Последняя операция обучения завершена." })
+                    Text(teacherProgress.ifBlank { teacherState.trainingProgress.ifBlank { if (teacherState.trainingActive) "Задача выполняется. Ожидай обновления этапа." else "Последняя операция обучения завершена." })
                     Text("Подготовлено разделов: $preparedUnitCount/${courseUnits.size} · карточек с попытками: $attemptedCardCount · освоено карточек: $masteredCardCount/${cards.size}", style = MaterialTheme.typography.bodySmall)
                     Text("Нулевой процент освоения не означает отсутствие работы: раздел засчитывается только после успешной проверки всех его карточек.", style = MaterialTheme.typography.bodySmall)
                 }
@@ -367,7 +367,7 @@ fun LearningWorkbenchScreen() {
                                         subjects.forEach subjectLoop@{ subject ->
                                             CourseLearningStages.all.forEach stageLoop@{ stage ->
                                                 if (teacherStopRequested || teacherManager.trainingStopRequested) return@stageLoop
-                                                teacherProgress = "Qwen составляет программу: $subject — ${stage.title}…"
+                                                teacherProgress = "Qwen составляет программу: $subject — ${stage.title}…"; teacherManager.setTrainingProgress(teacherProgress)
                                                 val raw = teacherManager.generateCourseOutline(subject, stage.id, stage.title, stage.instruction)
                                                 val parsed = runCatching {
                                                     val first = raw.indexOf('{')
@@ -440,7 +440,7 @@ fun LearningWorkbenchScreen() {
                                         orderedUnits.forEachIndexed { unitIndex, unit ->
                                             if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
                                             if (unitIsMastered(unit)) return@forEachIndexed
-                                            teacherProgress = "Раздел ${unitIndex + 1}/${orderedUnits.size}: ${unit.subject} — ${unit.title}"
+                                            teacherProgress = "Раздел ${unitIndex + 1}/${orderedUnits.size}: ${unit.subject} — ${unit.title}"; teacherManager.setTrainingProgress(teacherProgress)
                                             var unitCards = cards.filter { it.unitId == unit.id }
                                             if (unitCards.isEmpty()) {
                                                 val raw = teacherManager.generateUnitLesson(unit)
@@ -526,7 +526,7 @@ fun LearningWorkbenchScreen() {
                                         var passed = 0
                                         createdCards.forEachIndexed { index, card ->
                                             if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
-                                            teacherProgress = "Qwen обучает по новым карточкам: " + (index + 1) + "/" + createdCards.size
+                                            teacherProgress = "Qwen обучает по новым карточкам: " + (index + 1) + "/" + createdCards.size; teacherManager.setTrainingProgress(teacherProgress)
                                             if (runTeacherCycle(card)) passed++
                                         }
                                         teacherStatus = "Qwen создал $added карточек. NeuroCore самостоятельно прошёл проверку на " + passed + " карточках; остальные не засчитаны. " + teacherProgress
@@ -647,7 +647,7 @@ fun LearningWorkbenchScreen() {
                     if (teacherBusy || teacherState.trainingActive) {
                         teacherStopRequested = true
                         teacherManager.requestTrainingStop()
-                        teacherProgress = "Запрошена остановка. Карточка останется незасчитанной, если проверка не завершена."
+                        teacherProgress = "Запрошена остановка. Карточка останется незасчитанной, если проверка не завершена."; teacherManager.setTrainingProgress(teacherProgress)
                     } else {
                     teacherStopRequested = false
                     teacherBusy = true
@@ -664,10 +664,10 @@ fun LearningWorkbenchScreen() {
                                     if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
                                     if (!teacherManager.state.value.ready) {
                                         teacherStopRequested = true
-                                        teacherProgress = "Qwen больше не отвечает. Остановил очередь; незавершённые карточки не засчитаны."
+                                        teacherProgress = "Qwen больше не отвечает. Остановил очередь; незавершённые карточки не засчитаны."; teacherManager.setTrainingProgress(teacherProgress)
                                         return@forEachIndexed
                                     }
-                                    teacherProgress = "Qwen обучает по карточкам: " + (index + 1) + "/" + snapshot.size
+                                    teacherProgress = "Qwen обучает по карточкам: " + (index + 1) + "/" + snapshot.size; teacherManager.setTrainingProgress(teacherProgress)
                                     if (runTeacherCycle(card)) passed++ else failed++
                                 }
                                 persist()
@@ -680,7 +680,7 @@ fun LearningWorkbenchScreen() {
                             teacherStatus = "Обучение аварийно остановлено: " + (error.message ?: error.javaClass.simpleName) +
                                 ". Карточки не засчитаны без проверки."
                         } finally {
-                            if (!teacherStopRequested) teacherProgress = ""
+                            if (!teacherStopRequested) teacherProgress = ""; teacherManager.setTrainingProgress(teacherProgress)
                             teacherBusy = false
                             teacherStopRequested = false
                         }
