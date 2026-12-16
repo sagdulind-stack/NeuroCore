@@ -776,7 +776,12 @@ class MainActivity : ComponentActivity() {
                                                         val pronunciation = plan.optString("pronunciation_guide").take(350)
                                                         qwenTrainingStatus = listOf(note, letterSteps, pronunciation).filter { it.isNotBlank() }.joinToString("\n")
                                                         teachingMessage = "Обучение завершено. NeuroCore сохранил «$correctForm» вместе с акустическим образцом в собственной долговременной памяти. Qwen подготовил разбор написания и произношения. Акустическая память №$soundId."
-                                                        qwenTrainingStatus = "Qwen завершил свою задачу и может быть выгружен. NeuroCore уже хранит выученное самостоятельно."
+                                                        qwenTrainingStatus = listOf(
+                                                            "Qwen подготовил разбор; NeuroCore сохранил обучение независимо.",
+                                                            note,
+                                                            letterSteps,
+                                                            pronunciation
+                                                        ).filter { it.isNotBlank() }.joinToString("\n")
                                                         teacher.setTrainingProgress("Пример «$correctForm» закреплён в NeuroCore.")
                                                     } else {
                                                         teachingMessage = "Не удалось подтвердить сохранение обучения. Запись и правильная форма оставлены для повторной попытки."
