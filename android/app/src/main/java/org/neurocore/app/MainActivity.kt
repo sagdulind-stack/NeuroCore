@@ -67,13 +67,10 @@ class MainActivity : ComponentActivity() {
     private var permissionRequestedForTraining = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionRequestedForTraining = false
         if (granted) {
-            if (permissionRequestedForTraining) {
-                permissionRequestedForTraining = false
-                micEnabled = false
-            } else startWithMicrophone()
+            startWithMicrophone()
         } else {
-            permissionRequestedForTraining = false
             micEnabled = false
         }
     }
@@ -367,8 +364,7 @@ class MainActivity : ComponentActivity() {
                     if (selectedTab != 2 && trainingRecordingHeld) {
                         trainingRecordingHeld = false
                         trainingCapturePending = false
-                        stopMic()
-                    } else if (selectedTab == 2 && micEnabled) {
+                        NeuroCoreBridge.setPushToTalkCapture(false)
                         stopMic()
                     }
                 }
