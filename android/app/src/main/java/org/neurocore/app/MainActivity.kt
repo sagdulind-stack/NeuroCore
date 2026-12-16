@@ -121,16 +121,20 @@ class MainActivity : ComponentActivity() {
             var dialogueContextDisplay by remember { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
-            var trainingAudioPreview by remember { mutableStateOf(shortArrayOf()) }
+            var trainingAudioPreview by remember {
+                mutableStateOf(TrainingAudioArchive.list(this@MainActivity).firstOrNull()?.let {
+                    runCatching { TrainingAudioArchive.read(this@MainActivity, it) }.getOrNull()
+                } ?: shortArrayOf())
+            }
             var trainingClipReviewVisible by remember { mutableStateOf(false) }
             var trainingAudioRevision by remember { mutableLongStateOf(0L) }
             var trainingCapturePending by remember { mutableStateOf(false) }
             var trainingRecordingHeld by remember { mutableStateOf(false) }
-            var recognizedSpeechText by remember { mutableStateOf("Ожидаю новую аудиозапись.") }
+            var recognizedSpeechText by remember { mutableStateOf(audioArchiveRecords.firstOrNull()?.transcript?.ifBlank { "Последняя запись загружена из архива. Расшифровка ещё не сохранена." } ?: "Ожидаю новую аудиозапись.") }
             var recognitionStatus by remember { mutableStateOf("Распознавание используется только во вкладке обучения слуху.") }
             var trainingAudioPlaying by remember { mutableStateOf(false) }
             var audioArchiveRecords by remember { mutableStateOf(TrainingAudioArchive.list(this@MainActivity)) }
-            var currentAudioRecordId by remember { mutableStateOf("") }
+            var currentAudioRecordId by remember { mutableStateOf(audioArchiveRecords.firstOrNull()?.id.orEmpty()) }
             var qwenTrainingStatus by remember { mutableStateOf("Qwen подключается только как отдельный офлайн-учитель.") }
             var qwenTrainingBusy by remember { mutableStateOf(false) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово или короткую фразу отдельно, подожди около полсекунды тишины, введи её написание и обучи мозг.") }
@@ -332,6 +336,10 @@ class MainActivity : ComponentActivity() {
                                         runOnUiThread { recognitionStatus = status }
                                     }
                                     recognizedSpeechText = recognized.ifBlank { "Не удалось уверенно распознать слово." }
+                                    currentAudioRecordId.takeIf { it.isNotBlank() }?.let {
+                                        TrainingAudioArchive.setTranscript(this@MainActivity, it, recognizedSpeechText)
+                                        audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
+                                    }
                                     recognitionStatus = if (recognized.isBlank()) "Распознавание завершено без результата. Введи письменную форму вручную."
                                         else "Распознано локально моделью GigaAM-v3. Проверь результат и введи правильную форму во втором поле."
                                 } catch (error: Exception) {
