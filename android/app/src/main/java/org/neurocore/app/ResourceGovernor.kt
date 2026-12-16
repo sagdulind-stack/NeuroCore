@@ -67,6 +67,7 @@ class ResourceGovernor(private val context: Context) {
     /** Qwen's RAM has already been allocated; do not require the pre-load free-RAM reserve again. */
     fun mayContinueLoadedTeacher(s: ResourceSnapshot): Boolean =
         !s.lowMemory &&
+            s.availableRamMb >= minimumFreeRamMb &&
             s.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
             s.freeStorageMb >= minimumFreeStorageMb &&
             (s.batteryPercent < 0 || s.batteryPercent >= 15 || s.charging)
