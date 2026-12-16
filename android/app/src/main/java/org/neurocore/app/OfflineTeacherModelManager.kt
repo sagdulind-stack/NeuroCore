@@ -25,7 +25,8 @@ data class TeacherEvaluation(
     val explanation: String,
     val improvedAnswer: String,
     val followUpQuestion: String = "",
-    val followUpAnswer: String = ""
+    val followUpAnswer: String = "",
+    val runtimeError: Boolean = false
 )
 
 data class OfflineTeacherDownloadState(
@@ -196,15 +197,24 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             )
             return@withContext false
         }
+        if (state.value.ready) return@withContext true
         mutableState.value = state.value.copy(loading = true, message = "Загрузка Qwen в оперативную память…")
         val loaded = OfflineTeacherRuntime.load(modelFile.absolutePath)
+        val tested = loaded && OfflineTeacherRuntime.generate(
+            "Ответь одним коротким словом: готов.", 64
+        ).isNotBlank()
+        if (loaded && !tested) OfflineTeacherRuntime.unload()
         mutableState.value = state.value.copy(
             installed = true,
-            ready = loaded,
+            ready = tested,
             loading = false,
-            message = if (loaded) "Qwen3 1.7B готов к работе офлайн." else "Не удалось запустить Qwen. Проверь свободную память устройства."
+            message = when {
+                tested -> "Qwen3 1.7B загружен и прошёл проверку генерации."
+                loaded -> "Qwen загрузился, но не смог сгенерировать тестовый ответ. Модель выгружена."
+                else -> "Не удалось запустить Qwen. Проверь свободную память устройства."
+            }
         )
-        loaded
+        tested
     }
 
     suspend fun generateChat(
@@ -230,7 +240,13 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         val prompt = "Подготовь учебный материал для NeuroCore по предметам: $subjectText. " +
             "Верни только JSON в формате {\"lessons\":[{\"subject\":\"название предмета\",\"question\":\"короткий вопрос для проверки\",\"answer\":\"точный ответ с кратким объяснением\"}]}. " +
             "Сделай 4-6 качественных карточек, по возможности распределив их между предметами. Факты должны быть корректными, ответы самодостаточными. Не используй Markdown."
-        OfflineTeacherRuntime.generate(prompt, 1100)
+        val raw = OfflineTeacherRuntime.generate(prompt, 1100).trim()
+        if (raw.isBlank()) {
+            OfflineTeacherRuntime.unload()
+            mutableState.value = state.value.copy(ready = false, loading = false,
+                message = "Qwen не смог подготовить урок. Учитель выгружен; запусти его заново.")
+        }
+        raw
     }
 
     /**
@@ -254,6 +270,15 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             "Вопрос: " + question.take(700) + "\nЭталон: " + expectedAnswer.take(1000) +
             "\nОтвет NeuroCore: " + neuroCoreAnswer.take(1000)
         val raw = OfflineTeacherRuntime.generate(prompt, 420).trim()
+        if (raw.isBlank()) {
+            OfflineTeacherRuntime.unload()
+            mutableState.value = state.value.copy(ready = false, loading = false,
+                message = "Qwen перестал отвечать во время проверки. Учитель выгружен; карточка не засчитывается.")
+            return@withContext TeacherEvaluation(
+                false, "Qwen не вернул результат проверки. Обучение остановлено; запусти учителя заново.",
+                expectedAnswer, runtimeError = true
+            )
+        }
         runCatching {
             val first = raw.indexOf('{')
             val last = raw.lastIndexOf('}')
@@ -267,7 +292,13 @@ class OfflineTeacherModelManager private constructor(context: Context) {
                 followUpAnswer = json.optString("follow_up_answer").trim()
             )
         }.getOrElse {
-            TeacherEvaluation(false, "Учитель не смог надёжно проверить ответ. Повторим объяснение.", expectedAnswer)
+            OfflineTeacherRuntime.unload()
+            mutableState.value = state.value.copy(ready = false, loading = false,
+                message = "Qwen вернул некорректный результат проверки. Учитель выгружен.")
+            TeacherEvaluation(
+                false, "Qwen вернул некорректный формат проверки. Обучение остановлено; карточка не засчитана.",
+                expectedAnswer, runtimeError = true
+            )
         }
     }
 

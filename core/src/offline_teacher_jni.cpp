@@ -47,9 +47,10 @@ Java_org_neurocore_app_OfflineTeacherRuntime_nativeLoad(JNIEnv * env, jobject, j
     if (!gTeacherModel) return JNI_FALSE;
 
     auto contextParams = llama_context_default_params();
+    // Keep inference buffers bounded while allowing full grading prompts.
     contextParams.n_ctx = 2048;
-    contextParams.n_batch = 512;
-    contextParams.n_ubatch = 512;
+    contextParams.n_batch = 1536;
+    contextParams.n_ubatch = 256;
     contextParams.n_threads = std::clamp(static_cast<int>(threads), 2, 6);
     contextParams.n_threads_batch = contextParams.n_threads;
     contextParams.offload_kqv = false;
@@ -59,7 +60,11 @@ Java_org_neurocore_app_OfflineTeacherRuntime_nativeLoad(JNIEnv * env, jobject, j
         return JNI_FALSE;
     }
     gTeacherVocab = llama_model_get_vocab(gTeacherModel);
-    return gTeacherVocab ? JNI_TRUE : JNI_FALSE;
+    if (!gTeacherVocab) {
+        unloadTeacherLocked();
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -77,7 +82,9 @@ Java_org_neurocore_app_OfflineTeacherRuntime_nativeGenerate(JNIEnv * env, jobjec
     const int32_t needed = llama_tokenize(gTeacherVocab, formatted.c_str(),
         static_cast<int32_t>(formatted.size()), nullptr, 0, true, true);
     const int32_t tokenCapacity = -needed;
-    if (tokenCapacity <= 0 || tokenCapacity > 480) return env->NewStringUTF("");
+    // Qwen's grading prompt includes the question, reference and student answer.
+    // 480 tokens silently rejected normal evaluation prompts.
+    if (tokenCapacity <= 0 || tokenCapacity > 1536) return env->NewStringUTF("");
     std::vector<llama_token> tokens(static_cast<size_t>(tokenCapacity));
     const int32_t tokenCount = llama_tokenize(gTeacherVocab, formatted.c_str(),
         static_cast<int32_t>(formatted.size()), tokens.data(), tokenCapacity, true, true);
@@ -94,7 +101,13 @@ Java_org_neurocore_app_OfflineTeacherRuntime_nativeGenerate(JNIEnv * env, jobjec
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string output;
-    const int limit = std::clamp(static_cast<int>(maxTokens), 64, 1400);
+    const int availableContext = 2048 - tokenCount - 8;
+    if (availableContext <= 0) {
+        llama_sampler_free(sampler);
+        return env->NewStringUTF("");
+    }
+    const int limit = std::clamp(
+        std::min(static_cast<int>(maxTokens), availableContext), 1, 1400);
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, gTeacherContext, -1);
         if (llama_vocab_is_eog(gTeacherVocab, token)) break;

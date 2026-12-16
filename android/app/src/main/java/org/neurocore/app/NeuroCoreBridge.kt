@@ -6,6 +6,8 @@ object NeuroCoreBridge {
     private val loaded = try { System.loadLibrary("neurocore"); true }
         catch (_: UnsatisfiedLinkError) { false }
 
+    fun isLoaded(): Boolean = loaded
+
     external fun nativeTeachRecentSegment(label: String, written: String): Long
     external fun nativeRecentSegmentStatus(): String
     external fun nativeRecognizeRecentSegment(): String

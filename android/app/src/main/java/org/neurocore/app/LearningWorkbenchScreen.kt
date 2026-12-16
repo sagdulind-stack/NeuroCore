@@ -1,6 +1,8 @@
 package org.neurocore.app
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -84,12 +86,29 @@ fun LearningWorkbenchScreen() {
     val teacherManager = remember { OfflineTeacherModelManager.get(context.applicationContext) }
     val teacherState by teacherManager.state.collectAsState()
     var brainReady by remember { mutableStateOf(false) }
+    var brainStatus by remember { mutableStateOf("Запускаю основной импульсный мозг…") }
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
-            if (BrainService.currentBrainRunning) true
-            else BrainStateStore.load(context) != BrainStateStore.LoadResult.RECOVERY_REQUIRED
+            if (!NeuroCoreBridge.isLoaded()) return@withContext false
+            if (!BrainService.currentBrainRunning) {
+                val started = runCatching {
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, BrainService::class.java).setAction(BrainService.START_BRAIN)
+                    )
+                }.isSuccess
+                if (!started) return@withContext false
+                var waitCount = 0
+                while (!BrainService.currentBrainRunning && waitCount < 100) {
+                    Thread.sleep(100)
+                    waitCount++
+                }
+            }
+            BrainService.currentBrainRunning
         }
         brainReady = loaded
+        brainStatus = if (loaded) "Основной импульсный мозг запущен и подключён к общей памяти."
+            else "Основной NeuroCore не запустился. Обучение недоступно; проверь запуск мозга и состояние его памяти."
         teacherManager.refresh()
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
@@ -125,6 +144,7 @@ fun LearningWorkbenchScreen() {
 
     suspend fun teachSequence(prompt: String, response: String): Boolean =
         withContext(Dispatchers.IO) {
+            if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) return@withContext false
             val trained = NeuroCoreBridge.teachTextSequence(prompt, response, brainStateFile.absolutePath) > 0
             trained && BrainStateStore.save(context)
         }
@@ -137,8 +157,18 @@ fun LearningWorkbenchScreen() {
         }
         var attempt = card.teacherAttempts
         while (!teacherStopRequested) {
+            if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) {
+                teacherProgress = "Основной NeuroCore остановился. Карточка не засчитана; запусти основной мозг и повтори."
+                teacherStopRequested = true
+                return false
+            }
+            if (!teacherManager.state.value.ready) {
+                teacherProgress = "Офлайн-учитель Qwen не готов. Карточка не засчитана."
+                teacherStopRequested = true
+                return false
+            }
             val snapshot = withContext(Dispatchers.IO) { resourceGovernor.snapshot() }
-            if (!resourceGovernor.mayRunTraining(snapshot)) {
+            if (!resourceGovernor.mayContinueLoadedTeacher(snapshot)) {
                 teacherProgress = "Обучение «" + card.subject + "» приостановлено: телефон бережёт память, заряд и температуру. Продолжение автоматически через 15 секунд."
                 delay(15_000)
                 continue
@@ -160,6 +190,11 @@ fun LearningWorkbenchScreen() {
             }
             teacherProgress = "Карточка «" + card.subject + "»: Qwen проверяет ответ…"
             val evaluation = teacherManager.evaluateStudentAnswer(card.question, card.answer, studentAnswer)
+            if (evaluation.runtimeError || !teacherManager.state.value.ready) {
+                teacherProgress = evaluation.explanation.ifBlank { "Qwen перестал отвечать. Обучение остановлено, карточка не засчитана." }
+                teacherStopRequested = true
+                return false
+            }
             var passed = studentAnswer.isNotBlank() && evaluation.correct
             var explanation = evaluation.explanation
             var corrected = evaluation.improvedAnswer.ifBlank { card.answer }
@@ -173,6 +208,11 @@ fun LearningWorkbenchScreen() {
                 val followUpCheck = teacherManager.evaluateStudentAnswer(
                     evaluation.followUpQuestion, evaluation.followUpAnswer, followUpResponse
                 )
+                if (followUpCheck.runtimeError || !teacherManager.state.value.ready) {
+                    teacherProgress = followUpCheck.explanation.ifBlank { "Qwen перестал отвечать при дополнительной проверке." }
+                    teacherStopRequested = true
+                    return false
+                }
                 passed = followUpResponse.isNotBlank() && followUpCheck.correct
                 if (!passed) {
                     explanation = followUpCheck.explanation
@@ -284,6 +324,7 @@ fun LearningWorkbenchScreen() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (teacherBusy) "Qwen готовит урок…" else "Обучить NeuroCore выбранным предметам") }
                         OutlinedButton(
+                            enabled = !teacherBusy,
                             onClick = { teacherManager.unloadTeacher(); teacherStatus = "Учитель выгружен из оперативной памяти." },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Выгрузить учителя из памяти") }
@@ -316,6 +357,7 @@ fun LearningWorkbenchScreen() {
             }
         }
         Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
+        Text(brainStatus, style = MaterialTheme.typography.bodySmall)
         if (teacherState.ready) {
             Button(
                 enabled = brainReady && cards.isNotEmpty() && (!teacherBusy || !teacherStopRequested),
@@ -329,20 +371,35 @@ fun LearningWorkbenchScreen() {
                     scope.launch {
                         var passed = 0
                         var failed = 0
-                        val snapshot = cards.toList()
-                        snapshot.forEachIndexed { index, card ->
-                            if (teacherStopRequested) return@forEachIndexed
-                            teacherProgress = "Qwen обучает по карточкам: " + (index + 1) + "/" + snapshot.size
-                            if (runTeacherCycle(card)) passed++ else failed++
+                        try {
+                            val snapshot = cards.filter { !it.teacherMastered }
+                            if (snapshot.isEmpty()) {
+                                teacherStatus = "Все карточки уже освоены NeuroCore. Новое обучение не требуется."
+                            } else {
+                                snapshot.forEachIndexed { index, card ->
+                                    if (teacherStopRequested) return@forEachIndexed
+                                    if (!teacherManager.state.value.ready) {
+                                        teacherStopRequested = true
+                                        teacherProgress = "Qwen больше не отвечает. Остановил очередь; незавершённые карточки не засчитаны."
+                                        return@forEachIndexed
+                                    }
+                                    teacherProgress = "Qwen обучает по карточкам: " + (index + 1) + "/" + snapshot.size
+                                    if (runTeacherCycle(card)) passed++ else failed++
+                                }
+                                persist()
+                                teacherStatus = "Выучено самим NeuroCore: " + cards.count { it.teacherMastered } +
+                                    " из " + cards.size + ". Осталось в очереди: " + cards.count { !it.teacherMastered } +
+                                    ". Ошибочные карточки не засчитываются. Подтверждено в этом запуске: " + passed +
+                                    "; не завершено: " + failed + "."
+                            }
+                        } catch (error: Exception) {
+                            teacherStatus = "Обучение аварийно остановлено: " + (error.message ?: error.javaClass.simpleName) +
+                                ". Карточки не засчитаны без проверки."
+                        } finally {
+                            if (!teacherStopRequested) teacherProgress = ""
+                            teacherBusy = false
+                            teacherStopRequested = false
                         }
-                        persist()
-                        teacherStatus = "Выучено самим NeuroCore: " + cards.count { it.teacherMastered } +
-                            " из " + cards.size + ". Осталось в очереди: " + cards.count { !it.teacherMastered } +
-                            ". Ошибочные карточки не засчитываются и остаются для повторного обучения. Подтверждено в этом запуске: " + passed +
-                            "; не завершено: " + failed + "."
-                        if (!teacherStopRequested) teacherProgress = ""
-                        teacherBusy = false
-                        teacherStopRequested = false
                     }
                     }
                 },
