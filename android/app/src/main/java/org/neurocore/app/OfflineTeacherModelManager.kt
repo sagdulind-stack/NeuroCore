@@ -267,7 +267,9 @@ class OfflineTeacherModelManager private constructor(context: Context) {
      */
     suspend fun generateCourseOutline(subject: String): String = withContext(Dispatchers.IO) {
         if (!state.value.ready) return@withContext ""
-        val prompt = "Составь подробную последовательную учебную программу по предмету «" + subject.take(100) + "» " +
+        val research = TeacherInternetResearch.search(subject + " полный школьный курс основные разделы", 8)
+        val prompt = "Ты учитель с доступом к интернет-справке. Используй её для проверки полноты и точности курса, не копируй статьи дословно. Источники могут быть неполными.\nИСТОЧНИКИ:\n" + research.take(8500) + "\n" +
+            "Составь подробную последовательную учебную программу по предмету «" + subject.take(100) + "» " +
             "от абсолютного нуля до завершения полного школьного курса, включая начальный, базовый, средний и углублённый уровни. " +
             "Не сокращай программу до обзорных тем: перечисли 20-24 самостоятельных раздела в логическом порядке. " +
             "Покрой все основные области предмета, определения, методы, практические навыки, типовые и нестандартные задачи, " +
@@ -292,7 +294,9 @@ class OfflineTeacherModelManager private constructor(context: Context) {
      */
     suspend fun generateUnitLesson(unit: CourseUnit): String = withContext(Dispatchers.IO) {
         if (!state.value.ready) return@withContext ""
-        val prompt = "Ты офлайн-учитель. Подготовь урок для NeuroCore по предмету «" +
+        val research = TeacherInternetResearch.search(unit.subject + " " + unit.title + " " + unit.objectives, 6)
+        val prompt = "Ты Qwen-учитель. Приложение предоставило интернет-справку для проверки материала. Не копируй статьи дословно и не выдумывай факты при нехватке источников.\nИСТОЧНИКИ:\n" + research.take(6500) + "\n" +
+            "Ты офлайн-учитель. Подготовь урок для NeuroCore по предмету «" +
             unit.subject.take(100) + "», раздел «" + unit.title.take(160) + "». Цели: " +
             unit.objectives.take(900) + ". Ученик начинает с нуля и не знает терминов. " +
             "Сначала дай ясное объяснение с несколькими примерами в поле lesson, затем сформулируй проверочный вопрос " +
