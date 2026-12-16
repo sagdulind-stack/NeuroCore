@@ -162,6 +162,10 @@ fun LearningWorkbenchScreen() {
     fun persist() { store.save(cards.toList()) }
     fun persistCoursePlan() { coursePlanStore.save(courseUnits) }
     fun unitIsMastered(unit: CourseUnit): Boolean {
+        // The first three language units require genuine, distinct microphone samples
+        // labelled with all 33 Russian letters; Qwen text exercises cannot fake this.
+        if (unit.kind == "language" && unit.order <= 3 &&
+            LanguageAudioProgress.count(appContext) < 33) return false
         val unitCards = cards.filter { it.unitId == unit.id }
         return unitCards.isNotEmpty() && unitCards.all { it.teacherMastered }
     }
@@ -322,6 +326,10 @@ fun LearningWorkbenchScreen() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Добавить начальное обучение языку с нуля") }
+                        Text(
+                            "Важно: первые три языковых раздела не засчитываются по текстовым карточкам. Нужно обучить слуховую систему реальными записями через вкладку «Обучение слуху» и подписать отдельный аудиопример каждой из 33 русских букв. Сейчас собрано: ${LanguageAudioProgress.count(appContext)}/33.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         Button(
                             enabled = brainReady && !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
                             onClick = {
@@ -560,7 +568,9 @@ fun LearningWorkbenchScreen() {
                     Text(
                         (if (mastered) "✓ " else if (count == 0) "○ " else "◷ ") +
                             unit.order + ". " + unit.title +
-                            if (count == 0) " · материал ещё не подготовлен" else " · " +
+                            if (unit.kind == "language" && unit.order <= 3 && LanguageAudioProgress.count(appContext) < 33)
+                                " · аудио-буквы: ${LanguageAudioProgress.count(appContext)}/33"
+                            else if (count == 0) " · материал ещё не подготовлен" else " · " +
                                 cards.count { it.unitId == unit.id && it.teacherMastered } + "/$count карточек",
                         style = MaterialTheme.typography.bodySmall
                     )
