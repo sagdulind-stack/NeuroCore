@@ -555,10 +555,6 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeSetPushToTalkCapture(JNIEnv*, jobje
             gCurrentUtteranceSegments.push_back(std::move(sequence));
             while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
         }
-        if (!gLastUtteranceCue.empty()) {
-            gRecentUtterances.push_back(gLastUtteranceCue);
-            while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
-        }
         if (gCurrentUtteranceSegments.empty() && !gLastUtteranceCue.empty()) {
             gCurrentUtteranceSegments.push_back({acousticPattern(gLastUtteranceCue)});
             gRecentAcousticSegments.push_back(gCurrentUtteranceSegments.back());
