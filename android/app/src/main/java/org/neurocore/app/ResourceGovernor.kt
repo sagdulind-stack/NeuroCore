@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.launch
 import java.io.File
 
 data class ResourceSnapshot(
@@ -76,14 +78,58 @@ class ResourceGovernor(private val context: Context) {
 @Composable
 fun ResourceSettingsScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val governor = remember { ResourceGovernor(context.applicationContext) }
+    val teacher = remember { OfflineTeacherModelManager.get(context.applicationContext) }
+    val teacherState by teacher.state.collectAsState()
     var snapshot by remember { mutableStateOf(governor.snapshot()) }
     var refresh by remember { mutableIntStateOf(0) }
     var minRam by remember { mutableFloatStateOf(governor.minimumFreeRamMb.toFloat()) }
     var minStorage by remember { mutableFloatStateOf(governor.minimumFreeStorageMb.toFloat()) }
     LaunchedEffect(refresh) { snapshot = governor.snapshot() }
+    LaunchedEffect(Unit) { teacher.refresh() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Ресурсы NeuroCore", style = MaterialTheme.typography.headlineSmall)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Офлайн-учитель Qwen3 1.7B", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        teacherState.ready -> "Qwen запущен и готов обучать."
+                        teacherState.loading -> "Qwen загружается в оперативную память…"
+                        teacherState.downloading -> "Скачивание Qwen: ${(teacherState.progress * 100).toInt()}%"
+                        teacherState.installed -> "Модель установлена, но сам Qwen ещё не запущен."
+                        else -> "Модель Qwen ещё не установлена."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (teacherState.downloading) LinearProgressIndicator(progress = { teacherState.progress }, modifier = Modifier.fillMaxWidth())
+                if (teacherState.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (teacherState.message.isNotBlank()) Text(teacherState.message, style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = {
+                        if (teacherState.installed) {
+                            scope.launch { teacher.loadTeacher() }
+                        } else {
+                            teacher.startDownload()
+                        }
+                    },
+                    enabled = !teacherState.loading && !teacherState.downloading && !teacherState.ready,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (teacherState.installed) "Запустить Qwen" else "Скачать модель Qwen")
+                }
+                if (teacherState.ready) {
+                    OutlinedButton(onClick = { teacher.unloadTeacher() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Остановить Qwen")
+                    }
+                }
+                Text(
+                    "Сначала скачай модель (если её ещё нет), затем отдельно нажми «Запустить Qwen». После этого переходи в «Обучение слуху» и нажимай «Обучить».",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
         Text("Свободная RAM: ${snapshot.availableRamMb} МБ")
         Text("Лимит heap приложения Android: ${snapshot.appHeapLimitMb} МБ")
         Text("Занято на разделе накопителя: ${snapshot.usedStorageMb} МБ")
