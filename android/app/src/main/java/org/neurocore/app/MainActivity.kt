@@ -637,27 +637,21 @@ class MainActivity : ComponentActivity() {
                                     })
                                 }
                             ) { Text(if (trainingRecordingHeld) "Отпусти кнопку, чтобы сохранить" else "Удерживай, чтобы записать") }
-                            if (trainingAudioPreview.isNotEmpty()) {
-                                Card(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Результат последней записи", style = MaterialTheme.typography.titleMedium)
-                                        val durationMs = trainingAudioPreview.size * 1000L / 16000L
-                                        Text("Запись готова · ${"%.2f".format(durationMs / 1000.0)} сек. · моно · 16 кГц")
-                                        OutlinedTextField(
-                                            value = recognizedSpeechText,
-                                            onValueChange = {},
-                                            readOnly = true,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            label = { Text("Что распознала модель в аудиозаписи") },
-                                            supportingText = { Text(recognitionStatus) }
-                                        )
-                                        Text("Аудиозапись №$trainingAudioRevision · ${trainingAudioPreview.size} отсчётов · ${"%.2f".format(durationMs / 1000.0)} секунды · моно 16 кГц",
-                                            style = MaterialTheme.typography.bodySmall)
-                                        Text(
-                                            "Что получает NeuroCore: исходный звук, преобразованный в ${cue.size} нейронных импульсных признаков. Текст GigaAM показывается отдельно и не подменяет звук.",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        OutlinedButton(enabled = !trainingAudioPlaying, onClick = {
+                            val hasTrainingRecording = trainingAudioPreview.isNotEmpty()
+                            val recordingDurationMs = trainingAudioPreview.size * 1000L / 16000L
+
+                            // Отдельное меню №1: оригинальная аудиозапись и её прослушивание.
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("1. Моя аудиозапись", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        if (hasTrainingRecording) "Запись сохранена · ${"%.2f".format(recordingDurationMs / 1000.0)} сек. · моно · 16 кГц"
+                                        else "Здесь появится оригинальная запись после того, как ты произнесёшь звук и отпустишь кнопку записи.",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    OutlinedButton(
+                                        enabled = hasTrainingRecording && !trainingAudioPlaying,
+                                        onClick = {
                                             val sampleCopy = trainingAudioPreview.copyOf()
                                             uiScope.launch {
                                                 trainingAudioPlaying = true
@@ -678,11 +672,30 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 } finally { trainingAudioPlaying = false }
                                             }
-                                        }) { Text(if (trainingAudioPlaying) "Воспроизведение…" else "Прослушать запись") }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (trainingAudioPlaying) "Воспроизведение…" else "Прослушать мою запись") }
+                                    if (hasTrainingRecording) {
+                                        Text("Запись №$trainingAudioRevision · ${trainingAudioPreview.size} отсчётов", style = MaterialTheme.typography.bodySmall)
+                                        Text("NeuroCore получает исходный звуковой сигнал и ${cue.size} импульсных признаков.", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
-                            } else if (trainingCapturePending || trainingRecordingHeld) {
-                                Text("Результат распознавания появится здесь после завершения записи.", style = MaterialTheme.typography.bodySmall)
+                            }
+
+                            // Отдельное меню №2: текстовое представление той же записи от GigaAM-v3.
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("2. Что я произнёс (распознавание буквами)", style = MaterialTheme.typography.titleMedium)
+                                    OutlinedTextField(
+                                        value = if (hasTrainingRecording || trainingCapturePending || trainingRecordingHeld) recognizedSpeechText else "После записи модель преобразует произнесённую речь в текст, и он появится здесь.",
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Распознанный текст — только просмотр") },
+                                        supportingText = { Text(recognitionStatus) }
+                                    )
+                                    Text("Текст выводится моделью GigaAM-v3 из этой записи. Он не подменяет звуковой образ, на котором учится NeuroCore.", style = MaterialTheme.typography.bodySmall)
+                                }
                             }
 
                             // Поле и кнопка всегда остаются на экране. Кнопка активируется
