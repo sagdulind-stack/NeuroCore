@@ -23,20 +23,23 @@ class CoursePlanStore(context: Context) {
 
     @Synchronized
     fun load(): List<CourseUnit> = runCatching {
-        if (!file.isFile) return emptyList()
-        val p = Properties().apply { file.inputStream().use(::load) }
-        val count = (p.getProperty("count") ?: "0").toInt().coerceIn(0, 1000)
-        (0 until count).mapNotNull { i ->
-            val subject = p.getProperty("$i.subject") ?: return@mapNotNull null
-            val title = p.getProperty("$i.title") ?: return@mapNotNull null
-            CourseUnit(
-                id = p.getProperty("$i.id") ?: UUID.randomUUID().toString(),
-                subject = subject,
-                title = title,
-                objectives = p.getProperty("$i.objectives") ?: "",
-                order = (p.getProperty("$i.order") ?: i.toString()).toIntOrNull() ?: i,
-                kind = p.getProperty("$i.kind") ?: "subject"
-            )
+        if (!file.isFile) {
+            emptyList()
+        } else {
+            val p = Properties().apply { file.inputStream().use(::load) }
+            val count = (p.getProperty("count") ?: "0").toInt().coerceIn(0, 1000)
+            (0 until count).mapNotNull { i ->
+                val subject = p.getProperty("$i.subject") ?: return@mapNotNull null
+                val title = p.getProperty("$i.title") ?: return@mapNotNull null
+                CourseUnit(
+                    id = p.getProperty("$i.id") ?: UUID.randomUUID().toString(),
+                    subject = subject,
+                    title = title,
+                    objectives = p.getProperty("$i.objectives") ?: "",
+                    order = (p.getProperty("$i.order") ?: i.toString()).toIntOrNull() ?: i,
+                    kind = p.getProperty("$i.kind") ?: "subject"
+                )
+            }
         }
     }.getOrDefault(emptyList())
 
