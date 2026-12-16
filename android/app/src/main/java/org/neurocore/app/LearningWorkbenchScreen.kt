@@ -373,6 +373,40 @@ fun LearningWorkbenchScreen() {
         }
         if (teacherState.trainingActive) Text("Фоновое обучение продолжается. Можно перейти в другие разделы; вернись сюда, чтобы увидеть обновлённый результат.")
         Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
+
+        val subjectProgress = cards.groupBy { it.subject }.toSortedMap()
+        if (subjectProgress.isNotEmpty()) {
+            Divider()
+            Text("Прогресс обучения по предметам", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Полоса показывает долю карточек этого предмета, которые NeuroCore прошёл и подтвердил в проверке Qwen. Это прогресс по уже добавленным материалам, а не процент всего предмета.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            subjectProgress.forEach { (subject, subjectCards) ->
+                val total = subjectCards.size
+                val completed = subjectCards.count { it.teacherMastered }
+                val progress = if (total == 0) 0f else completed.toFloat() / total.toFloat()
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(subject, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${(progress * 100).toInt()}% · $completed из $total",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = progress,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
         Text(BrainService.currentBrainError.ifBlank { brainStatus }, style = MaterialTheme.typography.bodySmall)
         if (teacherState.ready) {
             Button(
