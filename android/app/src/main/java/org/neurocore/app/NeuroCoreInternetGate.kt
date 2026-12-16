@@ -6,21 +6,34 @@ import android.content.Context
 object NeuroCoreInternetGate {
     data class Status(val unlocked: Boolean, val completedUnits: Int, val totalUnits: Int, val reason: String)
 
+    private val requiredSubjects = listOf(
+        "Математика", "Русский язык", "Литература", "Английский язык", "История",
+        "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика",
+        "Тело и мир", "Искусство и изображения"
+    )
+
     fun status(context: Context, units: List<CourseUnit>, cards: List<StudyCard>): Status {
-        val requiredSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Тело и мир", "Искусство и изображения")
+        // Use the persisted CourseUnit IDs; LanguageFoundationCurriculum.units() creates fresh IDs.
+        val expectedLanguageTitles = LanguageFoundationCurriculum.units().map { it.title }.toSet()
+        val languageUnits = units.filter { it.kind == "language" }
         val subjectUnits = units.filterNot { it.kind == "language" }
-        val required = LanguageFoundationCurriculum.units() + subjectUnits
-        if (required.isEmpty()) return Status(false, 0, 0, "Учебная программа ещё не создана.")
+        val languagePlanComplete = expectedLanguageTitles.all { title -> languageUnits.any { it.title == title } }
+        val required = languageUnits + subjectUnits
         val allSubjectPlansExist = requiredSubjects.all { subject -> subjectUnits.any { it.subject == subject } }
         val completed = required.count { unit ->
             val unitCards = cards.filter { it.unitId == unit.id }
-            val audioReady = unit.kind != "language" || unit.order > 3 || LanguageAudioProgress.count(context) >= 33
+            val audioReady = unit.kind != "language" || unit.order > 3 ||
+                LanguageAudioProgress.count(context) >= 33
             audioReady && unitCards.isNotEmpty() && unitCards.all { it.teacherMastered }
         }
-        val unlocked = allSubjectPlansExist && completed == required.size
-        return Status(unlocked, completed, required.size,
-            if (unlocked) "Все темы языковой основы и всех обязательных предметов освоены."
-            else "Интернет для NeuroCore закрыт: нужно создать программы всех 13 обязательных предметов и освоить все разделы. Сейчас освоено " + completed + " из " + required.size + " разделов.")
+        val total = expectedLanguageTitles.size + subjectUnits.size
+        val unlocked = languagePlanComplete && allSubjectPlansExist && completed == total
+        val reason = if (unlocked) {
+            "Все темы языковой основы и всех 13 обязательных предметов освоены."
+        } else {
+            "Интернет для NeuroCore закрыт: нужно добавить полную языковую программу, программы всех 13 предметов и подтвердить каждый раздел. Сейчас освоено $completed из $total разделов."
+        }
+        return Status(unlocked, completed, total, reason)
     }
 
     fun mayNeuroCoreUseInternet(context: Context, units: List<CourseUnit>, cards: List<StudyCard>): Boolean =
