@@ -19,9 +19,6 @@ object RussianSpeechRecognition {
     private const val MODEL_REPOSITORY =
         "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16/resolve/$MODEL_REVISION"
 
-    private val lock = Any()
-    @Volatile private var recognizer: OfflineRecognizer? = null
-
     suspend fun transcribe(
         context: Context,
         audio: ShortArray,
@@ -30,9 +27,7 @@ object RussianSpeechRecognition {
         require(audio.isNotEmpty()) { "Пустая аудиозапись." }
         val modelDir = File(context.filesDir, "speech_models/gigaam_v3_ru")
         val files = ensureModelFiles(modelDir, onStatus)
-        val activeRecognizer = synchronized(lock) {
-            recognizer ?: createRecognizer(files).also { recognizer = it }
-        }
+        val activeRecognizer = createRecognizer(files)
         val samples = FloatArray(audio.size) { audio[it] / 32768.0f }
         val stream = activeRecognizer.createStream()
         try {
@@ -41,6 +36,7 @@ object RussianSpeechRecognition {
             activeRecognizer.getResult(stream).text.trim()
         } finally {
             stream.release()
+            activeRecognizer.release()
             samples.fill(0f)
         }
     }
