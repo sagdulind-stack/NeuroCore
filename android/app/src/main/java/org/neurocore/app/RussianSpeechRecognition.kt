@@ -53,7 +53,7 @@ object RussianSpeechRecognition {
             throw IllegalStateException("Не удалось создать каталог модели.")
         }
         val specs = listOf(
-            Triple("encoder.int8.onnx", 220L * 1024L * 1024L, "акустическая модель"),
+            Triple("encoder.int8.onnx", 200L * 1024L * 1024L, "акустическая модель"),
             Triple("decoder.onnx", 3L * 1024L * 1024L, "декодер"),
             Triple("joiner.onnx", 1L * 1024L * 1024L, "связующий модуль"),
             Triple("tokens.txt", 8L * 1024L, "словарь токенов")
