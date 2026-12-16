@@ -15,7 +15,8 @@ data class CourseUnit(
     val title: String,
     val objectives: String,
     val order: Int,
-    val kind: String = "subject"
+    val kind: String = "subject",
+    val stage: String = "SCHOOL"
 )
 
 class CoursePlanStore(context: Context) {
@@ -37,7 +38,8 @@ class CoursePlanStore(context: Context) {
                     title = title,
                     objectives = p.getProperty("$i.objectives") ?: "",
                     order = (p.getProperty("$i.order") ?: i.toString()).toIntOrNull() ?: i,
-                    kind = p.getProperty("$i.kind") ?: "subject"
+                    kind = p.getProperty("$i.kind") ?: "subject",
+                    stage = p.getProperty("$i.stage") ?: "SCHOOL"
                 )
             }
         }
@@ -56,6 +58,7 @@ class CoursePlanStore(context: Context) {
                 setProperty("$i.objectives", unit.objectives)
                 setProperty("$i.order", unit.order.toString())
                 setProperty("$i.kind", unit.kind)
+                setProperty("$i.stage", unit.stage)
             }
         }
         val tmp = File(file.parentFile, "course_plan.tmp")
@@ -121,4 +124,16 @@ object LanguageAudioProgress {
     fun count(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getStringSet(KEY_LABELS, emptySet()).orEmpty().size
+}
+
+
+/** Full learning path from school foundations through professional practice. */
+object CourseLearningStages {
+    data class Stage(val id: String, val title: String, val instruction: String)
+    val all = listOf(
+        Stage("SCHOOL", "Школа", "Полный школьный курс: от начальных понятий до выпускного и углублённого уровня."),
+        Stage("COLLEGE", "Колледж / техникум", "Профессиональное среднее образование: профильные дисциплины, лабораторные и практические навыки."),
+        Stage("UNIVERSITY", "Институт / университет", "Высшее образование: фундаментальная теория, профильные дисциплины, доказательства, проекты и исследовательские методы."),
+        Stage("PROFESSION", "Работа и практика", "Профессиональная практика: реальные рабочие задачи, стандарты, инструменты, безопасность, проекты, диагностика ошибок и повышение квалификации.")
+    )
 }
