@@ -375,13 +375,19 @@ fun LearningWorkbenchScreen() {
                         Button(
                             enabled = brainReady && !teacherBusy && !teacherState.trainingActive && courseUnits.isNotEmpty(),
                             onClick = {
+                                val knownLanguageUnits = courseUnits.filter { it.kind == "language" }.map { it.title }.toSet()
+                                val missingLanguageUnits = LanguageFoundationCurriculum.units().filter { it.title !in knownLanguageUnits }
+                                if (missingLanguageUnits.isNotEmpty()) {
+                                    courseUnits = courseUnits + missingLanguageUnits
+                                    persistCoursePlan()
+                                }
                                 teacherBusy = true
                                 teacherStopRequested = false
                                 val started = teacherManager.launchPersistentTraining {
                                     var completedCards = 0
                                     var failedCards = 0
                                     try {
-                                        val orderedUnits = courseUnits.sortedWith(compareBy<CourseUnit> { it.subject }.thenBy { it.order })
+                                        val orderedUnits = courseUnits.sortedWith(compareBy<CourseUnit> { if (it.kind == "language") 0 else 1 }.thenBy { it.subject }.thenBy { it.order })
                                         orderedUnits.forEachIndexed { unitIndex, unit ->
                                             if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
                                             if (unitIsMastered(unit)) return@forEachIndexed
