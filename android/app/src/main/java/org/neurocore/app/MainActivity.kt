@@ -121,8 +121,9 @@ class MainActivity : ComponentActivity() {
             var dialogueContextDisplay by remember { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
+            val initialAudioArchive = remember { TrainingAudioArchive.list(this@MainActivity) }
             var trainingAudioPreview by remember {
-                mutableStateOf(TrainingAudioArchive.list(this@MainActivity).firstOrNull()?.let {
+                mutableStateOf(initialAudioArchive.firstOrNull()?.let {
                     runCatching { TrainingAudioArchive.read(this@MainActivity, it) }.getOrNull()
                 } ?: shortArrayOf())
             }
@@ -130,11 +131,11 @@ class MainActivity : ComponentActivity() {
             var trainingAudioRevision by remember { mutableLongStateOf(0L) }
             var trainingCapturePending by remember { mutableStateOf(false) }
             var trainingRecordingHeld by remember { mutableStateOf(false) }
-            var recognizedSpeechText by remember { mutableStateOf(audioArchiveRecords.firstOrNull()?.transcript?.ifBlank { "Последняя запись загружена из архива. Расшифровка ещё не сохранена." } ?: "Ожидаю новую аудиозапись.") }
+            var recognizedSpeechText by remember { mutableStateOf(initialAudioArchive.firstOrNull()?.transcript?.ifBlank { "Последняя запись загружена из архива. Расшифровка ещё не сохранена." } ?: "Ожидаю новую аудиозапись.") }
             var recognitionStatus by remember { mutableStateOf("Распознавание используется только во вкладке обучения слуху.") }
             var trainingAudioPlaying by remember { mutableStateOf(false) }
-            var audioArchiveRecords by remember { mutableStateOf(TrainingAudioArchive.list(this@MainActivity)) }
-            var currentAudioRecordId by remember { mutableStateOf(audioArchiveRecords.firstOrNull()?.id.orEmpty()) }
+            var audioArchiveRecords by remember { mutableStateOf(initialAudioArchive) }
+            var currentAudioRecordId by remember { mutableStateOf(initialAudioArchive.firstOrNull()?.id.orEmpty()) }
             var qwenTrainingStatus by remember { mutableStateOf("Qwen подключается только как отдельный офлайн-учитель.") }
             var qwenTrainingBusy by remember { mutableStateOf(false) }
             var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово или короткую фразу отдельно, подожди около полсекунды тишины, введи её написание и обучи мозг.") }
