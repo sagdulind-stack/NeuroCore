@@ -15,7 +15,8 @@ data class TrainingAudioRecord(
     val file: File,
     val sampleCount: Int,
     val createdAt: Long,
-    val label: String
+    val label: String,
+    val transcript: String
 ) {
     val durationMs: Long get() = sampleCount * 1000L / SAMPLE_RATE
     companion object { const val SAMPLE_RATE = 16000 }
@@ -52,7 +53,7 @@ object TrainingAudioArchive {
         }
         check(temp.renameTo(wav)) { "Не удалось сохранить аудиофайл в архив." }
         writeMetadata(context, id, now, samples.size, "")
-        return TrainingAudioRecord(id, wav, samples.size, now, "")
+        return TrainingAudioRecord(id, wav, samples.size, now, "", "")
     }
 
     @Synchronized
@@ -63,7 +64,7 @@ object TrainingAudioArchive {
                     val id = file.nameWithoutExtension
                     val values = readMetadata(context, id)
                     val count = ((file.length() - 44L).coerceAtLeast(0L) / 2L).toInt()
-                    TrainingAudioRecord(id, file, count, values.first ?: file.lastModified(), values.second)
+                    TrainingAudioRecord(id, file, count, values.first ?: file.lastModified(), values.second, values.third)
                 }.getOrNull()
             }.sortedByDescending { it.createdAt }
 
@@ -83,7 +84,14 @@ object TrainingAudioArchive {
     @Synchronized
     fun setLabel(context: Context, id: String, label: String): Boolean {
         val record = list(context).firstOrNull { it.id == id } ?: return false
-        writeMetadata(context, id, record.createdAt, record.sampleCount, label.trim())
+        writeMetadata(context, id, record.createdAt, record.sampleCount, label.trim(), record.transcript)
+        return true
+    }
+
+    @Synchronized
+    fun setTranscript(context: Context, id: String, transcript: String): Boolean {
+        val record = list(context).firstOrNull { it.id == id } ?: return false
+        writeMetadata(context, id, record.createdAt, record.sampleCount, record.label, transcript.trim())
         return true
     }
 
@@ -96,19 +104,19 @@ object TrainingAudioArchive {
         return audioDeleted
     }
 
-    private fun writeMetadata(context: Context, id: String, createdAt: Long, samples: Int, label: String) {
+    private fun writeMetadata(context: Context, id: String, createdAt: Long, samples: Int, label: String, transcript: String = "") {
         val target = File(directory(context), "$id.meta")
         val temp = File(directory(context), "$id.meta.tmp")
-        temp.writeText("$createdAt\n$samples\n" + label.replace("\\n", " "))
+        temp.writeText("$createdAt\n$samples\n" + label.replace("\\n", " ") + "\n" + transcript.replace("\\n", " "))
         if (target.exists()) target.delete()
         check(temp.renameTo(target)) { "Не удалось сохранить подпись записи." }
     }
 
-    private fun readMetadata(context: Context, id: String): Pair<Long?, String> {
+    private fun readMetadata(context: Context, id: String): Triple<Long?, String, String> {
         val file = File(directory(context), "$id.meta")
-        if (!file.isFile) return null to ""
+        if (!file.isFile) return Triple(null, "", "")
         val lines = file.readLines()
-        return lines.getOrNull(0)?.toLongOrNull() to lines.drop(2).joinToString("\n")
+        return Triple(lines.getOrNull(0)?.toLongOrNull(), lines.getOrNull(2).orEmpty(), lines.drop(3).joinToString("\n"))
     }
 
     private fun writeIntLE(out: RandomAccessFile, value: Int) {
