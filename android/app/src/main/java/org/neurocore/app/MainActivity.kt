@@ -497,6 +497,9 @@ class MainActivity : ComponentActivity() {
                                 val track = visualTrackInput.toLongOrNull() ?: 0L
                                 val id = if (visualRegionLabel.isNotBlank()) NeuroCoreBridge.teachVisualRegion(visualRegionLabel.trim(), track) else 0L
                                 val saved = id > 0L && BrainStateStore.save(this@MainActivity)
+                                if (saved) LanguageAudioProgress.record(
+                                    this@MainActivity, writtenForm.trim().ifBlank { label }
+                                )
                                 storageMessage = BrainStateStore.status(this@MainActivity)
                                 teachingMessage = if (saved) "Визуальная область обучена как «" + visualRegionLabel.trim() + "» (№" + id + ")."
                                     else "Не удалось обучить область: проверь ID активного трека и подпись."
@@ -605,6 +608,9 @@ class MainActivity : ComponentActivity() {
                                             cue = intArrayOf()
                                             memorySummary = NeuroCoreBridge.memorySummary()
                                             val persisted = BrainStateStore.save(this@MainActivity)
+                                            if (persisted && soundId > 0L) {
+                                                LanguageAudioProgress.record(this@MainActivity, writtenForm.trim())
+                                            }
                                             storageMessage = BrainStateStore.status(this@MainActivity)
                                             if (!persisted) {
                                                 "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
