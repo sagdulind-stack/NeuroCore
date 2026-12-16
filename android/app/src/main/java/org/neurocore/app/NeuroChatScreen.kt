@@ -379,7 +379,9 @@ fun NeuroChatScreen(
                                 TextButton(onClick = {
                                     scope.launch {
                                         val saved = withContext(Dispatchers.IO) {
-                                            NeuroCoreBridge.teachTextSequence(message.question, message.text) > 0 && BrainStateStore.save(context)
+                                            val learned = NeuroCoreBridge.teachTextSequence(message.question, message.text)
+                                            val saved = learned > 0 && BrainStateStore.save(context)
+                                            learned == message.text.codePointCount(0, message.text.length) && saved
                                         }
                                         messages = messages.map {
                                             if (it.id == message.id) it.copy(learned = saved,
