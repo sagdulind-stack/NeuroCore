@@ -655,6 +655,10 @@ class MainActivity : ComponentActivity() {
                                         )
                                         Text("Аудиозапись №$trainingAudioRevision · ${trainingAudioPreview.size} отсчётов · ${"%.2f".format(durationMs / 1000.0)} секунды · моно 16 кГц",
                                             style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            "Что получает NeuroCore: исходный звук, преобразованный в ${cue.size} нейронных импульсных признаков. Текст GigaAM показывается отдельно и не подменяет звук.",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
                                         OutlinedButton(enabled = trainingAudioPreview.isNotEmpty() && !trainingAudioPlaying, onClick = {
                                             val sampleCopy = trainingAudioPreview.copyOf()
                                             uiScope.launch {
