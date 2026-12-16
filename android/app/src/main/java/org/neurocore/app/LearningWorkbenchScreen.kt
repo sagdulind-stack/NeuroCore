@@ -505,7 +505,11 @@ fun LearningWorkbenchScreen() {
                                 if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (teacherBusy) "Qwen готовит урок…" else "Обучить NeuroCore выбранным предметам") }
+                        ) { Text(if (teacherBusy) "Qwen готовит карточки…" else "Создать и обучить дополнительные карточки") }
+                        Text(
+                            "Это короткий дополнительный набор. Полный курс создаётся отдельно через «Составить полные программы выбранных предметов».",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         OutlinedButton(
                             enabled = !teacherBusy && !teacherState.trainingActive,
                             onClick = { teacherManager.unloadTeacher(); teacherStatus = "Учитель выгружен из оперативной памяти." },
