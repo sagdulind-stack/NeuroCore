@@ -475,10 +475,77 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeSetPushToTalkCapture(JNIEnv*, jobje
     gLastUtteranceCue.clear();
     for (const auto& bin : gUtteranceCue)
         gLastUtteranceCue.insert(gLastUtteranceCue.end(), bin.begin(), bin.end());
+
+    // If the speech detector missed a quiet/short utterance, derive an acoustic
+    // impulse sequence directly from the exact PCM clip the user will review.
+    // This keeps the training path usable without treating the ASR transcript
+    // as ground truth.
+    if (gLastUtteranceCue.empty() && !gLastUtterancePcm.empty()) {
+        std::vector<neurocore::AcousticPattern> rawSequence;
+        rawSequence.reserve((gLastUtterancePcm.size() + 319U) / 320U);
+        for (std::size_t offset = 0, frameIndex = 0;
+             offset < gLastUtterancePcm.size(); offset += 320U, ++frameIndex) {
+            const std::size_t count = std::min<std::size_t>(320U, gLastUtterancePcm.size() - offset);
+            std::vector<float> frame(count);
+            double energy = 0.0;
+            std::size_t zeroCrossings = 0;
+            for (std::size_t i = 0; i < count; ++i) {
+                frame[i] = static_cast<float>(gLastUtterancePcm[offset + i]) / 32768.0F;
+                energy += static_cast<double>(frame[i]) * frame[i];
+                if (i > 0 && ((frame[i - 1] < 0.0F && frame[i] >= 0.0F) ||
+                              (frame[i - 1] >= 0.0F && frame[i] < 0.0F))) ++zeroCrossings;
+            }
+            const float rms = static_cast<float>(std::sqrt(energy / std::max<std::size_t>(1, count)));
+            const std::size_t binIndex = std::min<std::size_t>(7, frameIndex / 8U);
+            const auto events = gAuditory.processFrame(frame.data(), count);
+            neurocore::AcousticPattern pattern{};
+            for (const auto& event : events) {
+                if (event.channel < pattern.spectrum.size()) {
+                    pattern.spectrum[event.channel] = std::max(pattern.spectrum[event.channel], event.strength);
+                    const auto id = static_cast<neurocore::NeuronId>(binIndex * 24U + event.channel);
+                    gLastUtteranceCue.push_back(id);
+                    gBrain->enqueueInputSpike(id, std::clamp(event.strength * 2.0F, 0.1F, 2.0F));
+                }
+                if (event.pitchConfidence > pattern.pitchConfidence) {
+                    pattern.pitchHz = event.pitchHz;
+                    pattern.pitchConfidence = event.pitchConfidence;
+                }
+                pattern.onset = std::max(pattern.onset, event.onsetStrength);
+            }
+            if (events.empty()) {
+                const float logEnergy = std::clamp((std::log10(rms + 0.00001F) + 5.0F) / 5.0F, 0.0F, 0.999F);
+                const auto energyBand = static_cast<std::uint32_t>(logEnergy * 24.0F);
+                const auto id = static_cast<neurocore::NeuronId>(binIndex * 24U + energyBand);
+                gLastUtteranceCue.push_back(id);
+                pattern.spectrum[energyBand] = std::max(pattern.spectrum[energyBand], rms);
+                gBrain->enqueueInputSpike(id, std::clamp(rms * 8.0F, 0.1F, 1.0F));
+            }
+            const auto crossingBand = static_cast<std::uint32_t>(
+                std::min<std::size_t>(3U, zeroCrossings * 4U / std::max<std::size_t>(1, count)));
+            const auto onsetId = static_cast<neurocore::NeuronId>(224U + binIndex * 4U + crossingBand);
+            gLastUtteranceCue.push_back(onsetId);
+            gBrain->enqueueInputSpike(onsetId, 0.35F + pattern.onset);
+            pattern.onset = std::max(pattern.onset, static_cast<float>(crossingBand) / 3.0F);
+            rawSequence.push_back(pattern);
+            gBrain->step(0.001);
+        }
+        if (!rawSequence.empty()) {
+            gRecentAcousticSegments.push_back(rawSequence);
+            while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
+            gCurrentUtteranceSegments.clear();
+            gCurrentUtteranceSegments.push_back(rawSequence);
+            gRecentUtteranceSegments.push_back(gCurrentUtteranceSegments);
+            while (gRecentUtteranceSegments.size() > 8) gRecentUtteranceSegments.pop_front();
+        }
+    }
     std::sort(gLastUtteranceCue.begin(), gLastUtteranceCue.end());
     gLastUtteranceCue.erase(
         std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),
         gLastUtteranceCue.end());
+    if (!gLastUtteranceCue.empty()) {
+        gRecentUtterances.push_back(gLastUtteranceCue);
+        while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
+    }
 
     if (gSpeechActive) {
         neurocore::AcousticSegment trailing;
@@ -1108,6 +1175,11 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceRevision(JNIEnv*,jobject){
  std::lock_guard<std::mutex> lock(gMutex);
  return static_cast<jlong>(gUtteranceRevision);
+}
+extern "C" JNIEXPORT jintArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceCue(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> lock(gMutex);
+    return makeIntArray(env, gLastUtteranceCue);
 }
 extern "C" JNIEXPORT jshortArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceAudio(JNIEnv* env,jobject){
