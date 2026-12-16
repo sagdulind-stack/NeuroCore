@@ -30,7 +30,10 @@ data class StudyCard(
     val attempts: Int = 0,
     val correct: Int = 0,
     val teacherMastered: Boolean = false,
-    val teacherAttempts: Int = 0
+    val teacherAttempts: Int = 0,
+    val unitId: String = "",
+    val topic: String = "",
+    val lesson: String = ""
 ) {
     val mastered: Boolean get() = attempts >= 3 && correct.toFloat() / max(1, attempts) >= 0.8f
 }
@@ -51,7 +54,10 @@ class StudyStore(context: Context) {
                 attempts = (p.getProperty("$i.attempts") ?: "0").toInt().coerceAtLeast(0),
                 correct = (p.getProperty("$i.correct") ?: "0").toInt().coerceAtLeast(0),
                 teacherMastered = p.getProperty("$i.teacherMastered")?.toBooleanStrictOrNull() ?: false,
-                teacherAttempts = (p.getProperty("$i.teacherAttempts") ?: "0").toInt().coerceAtLeast(0)
+                teacherAttempts = (p.getProperty("$i.teacherAttempts") ?: "0").toInt().coerceAtLeast(0),
+                unitId = p.getProperty("$i.unitId") ?: "",
+                topic = p.getProperty("$i.topic") ?: "",
+                lesson = p.getProperty("$i.lesson") ?: ""
             )
         }
     }.getOrDefault(emptyList())
@@ -66,6 +72,9 @@ class StudyStore(context: Context) {
                 setProperty("$i.attempts", c.attempts.toString()); setProperty("$i.correct", c.correct.toString())
                 setProperty("$i.teacherMastered", c.teacherMastered.toString())
                 setProperty("$i.teacherAttempts", c.teacherAttempts.toString())
+                setProperty("$i.unitId", c.unitId)
+                setProperty("$i.topic", c.topic)
+                setProperty("$i.lesson", c.lesson)
             }
         }
         val tmp = File(file.parentFile, "cards.tmp")
@@ -83,6 +92,8 @@ fun LearningWorkbenchScreen() {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val store = remember { StudyStore(appContext) }
+    val coursePlanStore = remember { CoursePlanStore(appContext) }
+    var courseUnits by remember { mutableStateOf(coursePlanStore.load()) }
     val teacherManager = remember { OfflineTeacherModelManager.get(appContext) }
     val teacherState by teacherManager.state.collectAsState()
     var brainReady by remember { mutableStateOf(false) }
@@ -149,6 +160,11 @@ fun LearningWorkbenchScreen() {
     }
 
     fun persist() { store.save(cards.toList()) }
+    fun persistCoursePlan() { coursePlanStore.save(courseUnits) }
+    fun unitIsMastered(unit: CourseUnit): Boolean {
+        val unitCards = cards.filter { it.unitId == unit.id }
+        return unitCards.isNotEmpty() && unitCards.all { it.teacherMastered }
+    }
 
     suspend fun teachSequence(prompt: String, response: String): Boolean =
         withContext(Dispatchers.IO) {
@@ -180,6 +196,14 @@ fun LearningWorkbenchScreen() {
                 teacherProgress = "Обучение «" + card.subject + "» приостановлено: телефон бережёт память, заряд и температуру. Продолжение автоматически через 15 секунд."
                 delay(15_000)
                 continue
+            }
+            if (card.lesson.isNotBlank()) {
+                teacherProgress = "Qwen объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"
+                if (!teachSequence("Урок по теме: " + card.topic + "\\nВопрос: " + card.question, card.lesson)) {
+                    teacherProgress = "Не удалось записать объяснение в общий мозг. Карточка не засчитана."
+                    delay(15_000)
+                    continue
+                }
             }
             if (!teachSequence(card.question, card.answer)) {
                 teacherProgress = "Не удалось записать карточку в общий мозг. Она не засчитана; повторная попытка через 15 секунд."
@@ -285,6 +309,136 @@ fun LearningWorkbenchScreen() {
                     ) { Text(if (teacherState.loading) "Запуск Qwen…" else "Запустить офлайн-учителя") }
                     if (teacherState.ready) {
                         Button(
+                            enabled = !teacherBusy && !teacherState.trainingActive,
+                            onClick = {
+                                val existing = courseUnits.filter { it.kind == "language" }.map { it.title }.toSet()
+                                val additions = LanguageFoundationCurriculum.units().filter { it.title !in existing }
+                                courseUnits = courseUnits + additions
+                                persistCoursePlan()
+                                teacherStatus = if (additions.isEmpty())
+                                    "Программа языковой основы уже добавлена. Разделы: ${courseUnits.count { it.kind == "language" }}."
+                                else
+                                    "Добавлена программа обучения с нуля: слух, звуки, буквы, слоги, значения, фразы, чтение, письмо и диалог. Qwen будет готовить каждый раздел отдельно."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Добавить начальное обучение языку с нуля") }
+                        Button(
+                            enabled = brainReady && !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
+                            onClick = {
+                                teacherBusy = true
+                                val subjects = (selectedSubjects + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
+                                val started = teacherManager.launchPersistentTraining {
+                                    try {
+                                        subjects.forEach { subject ->
+                                            if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEach
+                                            teacherProgress = "Qwen составляет полную программу: $subject…"
+                                            val raw = teacherManager.generateCourseOutline(subject)
+                                            val parsed = runCatching {
+                                                val first = raw.indexOf('{')
+                                                val last = raw.lastIndexOf('}')
+                                                require(first >= 0 && last > first) { "Не удалось прочитать программу для $subject." }
+                                                val arr = JSONObject(raw.substring(first, last + 1)).getJSONArray("units")
+                                                val currentUnits = mutableListOf<CourseUnit>()
+                                                for (i in 0 until arr.length()) {
+                                                    val item = arr.optJSONObject(i) ?: continue
+                                                    val title = item.optString("title").trim()
+                                                    val objectives = item.optString("objectives").trim()
+                                                    if (title.isNotBlank() && objectives.isNotBlank()) {
+                                                        currentUnits.add(CourseUnit(
+                                                            subject = subject, title = title, objectives = objectives,
+                                                            order = i + 1, kind = "subject"
+                                                        ))
+                                                    }
+                                                }
+                                                require(currentUnits.size >= 6) { "Qwen вернул слишком короткую программу: ${currentUnits.size} разделов." }
+                                                currentUnits
+                                            }.getOrElse { error ->
+                                                teacherStatus = "Ошибка программы $subject: ${error.message}"
+                                                emptyList()
+                                            }
+                                            if (parsed.isNotEmpty()) {
+                                                val retained = courseUnits.filterNot { it.subject == subject && it.kind == "subject" }
+                                                courseUnits = retained + parsed
+                                                persistCoursePlan()
+                                            }
+                                        }
+                                        teacherStatus = "Программы подготовлены. Теперь можно запустить обучение по всем разделам. Сами разделы будут генерироваться по одному, чтобы не перегружать память телефона."
+                                    } finally {
+                                        teacherBusy = false
+                                        teacherStopRequested = false
+                                    }
+                                }
+                                if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Составить полные программы выбранных предметов") }
+                        Button(
+                            enabled = brainReady && !teacherBusy && !teacherState.trainingActive && courseUnits.isNotEmpty(),
+                            onClick = {
+                                teacherBusy = true
+                                teacherStopRequested = false
+                                val started = teacherManager.launchPersistentTraining {
+                                    var completedCards = 0
+                                    var failedCards = 0
+                                    try {
+                                        val orderedUnits = courseUnits.sortedWith(compareBy<CourseUnit> { it.subject }.thenBy { it.order })
+                                        orderedUnits.forEachIndexed { unitIndex, unit ->
+                                            if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
+                                            if (unitIsMastered(unit)) return@forEachIndexed
+                                            teacherProgress = "Раздел ${unitIndex + 1}/${orderedUnits.size}: ${unit.subject} — ${unit.title}"
+                                            var unitCards = cards.filter { it.unitId == unit.id }
+                                            if (unitCards.isEmpty()) {
+                                                val raw = teacherManager.generateUnitLesson(unit)
+                                                val created = runCatching {
+                                                    val first = raw.indexOf('{')
+                                                    val last = raw.lastIndexOf('}')
+                                                    require(first >= 0 && last > first) { "Qwen вернул неверный формат урока." }
+                                                    val arr = JSONObject(raw.substring(first, last + 1)).getJSONArray("lessons")
+                                                    val result = mutableListOf<StudyCard>()
+                                                    for (i in 0 until arr.length()) {
+                                                        val item = arr.optJSONObject(i) ?: continue
+                                                        val q = item.optString("question").trim()
+                                                        val a = item.optString("answer").trim()
+                                                        val lesson = item.optString("lesson").trim()
+                                                        val topic = item.optString("topic").trim().ifBlank { unit.title }
+                                                        if (q.isNotBlank() && a.isNotBlank() && lesson.isNotBlank()) {
+                                                            result.add(StudyCard(
+                                                                subject = unit.subject, question = q, answer = a,
+                                                                unitId = unit.id, topic = topic, lesson = lesson
+                                                            ))
+                                                        }
+                                                    }
+                                                    require(result.size >= 2) { "Недостаточно полноценных карточек в разделе." }
+                                                    result
+                                                }.getOrElse { error ->
+                                                    teacherStatus = "Не удалось подготовить раздел ${unit.title}: ${error.message}"
+                                                    emptyList()
+                                                }
+                                                if (created.isEmpty()) { failedCards++; return@forEachIndexed }
+                                                cards.addAll(created)
+                                                persist()
+                                                unitCards = created
+                                            }
+                                            unitCards.filter { !it.teacherMastered }.forEach { card ->
+                                                if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEach
+                                                if (runTeacherCycle(card)) completedCards++ else failedCards++
+                                            }
+                                            persist()
+                                        }
+                                        val doneUnits = courseUnits.count { unitIsMastered(it) }
+                                        teacherStatus = "Программа пройдена: $doneUnits из ${courseUnits.size} разделов. Подтверждено карточек в этом запуске: $completedCards; не завершено: $failedCards. Невыученные разделы остаются в очереди."
+                                    } catch (error: Exception) {
+                                        teacherStatus = "Обучение по программе остановлено: ${error.message ?: error.javaClass.simpleName}"
+                                    } finally {
+                                        teacherBusy = false
+                                        teacherStopRequested = false
+                                    }
+                                }
+                                if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (teacherBusy) "Обучение по программе…" else "Обучить по полной программе") }
+                        Button(
                             enabled = brainReady && !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
                             onClick = {
                                 teacherBusy = true
@@ -372,37 +526,37 @@ fun LearningWorkbenchScreen() {
             }
         }
         if (teacherState.trainingActive) Text("Фоновое обучение продолжается. Можно перейти в другие разделы; вернись сюда, чтобы увидеть обновлённый результат.")
+        if (courseUnits.isNotEmpty()) Text("В программе: ${courseUnits.size} разделов · языковая основа: ${courseUnits.count { it.kind == "language" }} разделов. Прогресс сохраняется на устройстве.")
         Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
 
-        val subjectProgress = cards.groupBy { it.subject }.toSortedMap()
-        if (subjectProgress.isNotEmpty()) {
+        val plannedSubjects = courseUnits.groupBy { it.subject }.toSortedMap()
+        if (plannedSubjects.isNotEmpty()) {
             Divider()
-            Text("Прогресс обучения по предметам", style = MaterialTheme.typography.titleMedium)
+            Text("Прогресс по полной учебной программе", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Полоса показывает долю карточек этого предмета, которые NeuroCore прошёл и подтвердил в проверке Qwen. Это прогресс по уже добавленным материалам, а не процент всего предмета.",
+                "Процент считается по разделам программы. Раздел засчитывается только после генерации его материалов и успешной независимой проверки всех карточек NeuroCore.",
                 style = MaterialTheme.typography.bodySmall
             )
-            subjectProgress.forEach { (subject, subjectCards) ->
-                val total = subjectCards.size
-                val completed = subjectCards.count { it.teacherMastered }
+            plannedSubjects.forEach { (subject, units) ->
+                val completed = units.count { unitIsMastered(it) }
+                val total = units.size
                 val progress = if (total == 0) 0f else completed.toFloat() / total.toFloat()
-                Column(
-                    Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(subject, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${(progress * 100).toInt()}% · $completed из $total",
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        Text("${(progress * 100).toInt()}% · $completed из $total разделов", style = MaterialTheme.typography.labelMedium)
                     }
-                    LinearProgressIndicator(
-                        progress = progress,
-                        modifier = Modifier.fillMaxWidth()
+                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+                }
+                units.sortedBy { it.order }.forEach { unit ->
+                    val count = cards.count { it.unitId == unit.id }
+                    val mastered = unitIsMastered(unit)
+                    Text(
+                        (if (mastered) "✓ " else if (count == 0) "○ " else "◷ ") +
+                            unit.order + ". " + unit.title +
+                            if (count == 0) " · материал ещё не подготовлен" else " · " +
+                                cards.count { it.unitId == unit.id && it.teacherMastered } + "/$count карточек",
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
