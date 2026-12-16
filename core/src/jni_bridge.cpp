@@ -45,6 +45,8 @@ std::uint32_t gSpeechStartStreak = 0;
 bool gSpeechActive = false;
 std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
 std::vector<neurocore::NeuronId> gLastUtteranceCue;
+std::vector<std::int16_t> gCurrentUtterancePcm;
+std::vector<std::int16_t> gLastUtterancePcm;
 std::vector<neurocore::NeuronId> gVisualCue;
 std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;
 std::deque<std::vector<neurocore::AcousticPattern>> gRecentAcousticSegments;
@@ -477,6 +479,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
             gSpeechStartStreak = 0;
             gUtteranceSamples = 0;
             gSilenceSamples = 0;
+            gCurrentUtterancePcm.clear();
             for (auto& bin : gUtteranceCue) bin.clear();
             gCurrentUtteranceSegments.clear();
         }
@@ -529,9 +532,19 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                 const auto onsetId = static_cast<neurocore::NeuronId>(224 + binIndex * 4 + onsetBand);
                 if (std::find(bin.begin(), bin.end(), onsetId) == bin.end()) bin.push_back(onsetId);
             }
-            if (speechFrame) gSilenceSamples = 0;
-            else gSilenceSamples += chunk;
+            if (speechFrame) {
+                gSilenceSamples = 0;
+                const std::size_t remaining = static_cast<std::size_t>(kMaxUtteranceSamples) > gCurrentUtterancePcm.size()
+                    ? static_cast<std::size_t>(kMaxUtteranceSamples) - gCurrentUtterancePcm.size() : 0;
+                const std::size_t keep = std::min(chunk, remaining);
+                for (std::size_t i = 0; i < keep; ++i) {
+                    const float sample = std::clamp(transientFrame[offset + i], -1.0F, 1.0F);
+                    gCurrentUtterancePcm.push_back(static_cast<std::int16_t>(sample * 32767.0F));
+                }
+            } else gSilenceSamples += chunk;
             if (gSilenceSamples >= kSilenceToFinalize || gUtteranceSamples >= kMaxUtteranceSamples) {
+                gLastUtterancePcm = gCurrentUtterancePcm;
+                gCurrentUtterancePcm.clear();
                 gLastUtteranceCue.clear();
                 for (const auto& bin : gUtteranceCue)
                     gLastUtteranceCue.insert(gLastUtteranceCue.end(), bin.begin(), bin.end());
@@ -1015,6 +1028,20 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceRevision(JNIEnv*,jobject){
  std::lock_guard<std::mutex> lock(gMutex);
  return static_cast<jlong>(gUtteranceRevision);
+}
+extern "C" JNIEXPORT jshortArray JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceAudio(JNIEnv* env,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);
+ const jsize count=static_cast<jsize>(std::min<std::size_t>(gLastUtterancePcm.size(),16000U*8U));
+ jshortArray result=env->NewShortArray(count);
+ if(result&&count>0)env->SetShortArrayRegion(result,0,count,reinterpret_cast<const jshort*>(gLastUtterancePcm.data()));
+ return result;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeClearLatestUtteranceAudio(JNIEnv*,jobject){
+ std::lock_guard<std::mutex> lock(gMutex);
+ gLastUtterancePcm.clear();
+ gLastUtterancePcm.shrink_to_fit();
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeObserveLatestUtterance(JNIEnv* env,jobject){
