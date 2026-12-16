@@ -325,7 +325,7 @@ class MainActivity : ComponentActivity() {
                                         else "Распознано локально моделью GigaAM-v3. Проверь результат и введи правильную форму во втором поле."
                                 } catch (error: Exception) {
                                     recognizedSpeechText = "Распознавание недоступно."
-                                    recognitionStatus = "Ошибка модели: \${error.message ?: "неизвестная ошибка"}. Можно продолжить ручное обучение."
+                                    recognitionStatus = "Ошибка модели: ${error.message ?: "неизвестная ошибка"}. Можно продолжить ручное обучение."
                                 }
                             }
                             trainingCapturePending = false
