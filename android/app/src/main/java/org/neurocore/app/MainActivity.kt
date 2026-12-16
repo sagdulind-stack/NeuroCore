@@ -735,19 +735,16 @@ class MainActivity : ComponentActivity() {
                                         teachingMessage = "Для последней записи пока нет импульсного образа. Повтори запись."
                                     } else if (qwenTrainingBusy) {
                                         teachingMessage = "Qwen уже готовит план обучения."
+                                    } else if (!OfflineTeacherModelManager.get(applicationContext).state.value.ready) {
+                                        qwenTrainingStatus = "Qwen сейчас не запущен. Открой «Ресурсы» и нажми «Запустить Qwen»."
+                                        teachingMessage = "Запусти Qwen отдельно в меню «Ресурсы», затем вернись сюда и нажми «Обучить». Запись сохранена."
                                     } else {
                                         qwenTrainingBusy = true
-                                        qwenTrainingStatus = "Загружаю отдельного офлайн-учителя Qwen…"
+                                        qwenTrainingStatus = "Qwen готовит учебное объяснение…"
                                         uiScope.launch {
                                             try {
                                                 val teacher = OfflineTeacherModelManager.get(applicationContext)
-                                                val ready = teacher.state.value.ready || teacher.loadTeacher()
-                                                if (!ready) {
-                                                    qwenTrainingStatus = teacher.state.value.message.ifBlank { "Qwen не установлен или не может запуститься. Открой раздел ресурсов и подготовь модель." }
-                                                    teachingMessage = "Обучение не запущено: сначала требуется доступный Qwen-учитель. Текущая запись сохранена в архиве."
-                                                } else {
-                                                    qwenTrainingStatus = "Qwen анализирует параметры примера и формирует план закрепления…"
-                                                    val planText = teacher.generateAuditoryTrainingPlan(
+                                                val planText = teacher.generateAuditoryTrainingPlan(
                                                         correctForm,
                                                         recognizedSpeechText,
                                                         latestCue.size,
@@ -775,7 +772,10 @@ class MainActivity : ComponentActivity() {
                                                         audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
                                                         LanguageAudioProgress.record(this@MainActivity, correctForm)
                                                         val note = plan.optString("teacher_note").take(180)
-                                                        teachingMessage = "Обучение завершено. NeuroCore сохранил «$correctForm» в собственной долговременной памяти. Qwen: $note. Акустическая память №$soundId."
+                                                        val letterSteps = plan.optString("letter_sound_steps").take(500)
+                                                        val pronunciation = plan.optString("pronunciation_guide").take(350)
+                                                        qwenTrainingStatus = listOf(note, letterSteps, pronunciation).filter { it.isNotBlank() }.joinToString("\n")
+                                                        teachingMessage = "Обучение завершено. NeuroCore сохранил «$correctForm» вместе с акустическим образцом в собственной долговременной памяти. Qwen подготовил разбор написания и произношения. Акустическая память №$soundId."
                                                         qwenTrainingStatus = "Qwen завершил свою задачу и может быть выгружен. NeuroCore уже хранит выученное самостоятельно."
                                                         teacher.setTrainingProgress("Пример «$correctForm» закреплён в NeuroCore.")
                                                     } else {
