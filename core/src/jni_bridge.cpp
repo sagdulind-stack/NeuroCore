@@ -34,7 +34,7 @@ constexpr std::uint64_t kSamplesPerBin = 16000ULL * 320ULL / 1000ULL;
 // Keep an utterance open for up to eight seconds; the eight temporal feature bins
 // become progressively coarser after the first 2.56 seconds, without allocating
 // additional sensory-neuron IDs outside the reserved 0..255 auditory range.
-constexpr std::uint64_t kMaxUtteranceSamples = 16000ULL * 8ULL;
+constexpr std::uint64_t kMaxUtteranceSamples = 16000ULL * 60ULL;
 constexpr std::uint64_t kSilenceToFinalize = 16000ULL * 450ULL / 1000ULL;
 float gNoiseFloorRms = 0.001F;
 constexpr float kMinimumSpeechStartRms = 0.006F;
@@ -53,6 +53,7 @@ std::deque<std::vector<neurocore::AcousticPattern>> gRecentAcousticSegments;
 std::vector<std::vector<neurocore::AcousticPattern>> gCurrentUtteranceSegments;
 std::deque<std::vector<std::vector<neurocore::AcousticPattern>>> gRecentUtteranceSegments;
 std::uint64_t gUtteranceRevision = 0;
+bool gPushToTalkCapture = false;
 std::int64_t gLastVisualObservationMs = 0;
 std::uint64_t gVisualFrameRevision = 0;
 std::uint64_t gLastObservedVisualFrameRevision = 0;
@@ -442,6 +443,11 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeStep(JNIEnv*, jobject, jdouble dt) 
     ++gStepCalls;
 }
 extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeSetPushToTalkCapture(JNIEnv*, jobject, jboolean enabled) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gPushToTalkCapture = enabled == JNI_TRUE;
+}
+extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobject, jfloatArray samples, jint count) {
     const auto started=std::chrono::steady_clock::now();
     if (!samples || count <= 0) return;
@@ -542,7 +548,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
                     gCurrentUtterancePcm.push_back(static_cast<std::int16_t>(sample * 32767.0F));
                 }
             } else gSilenceSamples += chunk;
-            if (gSilenceSamples >= kSilenceToFinalize || gUtteranceSamples >= kMaxUtteranceSamples) {
+            if ((!gPushToTalkCapture && gSilenceSamples >= kSilenceToFinalize) || gUtteranceSamples >= kMaxUtteranceSamples) {
                 gLastUtterancePcm = gCurrentUtterancePcm;
                 gCurrentUtterancePcm.clear();
                 gLastUtteranceCue.clear();
