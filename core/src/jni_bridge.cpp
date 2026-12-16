@@ -46,6 +46,7 @@ bool gSpeechActive = false;
 std::array<std::vector<neurocore::NeuronId>, 8> gUtteranceCue;
 std::vector<neurocore::NeuronId> gLastUtteranceCue;
 std::vector<std::int16_t> gCurrentUtterancePcm;
+std::vector<std::int16_t> gPushToTalkRawPcm;
 std::vector<std::int16_t> gLastUtterancePcm;
 std::vector<neurocore::NeuronId> gVisualCue;
 std::deque<std::vector<neurocore::NeuronId>> gRecentUtterances;
@@ -448,12 +449,29 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeSetPushToTalkCapture(JNIEnv*, jobje
     const bool wasCapturing = gPushToTalkCapture;
     gPushToTalkCapture = enabled == JNI_TRUE;
 
-    // Releasing push-to-talk finalizes the clip immediately.
-    // No trailing microphone audio is needed or retained after release.
-    if (!wasCapturing || gPushToTalkCapture || !gSpeechActive) return;
+    if (!wasCapturing && gPushToTalkCapture) {
+        // Start a fresh clip. Retain the raw microphone frames only while
+        // the user physically holds the training button (maximum 8 seconds).
+        gPushToTalkRawPcm.clear();
+        gCurrentUtterancePcm.clear();
+        gCurrentUtteranceSegments.clear();
+        for (auto& bin : gUtteranceCue) bin.clear();
+        gSpeechActive = false;
+        gUtteranceSamples = 0;
+        gSilenceSamples = 0;
+        gSpeechStartStreak = 0;
+        gSubwordSegmenter.reset();
+        return;
+    }
+    if (!wasCapturing || gPushToTalkCapture) return;
 
-    gLastUtterancePcm = gCurrentUtterancePcm;
-    gCurrentUtterancePcm.clear();
+    // Release always creates a reviewable clip, even if the VAD did not
+    // detect speech. The recognition field can then show "not recognized".
+    gLastUtterancePcm = !gPushToTalkRawPcm.empty()
+        ? gPushToTalkRawPcm : gCurrentUtterancePcm;
+    gPushToTalkRawPcm.clear();
+    gPushToTalkRawPcm.shrink_to_fit();
+
     gLastUtteranceCue.clear();
     for (const auto& bin : gUtteranceCue)
         gLastUtteranceCue.insert(gLastUtteranceCue.end(), bin.begin(), bin.end());
@@ -462,28 +480,30 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeSetPushToTalkCapture(JNIEnv*, jobje
         std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),
         gLastUtteranceCue.end());
 
-    neurocore::AcousticSegment trailing;
-    if (gSubwordSegmenter.flush(trailing) && !trailing.frames.empty()) {
-        auto sequence = toAcousticSequence(trailing);
-        gRecentAcousticSegments.push_back(sequence);
-        gCurrentUtteranceSegments.push_back(std::move(sequence));
-        while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
+    if (gSpeechActive) {
+        neurocore::AcousticSegment trailing;
+        if (gSubwordSegmenter.flush(trailing) && !trailing.frames.empty()) {
+            auto sequence = toAcousticSequence(trailing);
+            gRecentAcousticSegments.push_back(sequence);
+            gCurrentUtteranceSegments.push_back(std::move(sequence));
+            while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
+        }
+        if (!gLastUtteranceCue.empty()) {
+            gRecentUtterances.push_back(gLastUtteranceCue);
+            while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
+        }
+        if (gCurrentUtteranceSegments.empty() && !gLastUtteranceCue.empty()) {
+            gCurrentUtteranceSegments.push_back({acousticPattern(gLastUtteranceCue)});
+            gRecentAcousticSegments.push_back(gCurrentUtteranceSegments.back());
+            while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
+        }
+        if (!gCurrentUtteranceSegments.empty()) {
+            gRecentUtteranceSegments.push_back(gCurrentUtteranceSegments);
+            while (gRecentUtteranceSegments.size() > 8) gRecentUtteranceSegments.pop_front();
+        }
     }
-    if (!gLastUtteranceCue.empty()) {
-        gRecentUtterances.push_back(gLastUtteranceCue);
-        while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
-    }
-    if (gCurrentUtteranceSegments.empty() && !gLastUtteranceCue.empty()) {
-        gCurrentUtteranceSegments.push_back({acousticPattern(gLastUtteranceCue)});
-        gRecentAcousticSegments.push_back(gCurrentUtteranceSegments.back());
-        while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
-    }
-    if (!gCurrentUtteranceSegments.empty()) {
-        gRecentUtteranceSegments.push_back(gCurrentUtteranceSegments);
-        while (gRecentUtteranceSegments.size() > 8) gRecentUtteranceSegments.pop_front();
-    }
-    if (!gLastUtterancePcm.empty()) ++gUtteranceRevision;
 
+    if (!gLastUtterancePcm.empty()) ++gUtteranceRevision;
     gCurrentUtteranceSegments.clear();
     gSpeechActive = false;
     gUtteranceSamples = 0;
@@ -503,6 +523,14 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobj
     env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
 
     std::lock_guard<std::mutex> lock(gMutex);
+    if (gPushToTalkCapture && gPushToTalkRawPcm.size() < 16000U * 8U) {
+        const std::size_t keep = std::min<std::size_t>(
+            transientFrame.size(), 16000U * 8U - gPushToTalkRawPcm.size());
+        for (std::size_t i = 0; i < keep; ++i) {
+            const float sample = std::clamp(transientFrame[i], -1.0F, 1.0F);
+            gPushToTalkRawPcm.push_back(static_cast<std::int16_t>(sample * 32767.0F));
+        }
+    }
     // AudioRecord normally supplies 20 ms frames. Keep segmentation relative to
     // the utterance, not to an arbitrary global clock, so repeated examples align.
     std::size_t offset = 0;
