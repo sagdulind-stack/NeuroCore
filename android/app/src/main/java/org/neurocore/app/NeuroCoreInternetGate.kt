@@ -9,7 +9,7 @@ object NeuroCoreInternetGate {
     private val requiredSubjects = listOf(
         "Математика", "Русский язык", "Литература", "Английский язык", "История",
         "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика",
-        "Тело и мир", "Искусство и изображения"
+        "Программирование", "Тело и мир", "Искусство и изображения"
     )
 
     fun status(context: Context, units: List<CourseUnit>, cards: List<StudyCard>): Status {
@@ -19,7 +19,9 @@ object NeuroCoreInternetGate {
         val subjectUnits = units.filterNot { it.kind == "language" }
         val languagePlanComplete = expectedLanguageTitles.all { title -> languageUnits.any { it.title == title } }
         val required = languageUnits + subjectUnits
-        val allSubjectPlansExist = requiredSubjects.all { subject -> subjectUnits.any { it.subject == subject } }
+        val allSubjectPlansExist = requiredSubjects.all { subject ->
+            CourseLearningStages.all.all { stage -> subjectUnits.any { it.subject == subject && it.stage == stage.id } }
+        }
         val completed = required.count { unit ->
             val unitCards = cards.filter { it.unitId == unit.id }
             val audioReady = unit.kind != "language" || unit.order > 3 ||
