@@ -206,12 +206,13 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         preferences.edit().putBoolean("downloaded", true).apply()
         mutableState.value = OfflineTeacherDownloadState(
             installed = true,
+            ready = false,
+            loading = false,
             progress = 1f,
             receivedMb = modelFile.length() / MB,
             totalMb = modelFile.length() / MB,
-            message = "Модель скачана и проверена. Запускаю офлайн-учителя…"
+            message = "Модель скачана и проверена. Нажми «Запустить Qwen», чтобы отдельно загрузить её в RAM."
         )
-        loadTeacher()
     }
 
     suspend fun loadTeacher(): Boolean = withContext(Dispatchers.IO) {
@@ -264,10 +265,12 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         if (!state.value.ready) return@withContext ""
         val prompt = "Ты отдельный офлайн-учитель Qwen для обучения слуховой системы NeuroCore. " +
             "Пользователь произнёс звук/слово, сам проверил распознавание и ввёл правильную форму. " +
-            "Твоя задача — сформировать короткий структурированный план обучения и контроля качества. " +
-            "Ты НЕ являешься мозгом NeuroCore и НЕ распознаёшь аудио: исходную волну и импульсные признаки обрабатывает само ядро. " +
-            "Не подменяй акустический образ текстом распознавания. Не выдумывай фонемы, которых нет в данных. " +
-            "Верни только JSON без Markdown: {\"ready\":true,\"teacher_note\":\"краткая инструкция на русском\",\"practice_focus\":\"что следует закрепить\",\"recommended_repetitions\":3}. " +
+            "Твоя задача — выступить учителем: показать правильную письменную форму, разобрать её на буквы и слоги, " +
+            "дать понятные шаги соответствия букв и звуков, краткую инструкцию произношения и план закрепления. " +
+            "Не утверждай, что слышал аудио: исходную волну и импульсные признаки самостоятельно обрабатывает NeuroCore. " +
+            "Подсказка распознавания может быть ошибочной; правильная форма всегда та, которую ввёл пользователь. " +
+            "Не выдумывай сведения о реально услышанных фонемах, но можешь объяснить нормативное чтение введённого слова. " +
+            "Верни только JSON без Markdown: {\"ready\":true,\"teacher_note\":\"краткое объяснение\",\"letter_sound_steps\":\"разбор букв и слогов с правильным чтением\",\"pronunciation_guide\":\"как правильно произнести слово\",\"practice_focus\":\"что закрепить\",\"recommended_repetitions\":3}. " +
             "Правильная форма пользователя: «" + correctForm.take(160) + "». " +
             "Подсказка локального распознавания (может быть ошибочной): «" + recognitionHint.take(160) + "». " +
             "Количество импульсных признаков: " + acousticFrameCount.coerceIn(0, 100000) + ". " +
