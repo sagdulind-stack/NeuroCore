@@ -71,35 +71,51 @@ object LearningShardStore {
         val created = mutableListOf<File>()
         var total = 0L
         var chunkIndex = 0
-        val buffer = ByteArray(SHARD_BYTES)
+        // Stream 64 MiB logical shards through a 1 MiB working buffer. This
+        // avoids a large transient allocation while Qwen is resident in RAM.
+        val buffer = ByteArray(1024 * 1024)
         try {
             BufferedInputStream(input).use { source ->
-                while (true) {
-                    var count = 0
-                    while (count < buffer.size) {
-                        val n = source.read(buffer, count, buffer.size - count)
-                        if (n < 0) break
-                        if (n == 0) continue
-                        count += n
-                    }
-                    if (count == 0) break
-                    if (total > MAX_BYTES - count || used > MAX_BYTES - total - count)
-                        throw IllegalStateException("Достигнут лимит обучения 90 ГБ.")
-                    val free = dir.usableSpace
-                    if (free < count.toLong() + 16L * 1024L * 1024L)
-                        throw IllegalStateException("Недостаточно свободного места для безопасной записи.")
-                    digest.update(buffer, 0, count)
-                    val target = File(dir, "$id.$chunkIndex.shard")
+                var eof = false
+                while (!eof) {
                     val temp = File(dir, "$id.$chunkIndex.tmp")
-                    FileOutputStream(temp).use { out ->
-                        out.write(buffer, 0, count)
-                        out.fd.sync()
+                    var chunkBytes = 0
+                    try {
+                        FileOutputStream(temp).use { output ->
+                            while (chunkBytes < SHARD_BYTES) {
+                                val wanted = minOf(buffer.size, SHARD_BYTES - chunkBytes)
+                                val count = source.read(buffer, 0, wanted)
+                                if (count < 0) {
+                                    eof = true
+                                    break
+                                }
+                                if (count == 0) continue
+                                if (total > MAX_BYTES - count || used > MAX_BYTES - total - count)
+                                    throw IllegalStateException("Достигнут лимит обучения 90 ГБ.")
+                                val free = dir.usableSpace
+                                if (free < count.toLong() + 16L * 1024L * 1024L)
+                                    throw IllegalStateException("Недостаточно свободного места для безопасной записи.")
+                                digest.update(buffer, 0, count)
+                                output.write(buffer, 0, count)
+                                total += count
+                                chunkBytes += count
+                            }
+                            output.fd.sync()
+                        }
+                        if (chunkBytes == 0) {
+                            temp.delete()
+                            break
+                        }
+                        val target = File(dir, "$id.$chunkIndex.shard")
+                        if (!temp.renameTo(target))
+                            throw IllegalStateException("Не удалось атомарно сохранить фрагмент обучения.")
+                        created += target
+                        chunkIndex++
+                        if (chunkBytes < SHARD_BYTES) break
+                    } catch (failure: Throwable) {
+                        temp.delete()
+                        throw failure
                     }
-                    if (!temp.renameTo(target)) throw IllegalStateException("Не удалось атомарно сохранить фрагмент обучения.")
-                    created += target
-                    total += count
-                    chunkIndex++
-                    if (count < buffer.size) break
                 }
             }
             if (total == 0L) throw IllegalArgumentException("Пустая запись обучения.")
