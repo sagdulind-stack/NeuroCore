@@ -85,9 +85,8 @@ class OfflineTeacherModelManager private constructor(context: Context) {
                 modelFile.isFile && modelFile.length() > 0L && sha256(modelFile) == EXPECTED_SHA256
             }
             if (valid) {
-                mutableState.value = OfflineTeacherDownloadState(
+                mutableState.value = state.value.copy(
                     installed = true,
-                    ready = state.value.ready,
                     receivedMb = modelFile.length() / MB,
                     totalMb = modelFile.length() / MB,
                     message = "Модель проверена по SHA-256 и сохранена на устройстве."
@@ -95,8 +94,13 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             } else {
                 if (modelFile.exists()) modelFile.delete()
                 val partialMb = partialFile.length() / MB
-                mutableState.value = OfflineTeacherDownloadState(
+                mutableState.value = state.value.copy(
+                    installed = false,
+                    ready = false,
+                    downloading = false,
+                    progress = 0f,
                     receivedMb = partialMb,
+                    totalMb = 0,
                     message = if (partialFile.exists()) "Найден незавершённый файл. Нажми «Скачать», чтобы продолжить." else ""
                 )
             }

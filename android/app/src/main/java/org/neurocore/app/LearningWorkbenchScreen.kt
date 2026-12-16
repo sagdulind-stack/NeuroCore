@@ -82,7 +82,6 @@ class StudyStore(context: Context) {
 fun LearningWorkbenchScreen() {
     val context = LocalContext.current
     val store = remember { StudyStore(context.applicationContext) }
-    val brainStateFile = remember { BrainStateStore.stateFile(context) }
     val teacherManager = remember { OfflineTeacherModelManager.get(context.applicationContext) }
     val teacherState by teacherManager.state.collectAsState()
     var brainReady by remember { mutableStateOf(false) }
@@ -146,7 +145,7 @@ fun LearningWorkbenchScreen() {
     suspend fun teachSequence(prompt: String, response: String): Boolean =
         withContext(Dispatchers.IO) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) return@withContext false
-            val trained = NeuroCoreBridge.teachTextSequence(prompt, response, brainStateFile.absolutePath) > 0
+            val trained = NeuroCoreBridge.teachTextSequence(prompt, response) > 0
             trained && BrainStateStore.save(context)
         }
 

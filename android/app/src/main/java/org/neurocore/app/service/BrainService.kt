@@ -126,6 +126,7 @@ class BrainService : Service() {
             BrainStateStore.LoadResult.RECOVERY_REQUIRED -> {
                 brainReady = false
                 currentBrainRunning = false
+                releaseCpuWakeLock()
                 return false
             }
             else -> Unit
