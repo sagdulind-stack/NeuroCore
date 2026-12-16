@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
             var trainingAudioPreview by remember { mutableStateOf(shortArrayOf()) }
+            var trainingClipReviewVisible by remember { mutableStateOf(false) }
             var trainingAudioRevision by remember { mutableLongStateOf(0L) }
             var trainingCapturePending by remember { mutableStateOf(false) }
             var trainingRecordingHeld by remember { mutableStateOf(false) }
@@ -618,6 +619,7 @@ class MainActivity : ComponentActivity() {
                                             return@detectTapGestures
                                         }
                                         trainingAudioRevision = NeuroCoreBridge.latestUtteranceRevision()
+                                        trainingClipReviewVisible = false
                                         trainingCapturePending = true
                                         trainingRecordingHeld = true
                                         recognizedSpeechText = "Запись ещё не завершена."
@@ -629,6 +631,7 @@ class MainActivity : ComponentActivity() {
                                             tryAwaitRelease()
                                         } finally {
                                             trainingRecordingHeld = false
+                                            trainingClipReviewVisible = true
                                             NeuroCoreBridge.setPushToTalkCapture(false)
                                             stopMic()
                                             recognitionStatus = "Кнопка отпущена. Запись сохранена; микрофон остановлен."
@@ -636,12 +639,12 @@ class MainActivity : ComponentActivity() {
                                     })
                                 }
                             ) { Text(if (trainingRecordingHeld) "Отпусти кнопку, чтобы сохранить" else "Удерживай, чтобы записать") }
-                            if (trainingAudioPreview.isNotEmpty()) {
+                            if (trainingAudioPreview.isNotEmpty() || trainingClipReviewVisible) {
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("Запись звука для обучения", style = MaterialTheme.typography.titleMedium)
                                         val durationMs = trainingAudioPreview.size * 1000L / 16000L
-                                        Text("Запись готова · ${"%.2f".format(durationMs / 1000.0)} сек. · моно · 16 кГц")
+                                        Text(if (trainingAudioPreview.isNotEmpty()) "Запись готова · ${"%.2f".format(durationMs / 1000.0)} сек. · моно · 16 кГц" else "Аудиозапись не получена. Проверь разрешение микрофона и повтори удерживание.")
                                         OutlinedTextField(
                                             value = recognizedSpeechText,
                                             onValueChange = {},
@@ -652,7 +655,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                         Text("Аудиозапись №$trainingAudioRevision · ${trainingAudioPreview.size} отсчётов · ${"%.2f".format(durationMs / 1000.0)} секунды · моно 16 кГц",
                                             style = MaterialTheme.typography.bodySmall)
-                                        OutlinedButton(enabled = !trainingAudioPlaying, onClick = {
+                                        OutlinedButton(enabled = trainingAudioPreview.isNotEmpty() && !trainingAudioPlaying, onClick = {
                                             val sampleCopy = trainingAudioPreview.copyOf()
                                             uiScope.launch {
                                                 trainingAudioPlaying = true
@@ -741,6 +744,7 @@ class MainActivity : ComponentActivity() {
                                             val persisted = BrainStateStore.save(this@MainActivity)
                                             if (persisted && !teachingResponseMode) {
                                                 trainingAudioPreview = shortArrayOf()
+                                                trainingClipReviewVisible = false
                                                 recognizedSpeechText = "Ожидаю новую аудиозапись."
                                                 recognitionStatus = "Предыдущая запись обучена и очищена."
                                                 NeuroCoreBridge.clearLatestUtteranceAudio()
