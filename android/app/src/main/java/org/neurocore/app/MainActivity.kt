@@ -629,8 +629,9 @@ class MainActivity : ComponentActivity() {
                                             tryAwaitRelease()
                                         } finally {
                                             trainingRecordingHeld = false
+                                            NeuroCoreBridge.setPushToTalkCapture(false)
                                             stopMic()
-                                            recognitionStatus = "Кнопка отпущена. Микрофон остановлен; завершаю сохранение."
+                                            recognitionStatus = "Кнопка отпущена. Запись сохранена; микрофон остановлен."
                                         }
                                     })
                                 }
