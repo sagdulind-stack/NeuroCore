@@ -315,7 +315,12 @@ fun LearningWorkbenchScreen() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Текущий ход обучения", style = MaterialTheme.typography.titleMedium)
                     if (teacherState.trainingActive || teacherBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text(teacherProgress.ifBlank { teacherState.trainingProgress.ifBlank { if (teacherState.trainingActive) "Задача выполняется. Ожидай обновления этапа." else "Последняя операция обучения завершена." })
+                    Text(teacherProgress.ifBlank {
+                        teacherState.trainingProgress.ifBlank {
+                            if (teacherState.trainingActive) "Задача выполняется. Ожидай обновления этапа."
+                            else "Последняя операция обучения завершена."
+                        }
+                    })
                     Text("Подготовлено разделов: $preparedUnitCount/${courseUnits.size} · карточек с попытками: $attemptedCardCount · освоено карточек: $masteredCardCount/${cards.size}", style = MaterialTheme.typography.bodySmall)
                     Text("Нулевой процент освоения не означает отсутствие работы: раздел засчитывается только после успешной проверки всех его карточек.", style = MaterialTheme.typography.bodySmall)
                 }
