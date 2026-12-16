@@ -39,6 +39,8 @@ object NeuroCoreBridge {
     external fun nativeGenerateLatestUtterance(): ShortArray
     external fun nativeGenerateWrittenForm(text: String): ShortArray
     external fun nativeLatestUtteranceRevision(): Long
+    external fun nativeLatestUtteranceAudio(): ShortArray
+    external fun nativeClearLatestUtteranceAudio()
     external fun nativeDecodeLatestUtterance(): String
     external fun nativeObserveLatestUtterance(): String
     external fun nativeStep(deltaSeconds: Double)
@@ -101,6 +103,8 @@ object NeuroCoreBridge {
     fun generateLatestUtterance(): ShortArray = if (loaded) synchronized(stateLock) { nativeGenerateLatestUtterance() } else shortArrayOf()
     fun generateWrittenForm(text: String): ShortArray = if (loaded && text.isNotBlank()) synchronized(stateLock) { nativeGenerateWrittenForm(text) } else shortArrayOf()
     fun latestUtteranceRevision(): Long = if (loaded) synchronized(stateLock) { nativeLatestUtteranceRevision() } else 0L
+    fun latestUtteranceAudio(): ShortArray = if (loaded) synchronized(stateLock) { nativeLatestUtteranceAudio() } else shortArrayOf()
+    fun clearLatestUtteranceAudio() { if (loaded) synchronized(stateLock) { nativeClearLatestUtteranceAudio() } }
     fun decodeLatestUtterance(): String = if (loaded) synchronized(stateLock) { nativeDecodeLatestUtterance() } else ""
     fun observeLatestUtterance(): String = if (loaded) synchronized(stateLock) { nativeObserveLatestUtterance() } else ""
     fun graphSnapshot(): FloatArray = if (loaded) synchronized(stateLock) { nativeGraphSnapshot() } else floatArrayOf()
