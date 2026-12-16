@@ -311,7 +311,7 @@ class MainActivity : ComponentActivity() {
                         if (sampleRevision > trainingAudioRevision) {
                             trainingAudioPreview = NeuroCoreBridge.latestUtteranceAudio()
                             trainingAudioRevision = sampleRevision
-                            cue = NeuroCoreBridge.recentCue()
+                            cue = NeuroCoreBridge.latestUtteranceCue()
                             teachingMessage = if (trainingAudioPreview.isNotEmpty()) "Запись сохранена. Сейчас покажу распознанный текст." else "Не удалось сохранить звуковой фрагмент. Повтори запись."
                             if (trainingAudioPreview.isNotEmpty()) {
                                 recognizedSpeechText = "Распознаю произнесённое слово…"
@@ -678,6 +678,50 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }) { Text(if (trainingAudioPlaying) "Воспроизведение…" else "Прослушать запись") }
                                         Text("Именно этот звуковой образ будет связан с написанием ниже. NeuroCore не должен угадывать слово.", style = MaterialTheme.typography.bodySmall)
+                                        if (!teachingResponseMode) {
+                                            OutlinedTextField(
+                                                value = writtenForm,
+                                                onValueChange = { writtenForm = it },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                singleLine = true,
+                                                label = { Text("Введи правильную письменную форму того, что произнёс") }
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    val correctForm = writtenForm.trim()
+                                                    val latestCue = NeuroCoreBridge.latestUtteranceCue()
+                                                    cue = latestCue
+                                                    if (trainingAudioPreview.isEmpty()) {
+                                                        teachingMessage = "Сначала запиши и проверь звук."
+                                                    } else if (correctForm.isBlank()) {
+                                                        teachingMessage = "Впиши правильное написание слова."
+                                                    } else if (latestCue.isEmpty()) {
+                                                        teachingMessage = "Не удалось получить импульсный образ из записи. Повтори запись чуть громче и дольше."
+                                                    } else {
+                                                        val soundId = NeuroCoreBridge.teachRecentSegment(correctForm, correctForm)
+                                                        val memoryId = NeuroCoreBridge.teachTemporalMemory(correctForm, latestCue)
+                                                        val saved = (soundId > 0L || memoryId > 0L) && BrainStateStore.save(this@MainActivity)
+                                                        storageMessage = BrainStateStore.status(this@MainActivity)
+                                                        if (saved) {
+                                                            LanguageAudioProgress.record(this@MainActivity, correctForm)
+                                                            teachingMessage = "Обучено: исходная аудиозапись связана с «$correctForm». Акустическая память №$soundId, импульсная память №$memoryId."
+                                                            trainingAudioPreview = shortArrayOf()
+                                                            trainingClipReviewVisible = false
+                                                            recognizedSpeechText = "Ожидаю новую аудиозапись."
+                                                            recognitionStatus = "Запись обучена и очищена."
+                                                            writtenForm = ""
+                                                            cue = intArrayOf()
+                                                            NeuroCoreBridge.clearLatestUtteranceAudio()
+                                                            NeuroCoreBridge.clearCue()
+                                                        } else {
+                                                            teachingMessage = "Не удалось сохранить обучение. Запись оставлена для повторной попытки."
+                                                        }
+                                                    }
+                                                },
+                                                enabled = trainingAudioPreview.isNotEmpty() && writtenForm.isNotBlank() && !trainingAudioPlaying,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("Обучить NeuroCore этому звуку") }
+                                        }
                                     }
                                 }
                             } else {
@@ -715,10 +759,8 @@ class MainActivity : ComponentActivity() {
                             )
                             if (teachingResponseMode) {
                                 OutlinedTextField(value = teachingLabel, onValueChange = { teachingLabel = it }, label = { Text("Как NeuroCore должен ответить?") }, singleLine = false, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                            } else {
-                                OutlinedTextField(value = writtenForm, onValueChange = { writtenForm = it }, label = { Text("Какое слово или букву ты произнёс?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             }
-                            Button(
+                            if (teachingResponseMode) Button(
                                 onClick = {
                                     val label = teachingLabel.trim()
                                     if (teachingResponseMode && label.isEmpty()) {
@@ -769,7 +811,7 @@ class MainActivity : ComponentActivity() {
                                         } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
                                     }
                                 },
-                                enabled = teachingResponseMode || (trainingAudioPreview.isNotEmpty() && writtenForm.isNotBlank()),
+                                enabled = teachingResponseMode,
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (teachingResponseMode) "Запомнить фразу и ответ" else "Обучить") }
                             OutlinedButton(
