@@ -786,7 +786,6 @@ class MainActivity : ComponentActivity() {
                                                     } else {
                                                         teachingMessage = "Не удалось подтвердить сохранение обучения. Запись и правильная форма оставлены для повторной попытки."
                                                     }
-                                                }
                                             } catch (error: Exception) {
                                                 qwenTrainingStatus = "Ошибка Qwen: ${error.message ?: "неизвестная ошибка"}"
                                                 teachingMessage = "Qwen не завершил подготовку. NeuroCore не получил ложное подтверждение обучения; аудиозапись осталась в архиве."
