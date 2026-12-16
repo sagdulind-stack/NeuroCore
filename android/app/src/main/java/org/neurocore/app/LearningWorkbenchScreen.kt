@@ -81,8 +81,9 @@ class StudyStore(context: Context) {
 @Composable
 fun LearningWorkbenchScreen() {
     val context = LocalContext.current
-    val store = remember { StudyStore(context.applicationContext) }
-    val teacherManager = remember { OfflineTeacherModelManager.get(context.applicationContext) }
+    val appContext = context.applicationContext
+    val store = remember { StudyStore(appContext) }
+    val teacherManager = remember { OfflineTeacherModelManager.get(appContext) }
     val teacherState by teacherManager.state.collectAsState()
     var brainReady by remember { mutableStateOf(false) }
     var brainStatus by remember { mutableStateOf("Запускаю основной импульсный мозг…") }
@@ -136,9 +137,16 @@ fun LearningWorkbenchScreen() {
     var teacherStatus by remember { mutableStateOf("") }
     var teacherProgress by remember { mutableStateOf("") }
     var teacherStopRequested by remember { mutableStateOf(false) }
-    val resourceGovernor = remember { ResourceGovernor(context.applicationContext) }
+    val resourceGovernor = remember { ResourceGovernor(appContext) }
     val current = cards.firstOrNull { it.id == currentId }
-    LaunchedEffect(teacherState.trainingActive) { teacherBusy = teacherState.trainingActive }
+    LaunchedEffect(teacherState.trainingActive) {
+        teacherBusy = teacherState.trainingActive
+        if (!teacherState.trainingActive) {
+            val refreshedCards = withContext(Dispatchers.IO) { store.load() }
+            cards.clear()
+            cards.addAll(refreshedCards)
+        }
+    }
 
     fun persist() { store.save(cards.toList()) }
 
@@ -146,7 +154,7 @@ fun LearningWorkbenchScreen() {
         withContext(Dispatchers.IO) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) return@withContext false
             val trained = NeuroCoreBridge.teachTextSequence(prompt, response) > 0
-            trained && BrainStateStore.save(context)
+            trained && BrainStateStore.save(appContext)
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {
@@ -362,6 +370,7 @@ fun LearningWorkbenchScreen() {
                 }
             }
         }
+        if (teacherState.trainingActive) Text("Фоновое обучение продолжается. Можно перейти в другие разделы; вернись сюда, чтобы увидеть обновлённый результат.")
         Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
         Text(BrainService.currentBrainError.ifBlank { brainStatus }, style = MaterialTheme.typography.bodySmall)
         if (teacherState.ready) {
