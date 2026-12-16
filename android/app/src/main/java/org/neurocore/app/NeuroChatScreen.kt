@@ -202,8 +202,6 @@ fun NeuroChatScreen(
     var brainReady by remember { mutableStateOf(false) }
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
-    var voiceHeardText by remember { mutableStateOf("") }
-    var voiceHeardFromMic by remember { mutableStateOf(false) }
     var chatStatus by remember { mutableStateOf("") }
     val voiceController = remember { NeuroChatVoiceController() }
     val chatListState = rememberLazyListState()
@@ -265,11 +263,7 @@ fun NeuroChatScreen(
         }
     }
 
-    // Voice recognition is shown for user confirmation before it enters the chat.
-    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String ->
-        voiceHeardText = spoken
-        voiceHeardFromMic = true
-    })
+    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String -> sendMessage(spoken) })
     val latestVoiceStatus by rememberUpdatedState(newValue = { status: String -> voiceStatus = status })
     val latestPlaybackChanged by rememberUpdatedState(newValue = onVoicePlaybackChanged)
     SideEffect {
@@ -343,8 +337,7 @@ fun NeuroChatScreen(
             Text("● Голосовой режим включён", color = Color(0xFF16A36A), style = MaterialTheme.typography.labelLarge)
         }
         Text(voiceStatus, style = MaterialTheme.typography.bodySmall)
-        if (voiceActive || voiceHeardText.isNotBlank()) {
-            Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Что NeuroCore услышал", style = MaterialTheme.typography.titleMedium)
                     Text(
