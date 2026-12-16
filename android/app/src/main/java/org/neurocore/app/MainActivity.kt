@@ -252,7 +252,8 @@ class MainActivity : ComponentActivity() {
                             if (sampleRevision > trainingAudioRevision) {
                                 trainingAudioPreview = NeuroCoreBridge.latestUtteranceAudio()
                                 trainingAudioRevision = sampleRevision
-                                teachingMessage = if (trainingAudioPreview.isNotEmpty()) "Новая запись готова. Прослушай её, впиши письменную форму и нажми «Обучить»." else "Звуковая запись не сохранилась. Повтори произнесение."
+                                cue = NeuroCoreBridge.recentCue()
+                                teachingMessage = if (trainingAudioPreview.isNotEmpty()) "Новая запись готова. Прослушай её, затем впиши слово в отдельное поле и нажми «Обучить»." else "Звуковая запись не сохранилась. Повтори произнесение."
                             }
                             val currentCue = NeuroCoreBridge.recentCue()
                             liveSequence = NeuroCoreBridge.recentSequence()
@@ -540,7 +541,7 @@ class MainActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                             Text("Запись и обучение слуха", style = MaterialTheme.typography.titleLarge)
-                            Text("Автоматической расшифровки речи здесь нет. Приложение сохраняет временный звуковой фрагмент, показывает его для прослушивания, а правильную письменную форму задаёшь ты.")
+                            Text("Первое поле показывает сведения о записанном звуке и позволяет прослушать саму запись — его нельзя редактировать. Во втором поле ты сам вводишь письменную форму, например «человек». Никакой автоматической расшифровки нет.")
                             Text(if (micEnabled && brainRunning) "Микрофон активен — ожидаю отдельное произнесение" else "Микрофон остановлен",
                                 style = MaterialTheme.typography.labelMedium)
                             if (trainingAudioPreview.isNotEmpty()) {
@@ -549,6 +550,14 @@ class MainActivity : ComponentActivity() {
                                         Text("Запись звука для обучения", style = MaterialTheme.typography.titleMedium)
                                         val durationMs = trainingAudioPreview.size * 1000L / 16000L
                                         Text("Запись готова · ${"%.2f".format(durationMs / 1000.0)} сек. · моно · 16 кГц")
+                                        OutlinedTextField(
+                                            value = "Аудиозапись №$trainingAudioRevision · ${trainingAudioPreview.size} отсчётов · ${"%.2f".format(durationMs / 1000.0)} секунды",
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = { Text("Записанный звук — только просмотр") },
+                                            supportingText = { Text("Это сведения о самой аудиозаписи, а не распознанный текст.") }
+                                        )
                                         OutlinedButton(enabled = !trainingAudioPlaying, onClick = {
                                             val sampleCopy = trainingAudioPreview.copyOf()
                                             uiScope.launch {
@@ -610,7 +619,7 @@ class MainActivity : ComponentActivity() {
                             if (teachingResponseMode) {
                                 OutlinedTextField(value = teachingLabel, onValueChange = { teachingLabel = it }, label = { Text("Как NeuroCore должен ответить?") }, singleLine = false, maxLines = 3, modifier = Modifier.fillMaxWidth())
                             } else {
-                                OutlinedTextField(value = writtenForm, onValueChange = { writtenForm = it }, label = { Text("Письменная форма звука (буква или слово)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = writtenForm, onValueChange = { writtenForm = it }, label = { Text("Какое слово или букву ты произнёс?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             }
                             Button(
                                 onClick = {
