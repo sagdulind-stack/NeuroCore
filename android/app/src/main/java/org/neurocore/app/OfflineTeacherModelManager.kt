@@ -38,7 +38,8 @@ data class OfflineTeacherDownloadState(
     val receivedMb: Long = 0,
     val totalMb: Long = 0,
     val message: String = "",
-    val trainingActive: Boolean = false
+    val trainingActive: Boolean = false,
+    val trainingProgress: String = ""
 )
 
 /**
@@ -62,7 +63,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         if (trainingJob?.isActive == true) return false
         trainingStopRequested = false
         trainingJob = managerScope.launch(Dispatchers.Main, block = {
-            mutableState.value = state.value.copy(trainingActive = true)
+            mutableState.value = state.value.copy(trainingActive = true, trainingProgress = "Запуск учебной задачи…")
             try {
                 block()
             } finally {
@@ -72,6 +73,10 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             }
         })
         return true
+    }
+
+    fun setTrainingProgress(message: String) {
+        mutableState.value = state.value.copy(trainingProgress = message.take(500))
     }
 
     fun requestTrainingStop() { trainingStopRequested = true }
