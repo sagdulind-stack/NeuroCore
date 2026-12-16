@@ -365,12 +365,24 @@ fun LearningWorkbenchScreen() {
                                                 emptyList()
                                             }
                                             if (parsed.isNotEmpty()) {
+                                                val previous = courseUnits.filter { it.subject == subject && it.kind == "subject" }
+                                                val stableUnits = parsed.map { generated ->
+                                                    val prior = previous.firstOrNull { it.title.equals(generated.title, ignoreCase = true) }
+                                                    if (prior != null) generated.copy(id = prior.id) else generated
+                                                }
                                                 val retained = courseUnits.filterNot { it.subject == subject && it.kind == "subject" }
-                                                courseUnits = retained + parsed
+                                                courseUnits = retained + stableUnits
                                                 persistCoursePlan()
                                             }
                                         }
-                                        teacherStatus = "Программы подготовлены. Теперь можно запустить обучение по всем разделам. Сами разделы будут генерироваться по одному, чтобы не перегружать память телефона."
+                                        val readySubjects = subjects.filter { name ->
+                                            courseUnits.any { it.subject == name && it.kind == "subject" }
+                                        }
+                                        teacherStatus = if (readySubjects.isNotEmpty())
+                                            "Программы подготовлены для: " + readySubjects.joinToString() +
+                                                ". Остальные предметы требуют повторной генерации. Разделы будут создаваться по одному, чтобы не перегружать память телефона."
+                                        else
+                                            "Не удалось создать программу ни для одного предмета. Проверь ответ Qwen и попробуй снова."
                                     } finally {
                                         teacherBusy = false
                                         teacherStopRequested = false
