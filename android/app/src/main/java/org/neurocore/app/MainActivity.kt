@@ -67,10 +67,11 @@ class MainActivity : ComponentActivity() {
     private var permissionRequestedForTraining = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val wasTrainingRequest = permissionRequestedForTraining
         permissionRequestedForTraining = false
-        if (granted) {
+        if (granted && !wasTrainingRequest) {
             startWithMicrophone()
-        } else {
+        } else if (!granted) {
             micEnabled = false
         }
     }
