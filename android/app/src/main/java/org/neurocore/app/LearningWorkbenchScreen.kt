@@ -331,6 +331,7 @@ fun LearningWorkbenchScreen() {
                                         teacherStatus = "Подготовка/обучение остановлено: " + (error.message ?: error.javaClass.simpleName)
                                     } finally {
                                         teacherBusy = false
+                                        teacherStopRequested = false
                                     }
                                 }
                                 if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
@@ -375,9 +376,9 @@ fun LearningWorkbenchScreen() {
         Text(BrainService.currentBrainError.ifBlank { brainStatus }, style = MaterialTheme.typography.bodySmall)
         if (teacherState.ready) {
             Button(
-                enabled = brainReady && cards.isNotEmpty() && (!teacherBusy || !teacherStopRequested),
+                enabled = teacherState.trainingActive || (brainReady && cards.isNotEmpty()),
                 onClick = {
-                    if (teacherBusy) {
+                    if (teacherBusy || teacherState.trainingActive) {
                         teacherStopRequested = true
                         teacherManager.requestTrainingStop()
                         teacherProgress = "Запрошена остановка. Карточка останется незасчитанной, если проверка не завершена."
@@ -421,7 +422,7 @@ fun LearningWorkbenchScreen() {
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (teacherBusy) "Остановить обучение" else "Обучить всеми карточками") }
+            ) { Text(if (teacherBusy || teacherState.trainingActive) "Остановить обучение" else "Обучить всеми карточками") }
             if (teacherProgress.isNotBlank()) Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
         }
         Text("Выбери несколько предметов для параллельного обучения:")
