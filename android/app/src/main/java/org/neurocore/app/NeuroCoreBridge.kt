@@ -41,6 +41,7 @@ object NeuroCoreBridge {
     external fun nativeLatestUtteranceRevision(): Long
     external fun nativeSetPushToTalkCapture(enabled: Boolean)
     external fun nativeLatestUtteranceAudio(): ShortArray
+    external fun nativeLatestUtteranceCue(): IntArray
     external fun nativeClearLatestUtteranceAudio()
     external fun nativeDecodeLatestUtterance(): String
     external fun nativeObserveLatestUtterance(): String
@@ -106,6 +107,7 @@ object NeuroCoreBridge {
     fun latestUtteranceRevision(): Long = if (loaded) synchronized(stateLock) { nativeLatestUtteranceRevision() } else 0L
     fun setPushToTalkCapture(enabled: Boolean) { if (loaded) synchronized(stateLock) { nativeSetPushToTalkCapture(enabled) } }
     fun latestUtteranceAudio(): ShortArray = if (loaded) synchronized(stateLock) { nativeLatestUtteranceAudio() } else shortArrayOf()
+    fun latestUtteranceCue(): IntArray = if (loaded) synchronized(stateLock) { nativeLatestUtteranceCue() } else intArrayOf()
     fun clearLatestUtteranceAudio() { if (loaded) synchronized(stateLock) { nativeClearLatestUtteranceAudio() } }
     fun decodeLatestUtterance(): String = if (loaded) synchronized(stateLock) { nativeDecodeLatestUtterance() } else ""
     fun observeLatestUtterance(): String = if (loaded) synchronized(stateLock) { nativeObserveLatestUtterance() } else ""
