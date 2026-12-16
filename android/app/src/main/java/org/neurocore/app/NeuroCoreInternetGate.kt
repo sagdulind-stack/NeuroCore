@@ -31,9 +31,9 @@ object NeuroCoreInternetGate {
         val total = expectedLanguageTitles.size + subjectUnits.size
         val unlocked = languagePlanComplete && allSubjectPlansExist && completed == total
         val reason = if (unlocked) {
-            "Все темы языковой основы и всех 13 обязательных предметов освоены."
+            "Все темы языковой основы и всех 14 обязательных предметов освоены."
         } else {
-            "Интернет для NeuroCore закрыт: нужно добавить полную языковую программу, программы всех 13 предметов и подтвердить каждый раздел. Сейчас освоено $completed из $total разделов."
+            "Интернет для NeuroCore закрыт: нужно добавить полную языковую программу, программы всех 14 предметов и подтвердить каждый раздел. Сейчас освоено $completed из $total разделов."
         }
         return Status(unlocked, completed, total, reason)
     }
