@@ -123,7 +123,7 @@ fun LearningWorkbenchScreen() {
         teacherManager.refresh()
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
-    val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Тело и мир", "Искусство и изображения")
+    val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Программирование", "Тело и мир", "Искусство и изображения")
     var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
     var customSubject by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
@@ -351,41 +351,43 @@ fun LearningWorkbenchScreen() {
                                 val started = teacherManager.launchPersistentTraining {
                                     try {
                                         subjects.forEach { subject ->
-                                            if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEach
-                                            teacherProgress = "Qwen составляет полную программу: $subject…"
-                                            val raw = teacherManager.generateCourseOutline(subject)
-                                            val parsed = runCatching {
-                                                val first = raw.indexOf('{')
-                                                val last = raw.lastIndexOf('}')
-                                                require(first >= 0 && last > first) { "Не удалось прочитать программу для $subject." }
-                                                val arr = JSONObject(raw.substring(first, last + 1)).getJSONArray("units")
-                                                val currentUnits = mutableListOf<CourseUnit>()
-                                                for (i in 0 until arr.length()) {
-                                                    val item = arr.optJSONObject(i) ?: continue
-                                                    val title = item.optString("title").trim()
-                                                    val objectives = item.optString("objectives").trim()
-                                                    if (title.isNotBlank() && objectives.isNotBlank()) {
-                                                        currentUnits.add(CourseUnit(
-                                                            subject = subject, title = title, objectives = objectives,
-                                                            order = i + 1, kind = "subject"
-                                                        ))
+                                            CourseLearningStages.all.forEach { stage ->
+                                                if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEach
+                                                teacherProgress = "Qwen составляет программу: $subject — ${stage.title}…"
+                                                val raw = teacherManager.generateCourseOutline(subject, stage.id, stage.title, stage.instruction)
+                                                val parsed = runCatching {
+                                                    val first = raw.indexOf('{')
+                                                    val last = raw.lastIndexOf('}')
+                                                    require(first >= 0 && last > first) { "Не удалось прочитать программу $subject / ${stage.title}." }
+                                                    val arr = JSONObject(raw.substring(first, last + 1)).getJSONArray("units")
+                                                    val currentUnits = mutableListOf<CourseUnit>()
+                                                    for (i in 0 until arr.length()) {
+                                                        val item = arr.optJSONObject(i) ?: continue
+                                                        val title = item.optString("title").trim()
+                                                        val objectives = item.optString("objectives").trim()
+                                                        if (title.isNotBlank() && objectives.isNotBlank()) {
+                                                            currentUnits.add(CourseUnit(
+                                                                subject = subject, title = title, objectives = objectives,
+                                                                order = i + 1, kind = "subject", stage = stage.id
+                                                            ))
+                                                        }
                                                     }
+                                                    require(currentUnits.size >= 18) { "Неполная программа $subject / ${stage.title}: ${currentUnits.size} разделов вместо минимум 18." }
+                                                    currentUnits
+                                                }.getOrElse { error ->
+                                                    teacherStatus = "Ошибка программы $subject / ${stage.title}: ${error.message}"
+                                                    emptyList()
                                                 }
-                                                require(currentUnits.size >= 18) { "Qwen вернул неполную программу: ${currentUnits.size} разделов вместо минимум 18. Полный школьный курс должен охватывать все основные области предмета. Повтори создание программы." }
-                                                currentUnits
-                                            }.getOrElse { error ->
-                                                teacherStatus = "Ошибка программы $subject: ${error.message}"
-                                                emptyList()
-                                            }
-                                            if (parsed.isNotEmpty()) {
-                                                val previous = courseUnits.filter { it.subject == subject && it.kind == "subject" }
-                                                val stableUnits = parsed.map { generated ->
-                                                    val prior = previous.firstOrNull { it.title.equals(generated.title, ignoreCase = true) }
-                                                    if (prior != null) generated.copy(id = prior.id) else generated
+                                                if (parsed.isNotEmpty()) {
+                                                    val previous = courseUnits.filter { it.subject == subject && it.kind == "subject" && it.stage == stage.id }
+                                                    val stableUnits = parsed.map { generated ->
+                                                        val prior = previous.firstOrNull { it.title.equals(generated.title, ignoreCase = true) }
+                                                        if (prior != null) generated.copy(id = prior.id) else generated
+                                                    }
+                                                    val retained = courseUnits.filterNot { it.subject == subject && it.kind == "subject" && it.stage == stage.id }
+                                                    courseUnits = retained + stableUnits
+                                                    persistCoursePlan()
                                                 }
-                                                val retained = courseUnits.filterNot { it.subject == subject && it.kind == "subject" }
-                                                courseUnits = retained + stableUnits
-                                                persistCoursePlan()
                                             }
                                         }
                                         val readySubjects = subjects.filter { name ->
@@ -393,7 +395,7 @@ fun LearningWorkbenchScreen() {
                                         }
                                         teacherStatus = if (readySubjects.isNotEmpty())
                                             "Программы подготовлены для: " + readySubjects.joinToString() +
-                                                ". Остальные предметы требуют повторной генерации. Разделы будут создаваться по одному, чтобы не перегружать память телефона."
+                                                ". Для каждого подготовлены этапы: школа, колледж/техникум, университет и профессиональная практика. Разделы будут создаваться по одному, чтобы не перегружать память телефона."
                                         else
                                             "Не удалось создать программу ни для одного предмета. Проверь ответ Qwen и попробуй снова."
                                     } finally {
@@ -575,7 +577,7 @@ fun LearningWorkbenchScreen() {
         val plannedSubjects = courseUnits.groupBy { it.subject }.toSortedMap()
         if (plannedSubjects.isNotEmpty()) {
             Divider()
-            Text("Прогресс по полной учебной программе", style = MaterialTheme.typography.titleMedium)
+            Text("Полный образовательный путь: школа → колледж → университет → профессия", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Процент считается по разделам программы. Раздел засчитывается только после генерации его материалов и успешной независимой проверки всех карточек NeuroCore.",
                 style = MaterialTheme.typography.bodySmall
