@@ -358,7 +358,7 @@ fun LearningWorkbenchScreen() {
                                                         ))
                                                     }
                                                 }
-                                                require(currentUnits.size >= 6) { "Qwen вернул слишком короткую программу: ${currentUnits.size} разделов." }
+                                                require(currentUnits.size >= 10) { "Qwen вернул неполную программу: ${currentUnits.size} разделов вместо минимум 10. Повтори создание программы." }
                                                 currentUnits
                                             }.getOrElse { error ->
                                                 teacherStatus = "Ошибка программы $subject: ${error.message}"
@@ -434,7 +434,7 @@ fun LearningWorkbenchScreen() {
                                                             ))
                                                         }
                                                     }
-                                                    require(result.size >= 2) { "Недостаточно полноценных карточек в разделе." }
+                                                    require(result.size >= 3) { "Раздел должен содержать минимум три полноценных учебных задания." }
                                                     result
                                                 }.getOrElse { error ->
                                                     teacherStatus = "Не удалось подготовить раздел ${unit.title}: ${error.message}"
