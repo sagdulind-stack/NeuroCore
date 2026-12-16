@@ -37,7 +37,8 @@ data class OfflineTeacherDownloadState(
     val progress: Float = 0f,
     val receivedMb: Long = 0,
     val totalMb: Long = 0,
-    val message: String = ""
+    val message: String = "",
+    val trainingActive: Boolean = false
 )
 
 /**
@@ -52,6 +53,28 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     private val preferences = appContext.getSharedPreferences("offline_teacher_download", Context.MODE_PRIVATE)
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var downloadJob: Job? = null
+    private var trainingJob: Job? = null
+    @Volatile var trainingStopRequested: Boolean = false
+        private set
+
+    /** Long-running training is owned by the application singleton, not a Compose screen. */
+    @Synchronized fun launchPersistentTraining(block: suspend CoroutineScope.() -> Unit): Boolean {
+        if (trainingJob?.isActive == true) return false
+        trainingStopRequested = false
+        trainingJob = managerScope.launch(Dispatchers.Main, block = {
+            mutableState.value = state.value.copy(trainingActive = true)
+            try {
+                block()
+            } finally {
+                mutableState.value = state.value.copy(trainingActive = false)
+                trainingStopRequested = false
+                trainingJob = null
+            }
+        })
+        return true
+    }
+
+    fun requestTrainingStop() { trainingStopRequested = true }
 
     private val mutableState = MutableStateFlow(OfflineTeacherDownloadState())
     val state: StateFlow<OfflineTeacherDownloadState> = mutableState.asStateFlow()

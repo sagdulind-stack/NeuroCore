@@ -139,6 +139,7 @@ fun LearningWorkbenchScreen() {
     var teacherStopRequested by remember { mutableStateOf(false) }
     val resourceGovernor = remember { ResourceGovernor(context.applicationContext) }
     val current = cards.firstOrNull { it.id == currentId }
+    LaunchedEffect(teacherState.trainingActive) { teacherBusy = teacherState.trainingActive }
 
     fun persist() { store.save(cards.toList()) }
 
@@ -156,7 +157,7 @@ fun LearningWorkbenchScreen() {
             persist()
         }
         var attempt = card.teacherAttempts
-        while (!teacherStopRequested) {
+        while (!teacherStopRequested && !teacherManager.trainingStopRequested) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) {
                 teacherProgress = "Основной NeuroCore остановился. Карточка не засчитана; запусти основной мозг и повтори."
                 teacherStopRequested = true
@@ -266,9 +267,9 @@ fun LearningWorkbenchScreen() {
                     LinearProgressIndicator(progress = 1f, modifier = Modifier.fillMaxWidth())
                     Text("100% · загрузка завершена")
                     Button(
-                        enabled = !teacherState.loading,
+                        enabled = !teacherState.loading && !teacherState.trainingActive,
                         onClick = {
-                            scope.launch {
+                            teacherManager.launchPersistentTraining {
                                 val ready = teacherManager.loadTeacher()
                                 teacherStatus = if (ready) "Qwen3 1.7B запущен офлайн." else "Не удалось запустить Qwen. Проверь свободную память."
                             }
@@ -277,10 +278,12 @@ fun LearningWorkbenchScreen() {
                     ) { Text(if (teacherState.loading) "Запуск Qwen…" else "Запустить офлайн-учителя") }
                     if (teacherState.ready) {
                         Button(
-                            enabled = !teacherBusy && selectedSubjects.isNotEmpty(),
+                            enabled = !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
                             onClick = {
                                 teacherBusy = true
-                                scope.launch {
+                                val started = teacherManager.launchPersistentTraining {
+                                    teacherBusy = true
+                                    try {
                                     val subjects = selectedSubjects.toList() + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }
                                     val raw = teacherManager.generateLesson(subjects)
                                     val count = runCatching {
@@ -306,25 +309,29 @@ fun LearningWorkbenchScreen() {
                                         persist()
                                         var passed = 0
                                         createdCards.forEachIndexed { index, card ->
-                                            if (teacherStopRequested) return@forEachIndexed
+                                            if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
                                             teacherProgress = "Qwen обучает по новым карточкам: " + (index + 1) + "/" + createdCards.size
                                             if (runTeacherCycle(card)) passed++
                                         }
-                                        teacherProgress = ""
-                                        teacherStatus = "Qwen создал $added карточек и провёл цикл обучения. Самостоятельные ответы подтверждены на " + passed + " карточках."
+                                        teacherStatus = "Qwen создал $added карточек. NeuroCore самостоятельно прошёл проверку на " + passed + " карточках; остальные не засчитаны. " + teacherProgress
                                         added
                                     }.getOrElse { error ->
                                         teacherStatus = "Ошибка подготовки урока: " + error.message
                                         0
                                     }
                                     // Detailed result is set by the teacher cycle above; do not overwrite it here.
-                                    teacherBusy = false
+                                    } catch (error: Exception) {
+                                        teacherStatus = "Подготовка/обучение остановлено: " + (error.message ?: error.javaClass.simpleName)
+                                    } finally {
+                                        teacherBusy = false
+                                    }
                                 }
+                                if (!started) teacherStatus = "Другая задача Qwen уже выполняется."
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (teacherBusy) "Qwen готовит урок…" else "Обучить NeuroCore выбранным предметам") }
                         OutlinedButton(
-                            enabled = !teacherBusy,
+                            enabled = !teacherBusy && !teacherState.trainingActive,
                             onClick = { teacherManager.unloadTeacher(); teacherStatus = "Учитель выгружен из оперативной памяти." },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Выгрузить учителя из памяти") }
@@ -364,11 +371,13 @@ fun LearningWorkbenchScreen() {
                 onClick = {
                     if (teacherBusy) {
                         teacherStopRequested = true
+                        teacherManager.requestTrainingStop()
                         teacherProgress = "Запрошена остановка. Карточка останется незасчитанной, если проверка не завершена."
                     } else {
                     teacherStopRequested = false
                     teacherBusy = true
-                    scope.launch {
+                    val started = teacherManager.launchPersistentTraining {
+                        teacherBusy = true
                         var passed = 0
                         var failed = 0
                         try {
@@ -377,7 +386,7 @@ fun LearningWorkbenchScreen() {
                                 teacherStatus = "Все карточки уже освоены NeuroCore. Новое обучение не требуется."
                             } else {
                                 snapshot.forEachIndexed { index, card ->
-                                    if (teacherStopRequested) return@forEachIndexed
+                                    if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
                                     if (!teacherManager.state.value.ready) {
                                         teacherStopRequested = true
                                         teacherProgress = "Qwen больше не отвечает. Остановил очередь; незавершённые карточки не засчитаны."
