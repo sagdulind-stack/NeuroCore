@@ -151,6 +151,9 @@ fun LearningWorkbenchScreen() {
     val resourceGovernor = remember { ResourceGovernor(appContext) }
     val current = cards.firstOrNull { it.id == currentId }
     val internetGate = NeuroCoreInternetGate.status(appContext, courseUnits, cards.toList())
+    val preparedUnitCount = courseUnits.count { unit -> cards.any { it.unitId == unit.id } }
+    val attemptedCardCount = cards.count { it.teacherAttempts > 0 }
+    val masteredCardCount = cards.count { it.teacherMastered }
     LaunchedEffect(teacherState.trainingActive) {
         teacherBusy = teacherState.trainingActive
         if (!teacherState.trainingActive) {
@@ -305,6 +308,17 @@ fun LearningWorkbenchScreen() {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Подтверждено разделов: ${internetGate.completedUnits}/${internetGate.totalUnits}. Прерванное или незавершённое обучение не открывает доступ.")
+            }
+        }
+        if (teacherState.trainingActive || teacherBusy || teacherProgress.isNotBlank()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Текущий ход обучения", style = MaterialTheme.typography.titleMedium)
+                    if (teacherState.trainingActive || teacherBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(teacherProgress.ifBlank { if (teacherState.trainingActive) "Задача выполняется. Ожидай обновления этапа." else "Последняя операция обучения завершена." })
+                    Text("Подготовлено разделов: $preparedUnitCount/${courseUnits.size} · карточек с попытками: $attemptedCardCount · освоено карточек: $masteredCardCount/${cards.size}", style = MaterialTheme.typography.bodySmall)
+                    Text("Нулевой процент освоения не означает отсутствие работы: раздел засчитывается только после успешной проверки всех его карточек.", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         if (teacherState.installed) {
@@ -579,19 +593,23 @@ fun LearningWorkbenchScreen() {
             Divider()
             Text("Полный образовательный путь: школа → колледж / техникум → институт / университет → работа и практика", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Процент считается по разделам программы. Раздел засчитывается только после генерации его материалов и успешной независимой проверки всех карточек NeuroCore.",
+                "Показываем два независимых показателя: подготовка материалов и подтверждённое освоение. Подготовленный раздел ещё не считается выученным, пока NeuroCore не пройдёт все проверки.",
                 style = MaterialTheme.typography.bodySmall
             )
             plannedSubjects.forEach { (subject, units) ->
                 val completed = units.count { unitIsMastered(it) }
                 val total = units.size
                 val progress = if (total == 0) 0f else completed.toFloat() / total.toFloat()
+                val prepared = units.count { unit -> cards.any { it.unitId == unit.id } }
+                val preparationProgress = if (total == 0) 0f else prepared.toFloat() / total.toFloat()
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(subject, style = MaterialTheme.typography.titleSmall)
-                        Text("${(progress * 100).toInt()}% · $completed из $total разделов", style = MaterialTheme.typography.labelMedium)
+                        Text("Освоено: ${(progress * 100).toInt()}% · $completed/$total", style = MaterialTheme.typography.labelMedium)
                     }
                     LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+                    Text("Материалы подготовлены: $prepared/$total (${(preparationProgress * 100).toInt()}%)", style = MaterialTheme.typography.labelSmall)
+                    LinearProgressIndicator(progress = preparationProgress, modifier = Modifier.fillMaxWidth())
                 }
                 CourseLearningStages.all.forEach { stage ->
                     val stageUnits = units.filter { it.stage == stage.id }
