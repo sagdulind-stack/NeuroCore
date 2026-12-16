@@ -780,7 +780,7 @@ fun LearningWorkbenchScreen() {
             ) { Text("Проверить ответ") }
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
-        Text("Освоение не засчитывается по таймеру: нужно минимум три проверки и точность не ниже 80%. Это учебный тренажёр пользовательских материалов, а не встроенная школьная база знаний.", style = MaterialTheme.typography.bodySmall)
+        Text("Порог из трёх проверок относится только к ручному пользовательскому тренажёру. Цикл обучения NeuroCore с Qwen не имеет лимита в три попытки: ошибка не засчитывается, обучение повторяется до успешной проверки или остановки пользователем.", style = MaterialTheme.typography.bodySmall)
         LazyColumn(Modifier.heightIn(max = 220.dp)) {
             items(cards, key = { it.id }) { card ->
                 ListItem(
