@@ -89,3 +89,26 @@ object LanguageFoundationCurriculum {
         CourseUnit(subject = "Языковая основа", title = "Диалог и речь", objectives = "Понимать новые вопросы, строить ответы и связывать текстовую форму с воспроизведением голоса.", order = 9, kind = "language")
     )
 }
+
+/**
+ * Counts only distinct, user-labelled raw-audio examples for the 33 Russian letters.
+ * Text-only Qwen cards cannot satisfy this acoustic prerequisite.
+ */
+object LanguageAudioProgress {
+    private const val PREFS = "neurocore_language_foundation"
+    private const val KEY_LABELS = "trained_cyrillic_letter_labels"
+
+    fun record(context: Context, label: String): Int {
+        val normalized = label.trim().lowercase()
+        if (!normalized.matches(Regex("[а-яё]"))) return count(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val labels = prefs.getStringSet(KEY_LABELS, emptySet()).orEmpty().toMutableSet()
+        labels.add(normalized)
+        prefs.edit().putStringSet(KEY_LABELS, labels).commit()
+        return labels.size
+    }
+
+    fun count(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(KEY_LABELS, emptySet()).orEmpty().size
+}
