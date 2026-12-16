@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -63,9 +64,18 @@ class MainActivity : ComponentActivity() {
     private var cameraPreview: Preview? = null
     private var cameraPreviewView: PreviewView? = null
     private var cameraExecutor: ExecutorService? = null
+    private var permissionRequestedForTraining = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startWithMicrophone() else micEnabled = false
+        if (granted) {
+            if (permissionRequestedForTraining) {
+                permissionRequestedForTraining = false
+                micEnabled = false
+            } else startWithMicrophone()
+        } else {
+            permissionRequestedForTraining = false
+            micEnabled = false
+        }
     }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -113,6 +123,8 @@ class MainActivity : ComponentActivity() {
             var cue by remember { mutableStateOf(intArrayOf()) }
             var trainingAudioPreview by remember { mutableStateOf(shortArrayOf()) }
             var trainingAudioRevision by remember { mutableLongStateOf(0L) }
+            var trainingCapturePending by remember { mutableStateOf(false) }
+            var trainingRecordingHeld by remember { mutableStateOf(false) }
             var recognizedSpeechText by remember { mutableStateOf("Ожидаю новую аудиозапись.") }
             var recognitionStatus by remember { mutableStateOf("Распознавание используется только во вкладке обучения слуху.") }
             var trainingAudioPlaying by remember { mutableStateOf(false) }
@@ -245,34 +257,11 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(micEnabled, brainRunning, teachingResponseMode, cameraEnabled) {
                     if (!micEnabled || !brainRunning) {
-                        liveRecognition = "Микрофон выключен. Включи его, чтобы начать обучение восприятию."
+                        liveRecognition = "Микрофон выключен. Для обучения слуху удерживай кнопку записи."
                         liveCueCount = 0
                     } else {
-                        liveRecognition = "Слушаю. Произнеси слово, которому уже обучил NeuroCore."
+                        liveRecognition = "Микрофон активен только в текущем режиме захвата."
                         while (micEnabled && brainRunning) {
-                            val sampleRevision = NeuroCoreBridge.latestUtteranceRevision()
-                            if (sampleRevision > trainingAudioRevision) {
-                                trainingAudioPreview = NeuroCoreBridge.latestUtteranceAudio()
-                                trainingAudioRevision = sampleRevision
-                                cue = NeuroCoreBridge.recentCue()
-                                recognizedSpeechText = "Распознаю произнесённое слово…"
-                                recognitionStatus = "Локальная модель GigaAM-v3 обрабатывает запись обучения."
-                                teachingMessage = if (trainingAudioPreview.isNotEmpty()) "Новая запись готова. Распознаю её, затем ты сможешь вписать правильную письменную форму и нажать «Обучить»." else "Звуковая запись не сохранилась. Повтори произнесение."
-                                if (trainingAudioPreview.isNotEmpty()) {
-                                    val audioForRecognition = trainingAudioPreview.copyOf()
-                                    try {
-                                        val recognized = RussianSpeechRecognition.transcribe(applicationContext, audioForRecognition) { status ->
-                                            runOnUiThread { recognitionStatus = status }
-                                        }
-                                        recognizedSpeechText = recognized.ifBlank { "Не удалось уверенно распознать слово." }
-                                        recognitionStatus = if (recognized.isBlank()) "Распознавание завершено без результата. Введи письменную форму вручную."
-                                            else "Распознано локально моделью GigaAM-v3. Проверь результат и введи правильную форму во втором поле."
-                                    } catch (error: Exception) {
-                                        recognizedSpeechText = "Распознавание недоступно."
-                                        recognitionStatus = "Ошибка модели: ${error.message ?: "неизвестная ошибка"}. Можно продолжить ручное обучение."
-                                    }
-                                }
-                            }
                             val currentCue = NeuroCoreBridge.recentCue()
                             liveSequence = NeuroCoreBridge.recentSequence()
                             liveSpelling = NeuroCoreBridge.recentSpelling()
@@ -298,20 +287,69 @@ class MainActivity : ComponentActivity() {
                                 val segmentText = if (segmentId > 0L) " · акустический фрагмент: «$segmentLabel» ($segmentScore%)" else ""
                                 liveRecognition = (if (found > 0L) {
                                     if (teachingResponseMode)
-                                        "Выученный ответ: «$label» · сходство временной последовательности ${(score * 100).toInt()}%"
+                                        "Выученный ответ: «$label» · сходство временной последовательности \${(score * 100).toInt()}%"
                                     else
-                                        "Похоже на «$label» · сходство признаков ${(score * 100).toInt()}%"
+                                        "Похоже на «$label» · сходство признаков \${(score * 100).toInt()}%"
                                 } else {
                                     if (teachingResponseMode)
-                                        "Для этой фразы ещё не обучен ответ · сходство ${(score * 100).toInt()}%"
+                                        "Для этой фразы ещё не обучен ответ · сходство \${(score * 100).toInt()}%"
                                     else
-                                        "Новый или пока неизвестный звуковой образ · сходство ${(score * 100).toInt()}%"
+                                        "Новый или пока неизвестный звуковой образ · сходство \${(score * 100).toInt()}%"
                                 }) + visualText + segmentText
                             } else {
                                 liveRecognition = "Слушаю. Пока не обнаружено достаточно выраженных звуковых признаков."
                             }
                             delay(450)
                         }
+                    }
+                }
+                LaunchedEffect(trainingCapturePending, selectedTab, brainRunning) {
+                    if (!trainingCapturePending || selectedTab != 2 || !brainRunning) return@LaunchedEffect
+                    while (trainingCapturePending && selectedTab == 2 && brainRunning) {
+                        val sampleRevision = NeuroCoreBridge.latestUtteranceRevision()
+                        if (sampleRevision > trainingAudioRevision) {
+                            trainingAudioPreview = NeuroCoreBridge.latestUtteranceAudio()
+                            trainingAudioRevision = sampleRevision
+                            cue = NeuroCoreBridge.recentCue()
+                            teachingMessage = if (trainingAudioPreview.isNotEmpty()) "Запись сохранена. Сейчас покажу распознанный текст." else "Не удалось сохранить звуковой фрагмент. Повтори запись."
+                            if (trainingAudioPreview.isNotEmpty()) {
+                                recognizedSpeechText = "Распознаю произнесённое слово…"
+                                recognitionStatus = "Локальная модель GigaAM-v3 обрабатывает сохранённую запись."
+                                val audioForRecognition = trainingAudioPreview.copyOf()
+                                try {
+                                    val recognized = RussianSpeechRecognition.transcribe(applicationContext, audioForRecognition) { status ->
+                                        runOnUiThread { recognitionStatus = status }
+                                    }
+                                    recognizedSpeechText = recognized.ifBlank { "Не удалось уверенно распознать слово." }
+                                    recognitionStatus = if (recognized.isBlank()) "Распознавание завершено без результата. Введи письменную форму вручную."
+                                        else "Распознано локально моделью GigaAM-v3. Проверь результат и введи правильную форму во втором поле."
+                                } catch (error: Exception) {
+                                    recognizedSpeechText = "Распознавание недоступно."
+                                    recognitionStatus = "Ошибка модели: \${error.message ?: "неизвестная ошибка"}. Можно продолжить ручное обучение."
+                                }
+                            }
+                            trainingCapturePending = false
+                            break
+                        }
+                        if (!trainingRecordingHeld) {
+                            delay(900)
+                            if (!trainingRecordingHeld && NeuroCoreBridge.latestUtteranceRevision() <= trainingAudioRevision) {
+                                trainingCapturePending = false
+                                recognizedSpeechText = "Звук не обнаружен."
+                                recognitionStatus = "Нажми и удерживай кнопку, произнеси слово, затем отпусти."
+                                teachingMessage = "Запись не получена. Попробуй ещё раз."
+                                break
+                            }
+                        } else delay(100)
+                    }
+                }
+                LaunchedEffect(selectedTab) {
+                    if (selectedTab != 2 && trainingRecordingHeld) {
+                        trainingRecordingHeld = false
+                        trainingCapturePending = false
+                        stopMic()
+                    } else if (selectedTab == 2 && micEnabled) {
+                        stopMic()
                     }
                 }
                 ModalNavigationDrawer(
@@ -559,9 +597,44 @@ class MainActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                             Text("Запись и обучение слуха", style = MaterialTheme.typography.titleLarge)
-                            Text("Первое поле автоматически показывает результат распознавания твоей записи и доступно только для чтения. Во втором поле ты сам вводишь правильную письменную форму. Распознавание выполняется локальной моделью только для обучения слуху.")
-                            Text(if (micEnabled && brainRunning) "Микрофон активен — ожидаю отдельное произнесение" else "Микрофон остановлен",
-                                style = MaterialTheme.typography.labelMedium)
+                            Text("Запись работает только пока ты удерживаешь кнопку. Как только отпускаешь её, микрофон останавливается, фрагмент сохраняется и распознаётся. Без нового нажатия запись не возобновляется.")
+                            Text(
+                                when {
+                                    trainingRecordingHeld -> "Идёт запись… удерживай кнопку и говори."
+                                    trainingCapturePending -> "Останавливаю микрофон и сохраняю запись…"
+                                    trainingAudioPreview.isNotEmpty() -> "Запись сохранена. Микрофон выключен."
+                                    else -> "Ожидаю нажатия и удерживания кнопки."
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Button(
+                                onClick = {},
+                                modifier = Modifier.fillMaxWidth().pointerInput(selectedTab) {
+                                    detectTapGestures(onPress = {
+                                        if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                            permissionRequestedForTraining = true
+                                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                            recognitionStatus = "Разреши доступ к микрофону, затем снова нажми и удерживай кнопку."
+                                            return@detectTapGestures
+                                        }
+                                        trainingAudioRevision = NeuroCoreBridge.latestUtteranceRevision()
+                                        trainingCapturePending = true
+                                        trainingRecordingHeld = true
+                                        recognizedSpeechText = "Запись ещё не завершена."
+                                        recognitionStatus = "Записываю только пока кнопка удерживается."
+                                        NeuroCoreBridge.setPushToTalkCapture(true)
+                                        if (!brainRunning) startBrain()
+                                        startWithMicrophone()
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            trainingRecordingHeld = false
+                                            stopMic()
+                                            recognitionStatus = "Кнопка отпущена. Микрофон остановлен; завершаю сохранение."
+                                        }
+                                    })
+                                }
+                            ) { Text(if (trainingRecordingHeld) "Отпусти кнопку, чтобы сохранить" else "Удерживай, чтобы записать") }
                             if (trainingAudioPreview.isNotEmpty()) {
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -607,7 +680,7 @@ class MainActivity : ComponentActivity() {
                                 Text("Запись появится здесь после того, как ты произнесёшь отдельный звук или слово и сделаешь паузу.", style = MaterialTheme.typography.bodySmall)
                             }
                             Text("Модель распознавания лишь показывает свою версию. NeuroCore обучается только после твоего нажатия «Обучить» и получает исходный звуковой образ вместе с введённой тобой письменной формой.", style = MaterialTheme.typography.bodyMedium)
-                            Text("Говори слова по одному с паузой не менее 450 мс — мозг пока соединяет только отдельно зафиксированные знакомые слова.")
+                            Text("Удерживай кнопку на протяжении всего произнесения. Паузы внутри удерживания не завершают запись; её завершает только отпускание кнопки.")
                             Text("Активных слуховых и зрительных признаков: $liveCueCount (до 512)",
                                 style = MaterialTheme.typography.bodySmall)
                             HorizontalDivider()
