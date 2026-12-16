@@ -249,6 +249,40 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         tested
     }
 
+    /**
+     * Qwen is a separate offline teacher for the auditory-training workflow.
+     * It receives the user's verified spelling, optional ASR hint and numeric
+     * acoustic metadata. Raw waveform remains with NeuroCore and is never
+     * converted into teacher text or replaced by the ASR transcript.
+     */
+    suspend fun generateAuditoryTrainingPlan(
+        correctForm: String,
+        recognitionHint: String,
+        acousticFrameCount: Int,
+        durationMs: Long
+    ): String = withContext(Dispatchers.IO) {
+        if (!state.value.ready) return@withContext ""
+        val prompt = "Ты отдельный офлайн-учитель Qwen для обучения слуховой системы NeuroCore. " +
+            "Пользователь произнёс звук/слово, сам проверил распознавание и ввёл правильную форму. " +
+            "Твоя задача — сформировать короткий структурированный план обучения и контроля качества. " +
+            "Ты НЕ являешься мозгом NeuroCore и НЕ распознаёшь аудио: исходную волну и импульсные признаки обрабатывает само ядро. " +
+            "Не подменяй акустический образ текстом распознавания. Не выдумывай фонемы, которых нет в данных. " +
+            "Верни только JSON без Markdown: {\\"ready\\":true,\\"teacher_note\\":\\"краткая инструкция на русском\\",\\"practice_focus\\":\\"что следует закрепить\\",\\"recommended_repetitions\\":3}. " +
+            "Правильная форма пользователя: «" + correctForm.take(160) + "». " +
+            "Подсказка локального распознавания (может быть ошибочной): «" + recognitionHint.take(160) + "». " +
+            "Количество импульсных признаков: " + acousticFrameCount.coerceIn(0, 100000) + ". " +
+            "Длительность записи в миллисекундах: " + durationMs.coerceIn(0, 120000) + "."
+        val result = OfflineTeacherRuntime.generate(prompt, 260).trim()
+        if (result.isBlank()) {
+            mutableState.value = state.value.copy(
+                ready = false,
+                loading = false,
+                message = "Qwen не вернул план слухового обучения."
+            )
+        }
+        result
+    }
+
     suspend fun generateChat(
         userMessage: String,
         recentContext: List<Pair<String, String>> = emptyList()
