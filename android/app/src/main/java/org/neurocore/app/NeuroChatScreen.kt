@@ -203,6 +203,7 @@ fun NeuroChatScreen(
     var voiceActive by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("Текстовый режим готов.") }
     var voiceHeardText by remember { mutableStateOf("") }
+    var voiceHeardFromMic by remember { mutableStateOf(false) }
     var chatStatus by remember { mutableStateOf("") }
     val voiceController = remember { NeuroChatVoiceController() }
     val chatListState = rememberLazyListState()
@@ -265,7 +266,10 @@ fun NeuroChatScreen(
     }
 
     // Voice recognition is shown for user confirmation before it enters the chat.
-    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String -> voiceHeardText = spoken })
+    val latestVoiceMessage by rememberUpdatedState(newValue = { spoken: String ->
+        voiceHeardText = spoken
+        voiceHeardFromMic = true
+    })
     val latestVoiceStatus by rememberUpdatedState(newValue = { status: String -> voiceStatus = status })
     val latestPlaybackChanged by rememberUpdatedState(newValue = onVoicePlaybackChanged)
     SideEffect {
@@ -362,8 +366,24 @@ fun NeuroChatScreen(
                         onClick = {
                             val confirmed = voiceHeardText.trim()
                             if (confirmed.isNotBlank()) {
+                                val shouldTeachAudio = voiceHeardFromMic
                                 voiceHeardText = ""
-                                sendMessage(confirmed)
+                                voiceHeardFromMic = false
+                                scope.launch {
+                                    if (shouldTeachAudio) {
+                                        val learned = withContext(Dispatchers.IO) {
+                                            val count = NeuroCoreBridge.teachRecentSegment(confirmed, confirmed)
+                                            val saved = count > 0L && BrainStateStore.save(context)
+                                            count > 0L && saved
+                                        }
+                                        voiceStatus = if (learned) {
+                                            "Исправленный/подтверждённый текст закреплён за последним звуковым фрагментом."
+                                        } else {
+                                            "Текст отправлен, но звуковую связь пока не удалось сохранить. Продолжай обучение слуха."
+                                        }
+                                    }
+                                    sendMessage(confirmed)
+                                }
                             }
                         },
                         enabled = voiceHeardText.isNotBlank() && !sending && brainReady,
