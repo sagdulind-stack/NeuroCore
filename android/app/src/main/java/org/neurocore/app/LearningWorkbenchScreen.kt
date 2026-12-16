@@ -301,7 +301,7 @@ fun LearningWorkbenchScreen() {
                 Text(if (internetGate.unlocked) "Открыт: все обязательные предметы и языковая основа освоены."
                     else "Заблокирован. " + internetGate.reason, color = if (internetGate.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 LinearProgressIndicator(
-                    progress = { if (internetGate.totalUnits == 0) 0f else internetGate.completedUnits.toFloat() / internetGate.totalUnits },
+                    progress = if (internetGate.totalUnits == 0) 0f else internetGate.completedUnits.toFloat() / internetGate.totalUnits,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Подтверждено разделов: ${internetGate.completedUnits}/${internetGate.totalUnits}. Прерванное или незавершённое обучение не открывает доступ.")
