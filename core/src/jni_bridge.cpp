@@ -445,7 +445,51 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeStep(JNIEnv*, jobject, jdouble dt) 
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeSetPushToTalkCapture(JNIEnv*, jobject, jboolean enabled) {
     std::lock_guard<std::mutex> lock(gMutex);
+    const bool wasCapturing = gPushToTalkCapture;
     gPushToTalkCapture = enabled == JNI_TRUE;
+
+    // Releasing push-to-talk finalizes the clip immediately.
+    // No trailing microphone audio is needed or retained after release.
+    if (!wasCapturing || gPushToTalkCapture || !gSpeechActive) return;
+
+    gLastUtterancePcm = gCurrentUtterancePcm;
+    gCurrentUtterancePcm.clear();
+    gLastUtteranceCue.clear();
+    for (const auto& bin : gUtteranceCue)
+        gLastUtteranceCue.insert(gLastUtteranceCue.end(), bin.begin(), bin.end());
+    std::sort(gLastUtteranceCue.begin(), gLastUtteranceCue.end());
+    gLastUtteranceCue.erase(
+        std::unique(gLastUtteranceCue.begin(), gLastUtteranceCue.end()),
+        gLastUtteranceCue.end());
+
+    neurocore::AcousticSegment trailing;
+    if (gSubwordSegmenter.flush(trailing) && !trailing.frames.empty()) {
+        auto sequence = toAcousticSequence(trailing);
+        gRecentAcousticSegments.push_back(sequence);
+        gCurrentUtteranceSegments.push_back(std::move(sequence));
+        while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
+    }
+    if (!gLastUtteranceCue.empty()) {
+        gRecentUtterances.push_back(gLastUtteranceCue);
+        while (gRecentUtterances.size() > 8) gRecentUtterances.pop_front();
+    }
+    if (gCurrentUtteranceSegments.empty() && !gLastUtteranceCue.empty()) {
+        gCurrentUtteranceSegments.push_back({acousticPattern(gLastUtteranceCue)});
+        gRecentAcousticSegments.push_back(gCurrentUtteranceSegments.back());
+        while (gRecentAcousticSegments.size() > 32) gRecentAcousticSegments.pop_front();
+    }
+    if (!gCurrentUtteranceSegments.empty()) {
+        gRecentUtteranceSegments.push_back(gCurrentUtteranceSegments);
+        while (gRecentUtteranceSegments.size() > 8) gRecentUtteranceSegments.pop_front();
+    }
+    if (!gLastUtterancePcm.empty()) ++gUtteranceRevision;
+
+    gCurrentUtteranceSegments.clear();
+    gSpeechActive = false;
+    gUtteranceSamples = 0;
+    gSilenceSamples = 0;
+    gSpeechStartStreak = 0;
+    for (auto& bin : gUtteranceCue) bin.clear();
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeProcessAudioFrame(JNIEnv* env, jobject, jfloatArray samples, jint count) {
