@@ -131,6 +131,7 @@ class BrainService : Service() {
             }
             else -> Unit
         }
+        currentBrainError = ""
         brainReady = true
         running = true
         acquireCpuWakeLock()
@@ -145,7 +146,7 @@ class BrainService : Service() {
                     last = now
                     NeuroCoreBridge.step(dt)
                     if (now - lastSave >= 15_000_000_000L) {
-                        if (!BrainStateStore.save(this)) currentBrainError = "Не удалось сохранить контрольную копию мозга."
+                        if (!BrainStateStore.save(this, archiveSnapshots = false)) currentBrainError = "Не удалось сохранить контрольную копию мозга."
                         lastSave = now
                     }
                     try { Thread.sleep(2) } catch (_: InterruptedException) { break }

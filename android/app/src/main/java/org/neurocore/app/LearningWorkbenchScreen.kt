@@ -277,7 +277,7 @@ fun LearningWorkbenchScreen() {
                     ) { Text(if (teacherState.loading) "Запуск Qwen…" else "Запустить офлайн-учителя") }
                     if (teacherState.ready) {
                         Button(
-                            enabled = !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
+                            enabled = brainReady && !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
                             onClick = {
                                 teacherBusy = true
                                 val started = teacherManager.launchPersistentTraining {
@@ -325,7 +325,7 @@ fun LearningWorkbenchScreen() {
                                         teacherBusy = false
                                     }
                                 }
-                                if (!started) teacherStatus = "Другая задача Qwen уже выполняется."
+                                if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (teacherBusy) "Qwen готовит урок…" else "Обучить NeuroCore выбранным предметам") }
@@ -363,7 +363,7 @@ fun LearningWorkbenchScreen() {
             }
         }
         Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
-        Text(brainStatus, style = MaterialTheme.typography.bodySmall)
+        Text(BrainService.currentBrainError.ifBlank { brainStatus }, style = MaterialTheme.typography.bodySmall)
         if (teacherState.ready) {
             Button(
                 enabled = brainReady && cards.isNotEmpty() && (!teacherBusy || !teacherStopRequested),

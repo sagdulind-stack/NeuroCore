@@ -318,7 +318,7 @@ object BrainStateStore {
         LoadResult.RECOVERY_REQUIRED
     }
 
-    fun save(context: Context): Boolean = synchronized(NeuroCoreBridge.stateLock) {
+    fun save(context: Context, archiveSnapshots: Boolean = true): Boolean = synchronized(NeuroCoreBridge.stateLock) {
         val main = primary(context)
         if (!activeStateLoaded) {
             setStatus(context, "Сохранение остановлено: сначала нужно безопасно загрузить или восстановить память.")
@@ -353,15 +353,19 @@ object BrainStateStore {
             FileOutputStream(learn, true).use { it.fd.sync() }
             context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
                 .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).commit()
-            val graphArchived = archiveSnapshot(context, main, "neural-graph")
-            val learningArchived = archiveSnapshot(context, learn, "learning-cortex")
-            val pairArchived = graphArchived && learningArchived && archiveSnapshotPair(context)
+            // The simulation autosaves frequently. Append-only archives are reserved
+            // for explicit learning/checkpoint commits, not every 15-second heartbeat.
+            val graphArchived = !archiveSnapshots || archiveSnapshot(context, main, "neural-graph")
+            val learningArchived = !archiveSnapshots || archiveSnapshot(context, learn, "learning-cortex")
+            val pairArchived = !archiveSnapshots || (graphArchived && learningArchived && archiveSnapshotPair(context))
             try {
                 writeMetadata(context)
-                setStatus(context, if (graphArchived && learningArchived && pairArchived)
-                    "Память сохранена и оба архива обновлены. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT."
-                else
-                    "Локальные контрольные копии сохранены, но один из архивов обучения/нейронного графа не обновлён. Проверь свободное место и манифест.")
+                setStatus(context, when {
+                    !archiveSnapshots -> "Память и локальные резервные копии сохранены; фоновый автосейв не добавлял новый архивный снимок."
+                    graphArchived && learningArchived && pairArchived ->
+                        "Память сохранена и оба архива обновлены. Формат данных: $STATE_SCHEMA; резервных поколений: $BACKUP_COUNT."
+                    else -> "Локальные контрольные копии сохранены, но один из архивов обучения/нейронного графа не обновлён. Проверь свободное место и манифест."
+                })
             } catch (_: Exception) {
                 setStatus(context, "Нейронное состояние сохранено; не удалось обновить только служебные метаданные.")
             }
