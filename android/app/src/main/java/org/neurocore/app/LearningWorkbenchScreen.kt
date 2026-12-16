@@ -593,7 +593,20 @@ fun LearningWorkbenchScreen() {
                     }
                     LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
                 }
-                units.sortedBy { it.order }.forEach { unit ->
+                CourseLearningStages.all.forEach { stage ->
+                    val stageUnits = units.filter { it.stage == stage.id }
+                    if (stageUnits.isNotEmpty()) {
+                        val stageDone = stageUnits.count { unitIsMastered(it) }
+                        val stageTotal = stageUnits.size
+                        Text("${stage.title}: $stageDone/$stageTotal разделов (${if (stageTotal == 0) 0 else stageDone * 100 / stageTotal}%)",
+                            style = MaterialTheme.typography.labelMedium)
+                        LinearProgressIndicator(
+                            progress = if (stageTotal == 0) 0f else stageDone.toFloat() / stageTotal,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                units.sortedWith(compareBy<CourseUnit> { it.stage }.thenBy { it.order }).forEach { unit ->
                     val count = cards.count { it.unitId == unit.id }
                     val mastered = unitIsMastered(unit)
                     Text(
