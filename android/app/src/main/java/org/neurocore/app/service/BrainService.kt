@@ -56,6 +56,9 @@ class BrainService : Service() {
         when (intent?.action) {
             STOP_MIC -> {
                 stopAudioCapture()
+                // End a push-to-talk clip only after AudioRecord has fully stopped.
+                NeuroCoreBridge.setPushToTalkCapture(false)
+                NeuroCoreBridge.processAudioFrame(FloatArray(8_000), 8_000)
                 currentMicEnabled = false
                 enterForeground()
             }
