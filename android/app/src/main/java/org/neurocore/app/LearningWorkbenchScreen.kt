@@ -347,12 +347,12 @@ fun LearningWorkbenchScreen() {
                             enabled = brainReady && !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
                             onClick = {
                                 teacherBusy = true
-                                val subjects = (selectedSubjects + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
+                                val subjects = (selectedSubjects + "Программирование" + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
                                 val started = teacherManager.launchPersistentTraining {
                                     try {
-                                        subjects.forEach { subject ->
-                                            CourseLearningStages.all.forEach { stage ->
-                                                if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEach
+                                        subjects.forEach subjectLoop@{ subject ->
+                                            CourseLearningStages.all.forEach stageLoop@{ stage ->
+                                                if (teacherStopRequested || teacherManager.trainingStopRequested) return@stageLoop
                                                 teacherProgress = "Qwen составляет программу: $subject — ${stage.title}…"
                                                 val raw = teacherManager.generateCourseOutline(subject, stage.id, stage.title, stage.instruction)
                                                 val parsed = runCatching {
@@ -391,7 +391,7 @@ fun LearningWorkbenchScreen() {
                                             }
                                         }
                                         val readySubjects = subjects.filter { name ->
-                                            courseUnits.any { it.subject == name && it.kind == "subject" }
+                                            courseUnits.filter { it.subject == name && it.kind == "subject" }.map { it.stage }.toSet().containsAll(CourseLearningStages.all.map { it.id })
                                         }
                                         teacherStatus = if (readySubjects.isNotEmpty())
                                             "Программы подготовлены для: " + readySubjects.joinToString() +
@@ -577,7 +577,7 @@ fun LearningWorkbenchScreen() {
         val plannedSubjects = courseUnits.groupBy { it.subject }.toSortedMap()
         if (plannedSubjects.isNotEmpty()) {
             Divider()
-            Text("Полный образовательный путь: школа → колледж → университет → профессия", style = MaterialTheme.typography.titleMedium)
+            Text("Полный образовательный путь: школа → колледж / техникум → институт / университет → работа и практика", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Процент считается по разделам программы. Раздел засчитывается только после генерации его материалов и успешной независимой проверки всех карточек NeuroCore.",
                 style = MaterialTheme.typography.bodySmall
