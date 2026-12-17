@@ -160,11 +160,6 @@ class LiveLessonSession(
         running.set(true)
         coordinator.setTeacherAvailable(true)
         coordinator.setPaused(false)
-        if (sendMicToTeacher) {
-            coordinator.startListening()
-        } else {
-            onStatus("Микрофон направлен только в NeuroCore. Транскрипция Gemini и запросы учителю отключены.")
-        }
         try {
             audioRecord.startRecording()
         } catch (error: Exception) {
@@ -238,6 +233,13 @@ class LiveLessonSession(
         }, "NeuroCoreLive-Microphone")
         microphoneThread = captureThread
         captureThread.start()
+        // Start network listening only after AudioRecord is actually recording. A synchronous
+        // provider failure must not race with and then be overwritten by microphone startup.
+        if (sendMicToTeacher) {
+            coordinator.startListening()
+        } else {
+            onStatus("Микрофон направлен только в NeuroCore. Транскрипция Gemini и запросы учителю отключены.")
+        }
         onStatus("Урок запущен. Gemini распознаёт речь, главный учитель принимает решения.")
         return true
     }
