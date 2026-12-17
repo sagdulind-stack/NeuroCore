@@ -1,17 +1,17 @@
 # NeuroCore Live
 
-A separate Android application module for a real-time call platform fully controlled by one
+An embedded Android library module inside the single NeuroCore application for a real-time call platform fully controlled by one
 platform owner. The owner creates calls with NeuroCore and may invite friends to participate.
 New registrations remain pending until the owner approves them. Approved friends can join only
 through a valid owner-issued invitation; they cannot create calls or co-administer the platform.
 
 ## Current implementation
 
-- Separate Android module: `:live`.
-- Intended use: in NeuroCore press **Найти NeuroCore Live и запросить соединение**; in Live press **Подтвердить соединение с NeuroCore**. Live starts the main brain and waits for a verified native-running status before it permits a call.
-- NeuroCore Live establishes one app-wide Messenger connection only after the user confirms pairing; the same bound brain service is reused across Home, Calls, and Learning tabs.
-- Leaving Live only unbinds its client. It does not stop the main NeuroCore foreground service or delete/reset the brain's saved state. The main app's explicit full-shutdown command stops simulation and removes the foreground notification even while Live remains bound; a later Live call can start the brain again.
-- The `LINK_START_BRAIN` attach action preserves the main app's existing microphone/self-speech state instead of resetting it.
+- Embedded Android library: `:live`, packaged inside the single `org.neurocore.app` APK.
+- Intended use: open **NeuroCore Live** from the NeuroCore navigation and confirm the local brain connection. Live uses the same installed app and its `BrainService`; no second APK or install is required.
+- NeuroCore Live establishes one in-app Messenger connection only after the user confirms pairing; the same bound brain service is reused across Home, Calls, and Learning tabs.
+- Leaving the Live section only unbinds its client. It does not stop the main NeuroCore foreground service or delete/reset the brain's saved state. The main app's explicit full-shutdown command stops simulation and removes the foreground notification even while Live remains bound; a later Live call can start the brain again.
+- The internal `LINK_START_BRAIN` attach action preserves the main app's existing microphone/self-speech state instead of resetting it.
 - Modern bottom navigation: Home, Calls, History, Learning, More.
 - Organized landing page with quick access to the main sections.
 - Call-room UI with two animated speaker orbs.
@@ -136,7 +136,7 @@ See [REGISTRATION_APPROVAL_WORKFLOW.md](docs/REGISTRATION_APPROVAL_WORKFLOW.md) 
 ## Local connection to the main NeuroCore app
 
 NeuroCore Link uses a two-sided local pairing flow. The main NeuroCore app searches for the
-installed `org.neurocore.live` package and launches it with a pairing request. The user must then
+opens the embedded Live section and confirms the local pairing request. The user must then
 press **Подтвердить соединение** inside Live. Live starts the main `BrainService`, binds through
 the signature-protected Messenger interface, and waits until both the native engine and the brain
 simulation report ready. Only then is the pairing persisted and the call-start control allowed.
