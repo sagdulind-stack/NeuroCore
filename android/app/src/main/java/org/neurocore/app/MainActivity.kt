@@ -216,6 +216,10 @@ class MainActivity : ComponentActivity() {
                     var estimatedEnergyMwh = 0.0
                     while (true) {
                         delay(1000)
+                        brainRunning = BrainService.currentBrainRunning
+                        micEnabled = BrainService.currentMicEnabled
+                        selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
+                        livePaired = getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false)
                         dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
                         if (!dialogueContextTouched) dialogueContextInput = dialogueContextDisplay.toString()
                         if (cameraEnabled) {
