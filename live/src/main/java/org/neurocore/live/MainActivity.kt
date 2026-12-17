@@ -795,6 +795,10 @@ private fun NeuroCoreTrainingPanel(
 private fun ProviderCredentialsCard() {
     val context = LocalContext.current
     val store = remember(context) { org.neurocore.live.settings.ProviderCredentialsStore(context) }
+    val profileStore = remember(store) { org.neurocore.live.settings.TeacherProviderProfileStore(store).also { it.migrateLegacyProfileIfNeeded() } }
+    var profiles by remember(profileStore) { mutableStateOf(profileStore.list()) }
+    var activeProfileId by remember(profileStore) { mutableStateOf(profileStore.activeId().orEmpty()) }
+    var profileName by remember { mutableStateOf("Главный учитель") }
     var teacherUrl by remember { mutableStateOf(store.get("teacher_url").orEmpty()) }
     var teacherKey by remember { mutableStateOf(store.get("teacher_key").orEmpty()) }
     var teacherModel by remember { mutableStateOf(store.get("teacher_model").orEmpty()) }
@@ -816,6 +820,31 @@ private fun ProviderCredentialsCard() {
         colors = CardDefaults.cardColors(containerColor = PanelBackground)
     ) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Подключения главного учителя", color = Color.White, fontWeight = FontWeight.SemiBold)
+            if (profiles.isNotEmpty()) {
+                Text("Сохранённые профили", color = MutedText, fontSize = 11.sp)
+                profiles.forEach { profile ->
+                    FilterChip(
+                        selected = activeProfileId == profile.id,
+                        onClick = {
+                            runCatching { profileStore.activate(profile.id) }.onSuccess {
+                                activeProfileId = profile.id
+                                profileName = profile.name
+                                teacherUrl = profile.url
+                                teacherKey = store.get("teacher_key").orEmpty()
+                                teacherModel = profile.model
+                                teacherFreeConfirmed = profile.freeConfirmed
+                                teacherPaidMode = profile.billingMode == "PAID" && profile.paidConfirmed
+                                teacherPaidBudget = profile.paidBudget
+                                modelOptions = emptyList()
+                                catalogStatus = "Загрузи каталог, чтобы проверить модели этого подключения."
+                            }.onFailure { saveMessage = "Не удалось переключить профиль: ${it.message}" }
+                        },
+                        label = { Text(profile.name) }
+                    )
+                }
+            }
+            OutlinedTextField(profileName, { profileName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название этого подключения") }, singleLine = true)
             Text("Подключение учителя", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text("Укажи совместимый API URL, ключ и модель. Для строгого бесплатного режима адрес должен вести к подтверждённо бесплатному доступу. Официальный api.openai.com заблокирован в строгом бесплатном режиме; бесплатный совместимый endpoint не является официальным ChatGPT.", color = MutedText, fontSize = 11.sp)
             OutlinedTextField(teacherUrl, { value -> if (value != teacherUrl) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherUrl = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый endpoint)") }, singleLine = true)
@@ -877,13 +906,19 @@ private fun ProviderCredentialsCard() {
             Button(
                 onClick = {
                     try {
-                        store.put("teacher_url", teacherUrl.trim())
-                        store.put("teacher_key", teacherKey.trim())
-                        store.put("teacher_model", teacherModel.trim())
-                        store.put("teacher_free_confirmed", teacherFreeConfirmed.toString())
-                        store.put("teacher_billing_mode", if (teacherPaidMode) "PAID" else "FREE")
-                        store.put("teacher_paid_confirmed", teacherPaidMode.toString())
-                        store.put("teacher_paid_budget", teacherPaidBudget.trim())
+                        val savedProfile = profileStore.save(
+                            name = profileName.trim().ifBlank { "Главный учитель" },
+                            url = teacherUrl.trim(),
+                            apiKey = teacherKey.trim(),
+                            model = teacherModel.trim(),
+                            billingMode = if (teacherPaidMode) "PAID" else "FREE",
+                            freeConfirmed = teacherFreeConfirmed,
+                            paidConfirmed = teacherPaidMode,
+                            paidBudget = teacherPaidBudget.trim(),
+                            id = activeProfileId.takeIf { it.isNotBlank() }
+                        )
+                        activeProfileId = savedProfile.id
+                        profiles = profileStore.list()
                         store.put("gemini_url", geminiUrl.trim())
                         store.put("gemini_key", geminiKey.trim())
                         store.put("gemini_free_confirmed", geminiFreeConfirmed.toString())
@@ -896,7 +931,7 @@ private fun ProviderCredentialsCard() {
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Сохранить подключения") }
+            ) { Text("Сохранить профиль и подключения") }
             Text(saveMessage, color = MutedText, fontSize = 10.sp)
             Text("Сетевые адаптеры подключены к учебному циклу в исходном коде. API-запросы начнутся только после запуска урока. Бесплатность endpoint и Free-tier проекта подтверждается пользователем: API не раскрывает приложению надёжный признак тарифа.", color = Color(0xFFFFC56D), fontSize = 10.sp)
         }
