@@ -418,6 +418,12 @@ private fun CallsPage(
         neuroCoreClient.ensureBrainRunning { result ->
             result.fold(
                 onSuccess = {
+                    if (!neuroCoreClient.isServicePaired()) {
+                        neuroPaired = false
+                        lessonStatus = "Основной NeuroCore не подтвердил сохранённое соединение. Подтверди его повторно."
+                        paused = true
+                        return@fold
+                    }
                     val started = if (resume) {
                         lessonSession.resume()
                         lessonSession.isRunning()
