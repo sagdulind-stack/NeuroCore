@@ -56,9 +56,12 @@ class GeminiVoiceProviderGateway(
                     connectTranscriptionModel(models, 0, listener)
                 },
                 onFailure = { error ->
+                    val reason = error.message ?: "Нет доступной модели потоковой транскрипции Gemini"
+                    val quota = isQuotaFailure(null, reason)
+                    val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
                     listener.onFailure(
-                        error.message ?: "Нет доступной модели потоковой транскрипции Gemini",
-                        isQuotaFailure(null, error.message.orEmpty())
+                        if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason,
+                        quota
                     )
                 }
             )
@@ -228,9 +231,12 @@ class GeminiVoiceProviderGateway(
             result.fold(
                 onSuccess = { models -> speakWithNextAllowedModel(request, listener, models, 0) },
                 onFailure = { error ->
+                    val reason = error.message ?: "Нет доступной разрешённой модели Gemini TTS"
+                    val quota = isQuotaFailure(null, reason)
+                    val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
                     listener.onFailure(
-                        error.message ?: "Нет доступной разрешённой модели Gemini TTS",
-                        isQuotaFailure(null, error.message.orEmpty())
+                        if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason,
+                        quota
                     )
                 }
             )
