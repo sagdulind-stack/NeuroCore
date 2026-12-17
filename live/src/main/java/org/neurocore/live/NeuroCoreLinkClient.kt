@@ -25,11 +25,18 @@ class NeuroCoreLinkClient(
     private val appContext = context.applicationContext
     private var service: Messenger? = null
     private var bound = false
+    @Volatile private var pendingGeneratedTextCallback: ((String) -> Unit)? = null
 
     private val replyMessenger = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what == MSG_STATUS) {
             val data = message.data
-            data.getString(KEY_GENERATED_TEXT)?.let(onGeneratedText)
+            data.getString(KEY_GENERATED_TEXT)?.let { generated ->
+                onGeneratedText(generated)
+                pendingGeneratedTextCallback?.also { callback ->
+                    pendingGeneratedTextCallback = null
+                    callback(generated)
+                }
+            }
             val status = data.getString(KEY_STATUS)
                 ?: if (data.getBoolean(KEY_BRAIN_RUNNING)) "NeuroCore подключён" else "NeuroCore доступен"
             onStatus(status)
@@ -115,7 +122,13 @@ class NeuroCoreLinkClient(
 
     /** Ask the on-device neural associations to continue a prompt using learned sequences. */
     fun generateText(prompt: String, maxCharacters: Int = 240) {
+        generateText(prompt, maxCharacters, null)
+    }
+
+    /** Requests a native NeuroCore continuation and delivers the result to one pending callback. */
+    fun generateText(prompt: String, maxCharacters: Int = 240, callback: ((String) -> Unit)?) {
         if (prompt.isBlank()) return
+        pendingGeneratedTextCallback = callback
         send(MSG_GENERATE_TEXT, Bundle().apply {
             putString(KEY_PROMPT, prompt)
             putInt(KEY_MAX_CHARACTERS, maxCharacters.coerceIn(1, 2000))
