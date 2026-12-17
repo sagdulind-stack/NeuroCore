@@ -1,5 +1,7 @@
 package org.neurocore.live.ai
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -41,6 +43,7 @@ class GeminiVoiceProviderGateway(
     @Volatile private var ttsModelIndex = 0
     @Volatile private var cachedTtsModels: List<String>? = null
     @Volatile private var socketReady = false
+    @Volatile private var lastIdleReconnectAt = 0L
     private val pendingAudioFrames = java.util.ArrayDeque<String>()
 
     override fun startListening(listener: GeminiVoiceGateway.InputListener) {
@@ -176,7 +179,18 @@ class GeminiVoiceProviderGateway(
                     val modelUnavailable = code == 1008 &&
                         (reason.contains("not found", true) || reason.contains("no access", true) ||
                             reason.contains("not available", true))
-                    if ((quota || modelUnavailable || code == 1011) && index + 1 < models.size) {
+                    val idleTimeout = code == 1008 && reason.contains("operation was aborted", ignoreCase = true)
+                    if (idleTimeout) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastIdleReconnectAt >= 30_000L) {
+                            lastIdleReconnectAt = now
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                if (!stopped.get()) connectTranscriptionModel(models, index, listener, quotaFailureSeen)
+                            }, 300L)
+                        } else {
+                            listener.onFailure("$message (повторное подключение слишком частое)", false)
+                        }
+                    } else if ((quota || modelUnavailable || code == 1011) && index + 1 < models.size) {
                         connectTranscriptionModel(models, index + 1, listener, quotaFailureSeen || quota)
                     } else {
                         listener.onFailure(message, quota)
