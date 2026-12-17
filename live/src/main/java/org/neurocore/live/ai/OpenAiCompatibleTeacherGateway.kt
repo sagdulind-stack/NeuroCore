@@ -116,7 +116,7 @@ Gemini — только голосовой посредник: он распоз
                 response.use {
                     if (!it.isSuccessful) {
                         callback(Result.failure(
-                            ProviderHttpException(it.code, it.body?.string().orEmpty())
+                            ProviderHttpException(it.code, it.body?.string().orEmpty(), billingMode)
                         ))
                         return
                     }
@@ -175,5 +175,8 @@ Gemini — только голосовой посредник: он распоз
     }
 }
 
-class ProviderHttpException(val statusCode: Int, responseBody: String) :
-    IOException("HTTP $statusCode: ${responseBody.take(400)}")
+class ProviderHttpException(
+    val statusCode: Int,
+    responseBody: String,
+    val billingMode: String = "FREE"
+) : IOException("HTTP $statusCode: ${responseBody.take(400)}")
