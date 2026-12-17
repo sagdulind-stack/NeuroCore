@@ -31,7 +31,11 @@ data class TeacherDecision(
     val type: TeacherDecisionType,
     val textForLearner: String,
     val internalReason: String? = null,
-    val expectsLearnerResponse: Boolean = true
+    val expectsLearnerResponse: Boolean = true,
+    /** A concrete task/question that the NeuroCore brain must attempt itself. */
+    val neuroCoreTask: String = textForLearner,
+    /** Optional verified target for supervised association learning; never fabricated by the client. */
+    val expectedAnswer: String? = null
 )
 
 /** Events Gemini may return to the coordinator; they are evidence, not teaching decisions. */
