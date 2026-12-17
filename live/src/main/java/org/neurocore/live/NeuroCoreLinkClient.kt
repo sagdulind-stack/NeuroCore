@@ -19,7 +19,8 @@ import android.os.RemoteException
 class NeuroCoreLinkClient(
     context: Context,
     private val onStatus: (String) -> Unit,
-    private val onGeneratedText: (String) -> Unit = {}
+    private val onGeneratedText: (String) -> Unit = {},
+    private val onConnectionChanged: (Boolean) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private var service: Messenger? = null
@@ -39,23 +40,27 @@ class NeuroCoreLinkClient(
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: android.os.IBinder?) {
             service = Messenger(binder)
+            onConnectionChanged(true)
             onStatus("Соединение с NeuroCore установлено")
             requestStatus()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
+            onConnectionChanged(false)
             onStatus("Связь с NeuroCore потеряна")
         }
 
         override fun onBindingDied(name: ComponentName?) {
             service = null
+            onConnectionChanged(false)
             onStatus("Служба NeuroCore перезапущена; требуется переподключение")
             disconnect()
         }
 
         override fun onNullBinding(name: ComponentName?) {
             service = null
+            onConnectionChanged(false)
             onStatus("NeuroCore не предоставил интерфейс подключения")
             disconnect()
         }
@@ -67,6 +72,7 @@ class NeuroCoreLinkClient(
         try {
             appContext.packageManager.getPackageInfo(packageName, PackageManager.GET_SERVICES)
         } catch (_: PackageManager.NameNotFoundException) {
+            onConnectionChanged(false)
             onStatus("Приложение NeuroCore не установлено")
             return
         }
@@ -81,10 +87,15 @@ class NeuroCoreLinkClient(
             appContext.startForegroundService(intent)
             bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
             if (bound) onStatus("Запускаю NeuroCore и устанавливаю связь…")
-            else onStatus("Не удалось подключиться к службе NeuroCore")
+            else {
+                onConnectionChanged(false)
+                onStatus("Не удалось подключиться к службе NeuroCore")
+            }
         } catch (error: SecurityException) {
+            onConnectionChanged(false)
             onStatus("Доступ запрещён: проверьте подписи и разрешение NeuroCore Link")
         } catch (error: Exception) {
+            onConnectionChanged(false)
             onStatus("Не удалось запустить NeuroCore: ${error.message ?: error.javaClass.simpleName}")
         }
     }
@@ -143,6 +154,7 @@ class NeuroCoreLinkClient(
 
     fun disconnect() {
         service = null
+        onConnectionChanged(false)
         if (bound) {
             try { appContext.unbindService(connection) } catch (_: IllegalArgumentException) { }
             bound = false
