@@ -368,12 +368,12 @@ private fun CallsPage() {
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PlaybackSwitch(
-                            "Не слышать ИИ (ChatGPT и Gemini)",
+                            "Не слышать ИИ (ChatGPT, Gemini и NeuroCore)",
                             allAiAudioMuted,
                             enabled = true
                         ) { allAiAudioMuted = it }
                         Text(
-                            if (allAiAudioMuted) "Весь входящий звук ИИ заглушён. Микрофон и обучение продолжают работать."
+                            if (allAiAudioMuted) "Весь звук ИИ заглушён. Микрофон и обучение продолжают работать."
                             else "Общий звук ИИ включён. Ниже можно отдельно отключить каждого участника.",
                             color = MutedText,
                             fontSize = 10.sp
@@ -382,7 +382,7 @@ private fun CallsPage() {
                 }
                 PlaybackSwitch("Слышать ChatGPT", chatPlayback, enabled = !allAiAudioMuted) { chatPlayback = it }
                 PlaybackSwitch("Слышать Gemini", geminiPlayback, enabled = !allAiAudioMuted) { geminiPlayback = it }
-                PlaybackSwitch("Слышать NeuroCore", neuroPlayback) { neuroPlayback = it }
+                PlaybackSwitch("Слышать NeuroCore", neuroPlayback, enabled = !allAiAudioMuted) { neuroPlayback = it }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { paused = !paused }, modifier = Modifier.weight(1f)) {
