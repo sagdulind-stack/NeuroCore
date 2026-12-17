@@ -11,7 +11,8 @@ import java.util.concurrent.atomic.AtomicLong
 data class LearnerTurn(
     val text: String,
     val languageTag: String = "ru-RU",
-    val sequence: Long
+    val sequence: Long,
+    val isNeuroCoreResponse: Boolean = false
 )
 
 interface PrimaryTeacherGateway {
@@ -48,6 +49,14 @@ interface NeuroCoreLearningGateway {
     fun onTeacherAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
     fun finishUserUtterance()
     fun finishTeacherUtterance() = Unit
+    /** Teaches the core from the teacher-authored example, then asks its native generator to answer. */
+    fun onTeacherDecision(
+        learnerText: String,
+        teacherText: String,
+        neuroCoreTask: String,
+        expectedAnswer: String?,
+        callback: (Result<String>) -> Unit
+    ) { callback(Result.success("")) }
 }
 
 /** UI/audio mixer callbacks; playback mute never disables capture or NeuroCore processing. */
@@ -198,7 +207,49 @@ class TeacherVoiceCoordinator(
             override fun onCompleted() {
                 if (canProcess()) {
                     neuroCore.finishTeacherUtterance()
-                    output.onStatus("Ответ учителя озвучен")
+                    output.onStatus("Ответ учителя озвучен; NeuroCore выполняет задание…")
+                    if (!turn.isNeuroCoreResponse &&
+                        decision.type != TeacherDecisionType.WAIT_FOR_LEARNER
+                    ) {
+                        neuroCore.onTeacherDecision(
+                            learnerText = turn.text,
+                            teacherText = decision.textForLearner,
+                            neuroCoreTask = decision.neuroCoreTask,
+                            expectedAnswer = decision.expectedAnswer
+                        ) { learnerResult ->
+                            if (!canProcess()) return@onTeacherDecision
+                            learnerResult.fold(
+                                onSuccess = { brainAnswer ->
+                                    if (brainAnswer.isNotBlank()) {
+                                        val brainTurn = LearnerTurn(
+                                            text = "Ответ NeuroCore на задание «${decision.neuroCoreTask}»:\n$brainAnswer",
+                                            languageTag = turn.languageTag,
+                                            sequence = sequence.incrementAndGet(),
+                                            isNeuroCoreResponse = true
+                                        )
+                                        latestSubmittedSequence.set(brainTurn.sequence)
+                                        output.onStatus("ChatGPT проверяет ответ, сформированный собственным ядром NeuroCore…")
+                                        teacher.submitLearnerTurn(brainTurn) { evaluation ->
+                                            if (!canProcess() || brainTurn.sequence != latestSubmittedSequence.get()) return@submitLearnerTurn
+                                            evaluation.fold(
+                                                onSuccess = { feedback -> executeTeacherDecision(brainTurn, feedback) },
+                                                onFailure = { error ->
+                                                    output.onStatus("Не удалось передать ответ NeuroCore учителю: ${error.message}")
+                                                }
+                                            )
+                                        }
+                                    } else {
+                                        output.onStatus("NeuroCore пока не сформировал ответ из усвоенных связей.")
+                                    }
+                                },
+                                onFailure = { error ->
+                                    output.onStatus("Ошибка обучения NeuroCore: ${error.message}")
+                                }
+                            )
+                        }
+                    } else {
+                        output.onStatus("Ответ учителя озвучен")
+                    }
                 }
             }
 
