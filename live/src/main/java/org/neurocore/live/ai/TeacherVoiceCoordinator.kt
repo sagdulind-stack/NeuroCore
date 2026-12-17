@@ -238,7 +238,7 @@ class TeacherVoiceCoordinator(
                             neuroCoreTask = decision.neuroCoreTask,
                             expectedAnswer = decision.expectedAnswer
                         ) { learnerResult ->
-                            if (!canProcess()) return@onTeacherDecision
+                            if (!canProcess() || turn.sequence != latestSubmittedSequence.get()) return@onTeacherDecision
                             learnerResult.fold(
                                 onSuccess = { brainAnswer ->
                                     if (brainAnswer.isNotBlank()) {
