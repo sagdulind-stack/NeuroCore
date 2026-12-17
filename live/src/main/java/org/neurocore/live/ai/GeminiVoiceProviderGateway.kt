@@ -423,10 +423,13 @@ class GeminiVoiceProviderGateway(
             ?: throw IllegalStateException("Не введён Gemini API-ключ")
     }
 
-    private fun geminiBaseUrl(): String = credentials.get("gemini_url")?.trim()
-        ?.takeIf { it.startsWith("https://") }
-        ?.trimEnd('/')
-        ?: "https://generativelanguage.googleapis.com"
+    private fun geminiBaseUrl(): String {
+        val configured = credentials.get("gemini_url")?.trim()
+            ?.takeIf { it.startsWith("https://") }
+            ?.trimEnd('/')
+            ?: "https://generativelanguage.googleapis.com"
+        return configured.removeSuffix("/v1beta").trimEnd('/')
+    }
 
     private fun isQuotaFailure(code: Int?, message: String): Boolean {
         val lower = message.lowercase()
