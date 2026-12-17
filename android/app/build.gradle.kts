@@ -1,3 +1,7 @@
+import java.net.URL as JvmURL
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -23,16 +27,16 @@ val prepareLibXrayAar by tasks.registering {
         val archive = libXrayArchive.get().asFile
         archive.parentFile.mkdirs()
         if (!archive.exists()) {
-            java.net.URL("https://github.com/XTLS/libXray/releases/download/$libXrayVersion/libxray-android.zip")
+            JvmURL("https://github.com/XTLS/libXray/releases/download/$libXrayVersion/libxray-android.zip")
                 .openStream().use { input -> archive.outputStream().use { output -> input.copyTo(output) } }
         }
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(archive.readBytes()).joinToString("") { "%02x".format(it) }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(archive.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         check(digest == libXrayZipSha256) { "libXray Android archive SHA-256 mismatch: $digest" }
         val target = libXrayAar.get().asFile
         target.parentFile.mkdirs()
         var found = false
-        java.util.zip.ZipFile(archive).use { zip ->
+        ZipFile(archive).use { zip ->
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
