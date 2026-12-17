@@ -65,6 +65,7 @@ interface NeuroCoreLearningGateway {
 /** UI/audio mixer callbacks; playback mute never disables capture or NeuroCore processing. */
 interface TeacherVoiceOutput {
     fun onTeacherText(text: String)
+    fun onNeuroCoreText(text: String) = Unit
     fun onGeminiAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
     fun onStatus(message: String)
 }
@@ -242,6 +243,7 @@ class TeacherVoiceCoordinator(
                             learnerResult.fold(
                                 onSuccess = { brainAnswer ->
                                     if (brainAnswer.isNotBlank()) {
+                                        output.onNeuroCoreText(brainAnswer)
                                         autonomousLearnerTurns.incrementAndGet()
                                         val brainTurn = LearnerTurn(
                                             text = "Ответ NeuroCore на задание «${decision.neuroCoreTask}»:\n$brainAnswer",
