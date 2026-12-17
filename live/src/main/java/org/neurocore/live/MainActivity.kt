@@ -786,7 +786,7 @@ private fun ProviderCredentialsCard() {
     ) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Подключение учителя", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Укажи совместимый API URL, ключ и модель. Для строгого бесплатного режима адрес должен вести к подтверждённо бесплатному доступу. Официальный OpenAI API может тарифицироваться отдельно.", color = MutedText, fontSize = 11.sp)
+            Text("Укажи совместимый API URL, ключ и модель. Для строгого бесплатного режима адрес должен вести к подтверждённо бесплатному доступу. Официальный api.openai.com заблокирован в строгом бесплатном режиме; бесплатный совместимый endpoint не является официальным ChatGPT.", color = MutedText, fontSize = 11.sp)
             OutlinedTextField(teacherUrl, { teacherUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый бесплатный endpoint)") }, singleLine = true)
             OutlinedTextField(teacherKey, { teacherKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             OutlinedTextField(teacherModel, { teacherModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
