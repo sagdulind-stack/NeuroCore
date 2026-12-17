@@ -38,15 +38,31 @@ class OpenAiCompatibleTeacherGateway(
         val baseUrl = credentials.get("teacher_url")?.trim().orEmpty()
         val apiKey = credentials.get("teacher_key")?.trim().orEmpty()
         val model = credentials.get("teacher_model")?.trim().orEmpty()
-        if (credentials.get("teacher_free_confirmed") != "true") {
-            callback(Result.failure(IllegalStateException(
-                "Сначала подтверди, что endpoint учителя действительно бесплатный и не имеет платного fallback."
-            )))
-            return
+        val billingMode = credentials.get("teacher_billing_mode")?.uppercase() ?: "FREE"
+        when (billingMode) {
+            "FREE" -> if (credentials.get("teacher_free_confirmed") != "true") {
+                callback(Result.failure(IllegalStateException(
+                    "Для бесплатного режима подтверди, что endpoint действительно бесплатный и не использует платный fallback."
+                )))
+                return
+            }
+            "PAID" -> {
+                val dailyBudget = credentials.get("teacher_paid_budget")?.toDoubleOrNull()
+                if (credentials.get("teacher_paid_confirmed") != "true" || dailyBudget == null || dailyBudget <= 0.0) {
+                    callback(Result.failure(IllegalStateException(
+                        "Платный режим учителя не подтверждён: включи его вручную и укажи положительный дневной лимит расходов у провайдера."
+                    )))
+                    return
+                }
+            }
+            else -> {
+                callback(Result.failure(IllegalStateException("Неизвестный режим оплаты главного учителя: $billingMode")))
+                return
+            }
         }
-        if (baseUrl.contains("api.openai.com", ignoreCase = true)) {
+        if (billingMode != "PAID" && baseUrl.contains("api.openai.com", ignoreCase = true)) {
             callback(Result.failure(IllegalStateException(
-                "Официальный OpenAI API оплачивается отдельно. Он заблокирован в строгом бесплатном режиме."
+                "Официальный OpenAI API оплачивается отдельно. Он заблокирован в бесплатном режиме."
             )))
             return
         }
