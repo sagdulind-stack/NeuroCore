@@ -282,6 +282,11 @@ private fun CallsPage() {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Текущая комната", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(
+                    "ChatGPT — главный учитель; Gemini — голосовой помощник; NeuroCore — самостоятельный ученик.",
+                    color = MutedText,
+                    fontSize = 11.sp
+                )
+                Text(
                     "Голосовой и видеотранспорт пока не подключён к удалённой комнате",
                     color = Color(0xFFFFC56D),
                     fontSize = 12.sp
