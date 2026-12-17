@@ -27,7 +27,9 @@ class OpenAiCompatibleTeacherGateway(
         .build()
 ) : PrimaryTeacherGateway {
 
-    private val lessonHistory = JSONArray()
+    private val lessonHistory = runCatching {
+        JSONArray(credentials.get("lesson_history_json") ?: "[]")
+    }.getOrElse { JSONArray() }
 
     override fun submitLearnerTurn(
         turn: LearnerTurn,
@@ -74,7 +76,7 @@ Gemini — только голосовой посредник: он распоз
         }
         messages.put(JSONObject().put("role", "user").put(
             "content",
-            "Сообщение ученика (язык ${turn.languageTag}, ход ${turn.sequence}):\n${turn.text}"
+            "${if (turn.isNeuroCoreResponse) "Ответ, самостоятельно сформированный ядром NeuroCore" else "Сообщение пользователя"} (язык ${turn.languageTag}, ход ${turn.sequence}):\n${turn.text}"
         ))
 
         val body = JSONObject()
@@ -127,6 +129,7 @@ Gemini — только голосовой посредник: он распоз
                             while (lessonHistory.length() > MAX_HISTORY_MESSAGES) {
                                 lessonHistory.remove(0)
                             }
+                            credentials.put("lesson_history_json", lessonHistory.toString())
                         }
                         callback(Result.success(decision))
                     } catch (error: Exception) {
