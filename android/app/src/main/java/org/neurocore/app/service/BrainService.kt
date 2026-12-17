@@ -34,6 +34,7 @@ class BrainService : Service() {
     private var observationThread: Thread? = null
     @Volatile private var activeSpeechTrack: AudioTrack? = null
     @Volatile private var serviceDestroyed = false
+    @Volatile private var brainStopRequested = false
     private var cpuWakeLock: PowerManager.WakeLock? = null
     private val linkThread = HandlerThread("NeuroCore-Link").apply { start() }
     private val linkMessenger by lazy {
@@ -158,6 +159,32 @@ class BrainService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            STOP_BRAIN -> {
+                brainStopRequested = true
+                micRequested = false
+                selfSpeechRequested = false
+                currentMicEnabled = false
+                currentSelfSpeechEnabled = false
+                running = false
+                currentBrainRunning = false
+                stopAudioCapture()
+                observationThread?.interrupt()
+                try { activeSpeechTrack?.stop() } catch (_: IllegalStateException) { }
+                val oldSimulation = simulationThread
+                oldSimulation?.interrupt()
+                if (oldSimulation != null && oldSimulation !== Thread.currentThread()) {
+                    try { oldSimulation.join(1500) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+                simulationThread = null
+                if (brainReady) BrainStateStore.save(this)
+                releaseCpuWakeLock()
+                if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+                else @Suppress("DEPRECATION") stopForeground(true)
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
             STOP_MIC -> {
                 stopAudioCapture()
                 // End a push-to-talk clip only after AudioRecord has fully stopped.
@@ -253,6 +280,7 @@ class BrainService : Service() {
         }
         currentBrainError = ""
         brainReady = true
+        brainStopRequested = false
         running = true
         acquireCpuWakeLock()
         currentBrainRunning = false
@@ -277,9 +305,9 @@ class BrainService : Service() {
             } finally {
                 running = false
                 currentBrainRunning = false
-                if (!serviceDestroyed) {
+                if (!serviceDestroyed && !brainStopRequested) {
                     Handler(Looper.getMainLooper()).postDelayed({
-                        if (!serviceDestroyed && !running) startLoop()
+                        if (!serviceDestroyed && !brainStopRequested && !running) startLoop()
                     }, 5_000)
                 }
             }
@@ -484,6 +512,7 @@ class BrainService : Service() {
 
     companion object {
         const val START_BRAIN = "org.neurocore.START_BRAIN"
+        const val STOP_BRAIN = "org.neurocore.STOP_BRAIN"
         const val LINK_START_BRAIN = LinkProtocol.ACTION_START_BRAIN
         const val START_WITH_MIC = "org.neurocore.START_WITH_MIC"
         const val STOP_MIC = "org.neurocore.STOP_MIC"
