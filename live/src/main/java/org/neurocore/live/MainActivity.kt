@@ -102,6 +102,24 @@ private enum class MicRoute(val title: String) {
 @Composable
 private fun NeuroCoreLiveApp() {
     var selectedPage by remember { mutableStateOf(AppPage.HOME) }
+    val context = LocalContext.current
+    var neuroLinkStatus by remember { mutableStateOf("Подключаюсь к основному NeuroCore…") }
+    var neuroConnected by remember { mutableStateOf(false) }
+    var generatedAnswer by remember { mutableStateOf("") }
+    val neuroCoreClient = remember(context) {
+        NeuroCoreLinkClient(
+            context,
+            onStatus = { neuroLinkStatus = it },
+            onGeneratedText = { generatedAnswer = it },
+            onConnectionChanged = { neuroConnected = it }
+        )
+    }
+
+    // One app-wide connection: it stays alive while the user changes Live tabs.
+    LaunchedEffect(neuroCoreClient) { neuroCoreClient.connect() }
+    DisposableEffect(neuroCoreClient) {
+        onDispose { neuroCoreClient.disconnect() }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = PageBackground) {
         Scaffold(
@@ -132,9 +150,15 @@ private fun NeuroCoreLiveApp() {
                         onOpenLearning = { selectedPage = AppPage.LEARNING },
                         onOpenSettings = { selectedPage = AppPage.SETTINGS }
                     )
-                    AppPage.CALLS -> CallsPage()
+                    AppPage.CALLS -> CallsPage(neuroCoreClient, neuroLinkStatus)
                     AppPage.HISTORY -> HistoryPage()
-                    AppPage.LEARNING -> LearningPage()
+                    AppPage.LEARNING -> LearningPage(
+                        neuroCoreClient,
+                        neuroLinkStatus,
+                        neuroConnected,
+                        generatedAnswer,
+                        onGeneratedAnswerChange = { generatedAnswer = it }
+                    )
                     AppPage.SETTINGS -> SettingsPage(onOpenRequests = { selectedPage = AppPage.REQUESTS })
                     AppPage.REQUESTS -> RegistrationRequestsPage()
                 }
@@ -158,6 +182,8 @@ private fun PageHeader(title: String, subtitle: String) {
 
 @Composable
 private fun HomePage(
+    neuroLinkStatus: String,
+    neuroConnected: Boolean,
     onOpenCalls: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenLearning: () -> Unit,
@@ -184,6 +210,28 @@ private fun HomePage(
                 Button(onClick = onOpenCalls, modifier = Modifier.fillMaxWidth()) {
                     Text("Открыть звонки")
                 }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = PanelBackground)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Основной мозг NeuroCore", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (neuroConnected) "Связь есть" else "Нет связи",
+                        color = if (neuroConnected) AccentGreen else Color(0xFFFFC56D),
+                        fontSize = 11.sp)
+                }
+                Text(neuroLinkStatus, color = MutedText, fontSize = 12.sp)
+                Text(
+                    "Мозг работает в отдельном приложении NeuroCore. Live подключается к той же службе и не создаёт собственную копию памяти.",
+                    color = MutedText,
+                    fontSize = 11.sp
+                )
             }
         }
 
@@ -242,7 +290,7 @@ private fun MenuTile(title: String, description: String, symbol: String, onClick
 }
 
 @Composable
-private fun CallsPage() {
+private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: String) {
     var micRoute by remember { mutableStateOf(MicRoute.MUTED) }
     var chatPlayback by remember { mutableStateOf(true) }
     var geminiPlayback by remember { mutableStateOf(true) }
@@ -406,7 +454,7 @@ private fun CallsPage() {
                 }
             }
         }
-        NeuroCoreLinkPanel()
+        NeuroCoreLinkPanel(neuroCoreClient, neuroLinkStatus)
         InfoCard(
             "Приглашения в звонок",
             "Добавлять участников и создавать комнаты сможет только владелец платформы. Остальные пользователи смогут входить только по приглашению."
@@ -464,18 +512,7 @@ private fun CameraPreview(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NeuroCoreLinkPanel() {
-    val context = LocalContext.current
-    var linkStatus by remember { mutableStateOf("NeuroCore ещё не подключён") }
-    val client = remember(context) {
-        NeuroCoreLinkClient(context) { linkStatus = it }
-    }
-    LaunchedEffect(client) {
-        client.connect()
-    }
-    DisposableEffect(client) {
-        onDispose { client.disconnect() }
-    }
+private fun NeuroCoreLinkPanel(client: NeuroCoreLinkClient, linkStatus: String) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -485,7 +522,7 @@ private fun NeuroCoreLinkPanel() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Связь с основным NeuroCore", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text(
-                "NeuroCore Live автоматически обращается к установленному приложению NeuroCore и запускает его мозг через защищённый локальный канал.",
+                "Live подключён к той же службе мозга, которую ты запускаешь в основном приложении NeuroCore. Соединение локальное и не создаёт отдельную память.",
                 color = MutedText,
                 fontSize = 12.sp
             )
@@ -514,10 +551,16 @@ private fun HistoryPage() {
 }
 
 @Composable
-private fun LearningPage() {
+private fun LearningPage(
+    client: NeuroCoreLinkClient,
+    status: String,
+    connected: Boolean,
+    generatedAnswer: String,
+    onGeneratedAnswerChange: (String) -> Unit
+) {
     PageHeader("Обучение", "Практическое обучение основного NeuroCore")
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NeuroCoreTrainingPanel()
+        NeuroCoreTrainingPanel(client, status, connected, generatedAnswer, onGeneratedAnswerChange)
         InfoCard("Как происходит обучение", "Ты задаёшь контекст или вопрос и вводишь правильное продолжение. Основное ядро NeuroCore обучает собственные ассоциативные связи и сохраняет их в своей памяти. Предварительно обученная языковая модель не используется для генерации этих ответов.")
         InfoCard("Аудиообучение", "Основное ядро умеет принимать акустические фрагменты и формировать акустические образы. Это пока не равнозначно распознаванию смысла речи: для понимания слов нужно отдельно связать звук с текстовыми метками.")
     }
@@ -525,24 +568,16 @@ private fun LearningPage() {
 }
 
 @Composable
-private fun NeuroCoreTrainingPanel() {
-    val context = LocalContext.current
-    var status by remember { mutableStateOf("Подключение к NeuroCore…") }
+private fun NeuroCoreTrainingPanel(
+    client: NeuroCoreLinkClient,
+    status: String,
+    connected: Boolean,
+    generatedAnswer: String,
+    onGeneratedAnswerChange: (String) -> Unit
+) {
     var teacherContext by remember { mutableStateOf("") }
     var expectedContinuation by remember { mutableStateOf("") }
     var testPrompt by remember { mutableStateOf("") }
-    var generatedAnswer by remember { mutableStateOf("") }
-    var connected by remember { mutableStateOf(false) }
-    val client = remember(context) {
-        NeuroCoreLinkClient(
-            context,
-            onStatus = { status = it },
-            onGeneratedText = { generatedAnswer = it },
-            onConnectionChanged = { connected = it }
-        )
-    }
-    LaunchedEffect(client) { client.connect() }
-    DisposableEffect(client) { onDispose { client.disconnect() } }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -574,7 +609,7 @@ private fun NeuroCoreTrainingPanel() {
             Button(
                 onClick = {
                     client.teachText(teacherContext.trim(), expectedContinuation.trim())
-                    status = "Учебный пример отправлен основному NeuroCore"
+                    // The shared service reports whether the main brain accepted and saved the example.
                 },
                 enabled = connected && teacherContext.isNotBlank() && expectedContinuation.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
@@ -589,9 +624,8 @@ private fun NeuroCoreTrainingPanel() {
             )
             OutlinedButton(
                 onClick = {
-                    generatedAnswer = ""
+                    onGeneratedAnswerChange("")
                     client.generateText(testPrompt.trim())
-                    status = "NeuroCore пытается сформировать ответ из сохранённых связей…"
                 },
                 enabled = connected && testPrompt.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
