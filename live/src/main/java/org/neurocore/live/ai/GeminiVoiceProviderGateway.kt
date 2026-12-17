@@ -524,7 +524,7 @@ class GeminiVoiceProviderGateway(
         // Dedicated transcription Live models support TEXT response modality.
         // Conversational Live models such as gemini-3.8-live accept AUDIO only,
         // so they must not be used by this transcript-only adapter.
-        val TRANSCRIPTION_MODELS = listOf("gemini-transcribe-live-1", "gemini-3.5-transcribe-live")
+        val TRANSCRIPTION_MODELS = listOf("gemini-3.5-transcribe-live", "gemini-transcribe-live-1")
         val TTS_MODELS = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     }
 }
