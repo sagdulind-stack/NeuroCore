@@ -63,3 +63,8 @@ permissions. Force-stopping the process ends the live transport.
 
 Do not run Gradle, CMake, NDK, APK, AAB, or other compilation commands until the project owner
 explicitly authorizes a build. Source inspection and static review are allowed.
+
+
+## Local NeuroCore Link
+
+The Android main app owns the brain process and durable learned state. NeuroCore Live discovers and starts the main app's foreground service, then communicates through a signature-protected Messenger contract. The first protocol supports status, explicit text teaching pairs and short audio-frame delivery. Live must never access or modify the brain's private files directly. The real call's audio routing still needs to be connected to the client methods and verified on-device.
