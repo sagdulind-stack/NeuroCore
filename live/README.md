@@ -32,6 +32,9 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
   uses the configured TTS allowlist. Fallback is restricted to the same configured billing mode.
   The app never changes FREE to PAID automatically. Each provider has a separate explicit paid-mode
   switch and requires a positive provider-side daily budget to be recorded before paid requests.
+- Teacher connection profiles can be saved and switched independently; profile metadata and API keys are encrypted through Android Keystore.
+- The settings screen can request an OpenAI-compatible `/models` catalogue and select a returned model. A zero price is marked as verified only when it comes from the trusted OpenRouter HTTPS catalogue; other endpoints remain price-unverified unless the owner checks them manually.
+- The current generic teacher adapter supports the OpenAI Chat Completions protocol. Other API protocols require a dedicated adapter and are not assumed compatible merely because a URL was entered.
 - The teacher gateway uses an OpenAI Chat-Completions-compatible endpoint supplied by the user.
   The official `api.openai.com` endpoint is blocked in FREE mode because OpenAI API usage is billed
   separately from ChatGPT subscriptions. It can only be used after the owner explicitly enables PAID mode.
