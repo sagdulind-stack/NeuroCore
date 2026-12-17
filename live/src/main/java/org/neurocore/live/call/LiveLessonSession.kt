@@ -30,9 +30,10 @@ class LiveLessonSession(
     private val onTeacherText: (String) -> Unit
 ) {
     private val appContext = context.applicationContext
+    private val neuroCoreLink = neuroCoreClient
     private val credentials = ProviderCredentialsStore(appContext)
     private val gemini = GeminiVoiceProviderGateway(credentials)
-    private val neuroCore = NeuroCoreLinkAudioAdapter(neuroCoreClient)
+    private val neuroCore = NeuroCoreLinkAudioAdapter(neuroCoreLink)
     private val running = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
     @Volatile private var sendMicToTeacher = false
@@ -74,6 +75,10 @@ class LiveLessonSession(
 
     fun start(): Boolean {
         if (running.get()) return true
+        if (!neuroCoreLink.isConnected()) {
+            onStatus("Сначала открой основное приложение NeuroCore и запусти мозг. Live не создаёт второй мозг.")
+            return false
+        }
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             onStatus("Нужно разрешение на микрофон")
             return false
