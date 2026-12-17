@@ -1,0 +1,154 @@
+package org.neurocore.live
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.RemoteException
+
+/**
+ * Client for the locally installed NeuroCore app. The service is explicitly addressed;
+ * Android's signature permission ensures only a matching trusted signing identity can bind.
+ */
+class NeuroCoreLinkClient(
+    context: Context,
+    private val onStatus: (String) -> Unit
+) {
+    private val appContext = context.applicationContext
+    private var service: Messenger? = null
+    private var bound = false
+
+    private val replyMessenger = Messenger(Handler(Looper.getMainLooper()) { message ->
+        if (message.what == MSG_STATUS) {
+            val data = message.data
+            val status = data.getString(KEY_STATUS)
+                ?: if (data.getBoolean(KEY_BRAIN_RUNNING)) "NeuroCore подключён" else "NeuroCore доступен"
+            onStatus(status)
+        }
+        true
+    })
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: android.os.IBinder?) {
+            service = Messenger(binder)
+            onStatus("Соединение с NeuroCore установлено")
+            requestStatus()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            service = null
+            onStatus("Связь с NeuroCore потеряна")
+        }
+
+        override fun onBindingDied(name: ComponentName?) {
+            service = null
+            onStatus("Служба NeuroCore перезапущена; требуется переподключение")
+            disconnect()
+        }
+
+        override fun onNullBinding(name: ComponentName?) {
+            service = null
+            onStatus("NeuroCore не предоставил интерфейс подключения")
+            disconnect()
+        }
+    }
+
+    fun connect() {
+        if (bound) return
+        val packageName = "org.neurocore.app"
+        try {
+            appContext.packageManager.getPackageInfo(packageName, PackageManager.GET_SERVICES)
+        } catch (_: PackageManager.NameNotFoundException) {
+            onStatus("Приложение NeuroCore не установлено")
+            return
+        }
+
+        val intent = Intent().setClassName(
+            packageName,
+            "org.neurocore.app.service.BrainService"
+        )
+        intent.action = "org.neurocore.app.action.LINK_START_BRAIN"
+
+        try {
+            appContext.startForegroundService(intent)
+            bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            if (bound) onStatus("Запускаю NeuroCore и устанавливаю связь…")
+            else onStatus("Не удалось подключиться к службе NeuroCore")
+        } catch (error: SecurityException) {
+            onStatus("Доступ запрещён: проверьте подписи и разрешение NeuroCore Link")
+        } catch (error: Exception) {
+            onStatus("Не удалось запустить NeuroCore: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
+    fun requestStatus() {
+        send(MSG_GET_STATUS, Bundle())
+    }
+
+    /** Sends a text teaching pair into NeuroCore's existing local text-sequence learner. */
+    fun teachText(prompt: String, text: String) {
+        if (prompt.isBlank() || text.isBlank()) return
+        send(MSG_TEACH_TEXT, Bundle().apply {
+            putString(KEY_PROMPT, prompt)
+            putString(KEY_TEXT, text)
+        })
+    }
+
+    /** Sends one short PCM-normalized frame. Call at the NeuroCore core's 16 kHz mono rate. */
+    fun sendAudioFrame(samples: FloatArray, count: Int = samples.size) {
+        if (count <= 0 || count > samples.size) return
+        send(MSG_AUDIO_FRAME, Bundle().apply {
+            putFloatArray(KEY_AUDIO, samples.copyOf(count))
+            putInt(KEY_AUDIO_COUNT, count)
+        })
+    }
+
+    fun finishAudioUtterance() {
+        send(MSG_AUDIO_UTTERANCE_END, Bundle())
+    }
+
+    private fun send(what: Int, data: Bundle) {
+        val target = service
+        if (target == null) {
+            onStatus("NeuroCore пока не подключён")
+            return
+        }
+        val message = Message.obtain(null, what).apply {
+            this.data = data
+            replyTo = replyMessenger
+        }
+        try {
+            target.send(message)
+        } catch (_: RemoteException) {
+            onStatus("Не удалось передать данные в NeuroCore")
+        }
+    }
+
+    fun disconnect() {
+        service = null
+        if (bound) {
+            try { appContext.unbindService(connection) } catch (_: IllegalArgumentException) { }
+            bound = false
+        }
+    }
+
+    companion object {
+        private const val MSG_GET_STATUS = 1
+        private const val MSG_STATUS = 2
+        private const val MSG_TEACH_TEXT = 3
+        private const val MSG_AUDIO_FRAME = 4
+        private const val MSG_AUDIO_UTTERANCE_END = 5
+        private const val KEY_BRAIN_RUNNING = "brain_running"
+        private const val KEY_STATUS = "status"
+        private const val KEY_PROMPT = "prompt"
+        private const val KEY_TEXT = "text"
+        private const val KEY_AUDIO = "audio"
+        private const val KEY_AUDIO_COUNT = "audio_count"
+    }
+}
