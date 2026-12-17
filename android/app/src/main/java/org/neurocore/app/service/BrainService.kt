@@ -50,11 +50,28 @@ class BrainService : Service() {
                 reply.data = android.os.Bundle().apply {
                     putBoolean(LinkProtocol.KEY_BRAIN_RUNNING, currentBrainRunning)
                     putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
+                    putBoolean(LinkProtocol.KEY_PAIRED, getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false))
                     putString(LinkProtocol.KEY_STATUS, when {
                         !NeuroCoreBridge.isLoaded() -> "Нативное ядро NeuroCore не загружено"
                         currentBrainRunning -> "Мозг NeuroCore работает"
                         else -> "Мозг NeuroCore запускается или остановлен"
                     })
+                }
+                try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
+            }
+            LinkProtocol.MSG_CONFIRM_PAIRING -> {
+                val ready = currentBrainRunning && NeuroCoreBridge.isLoaded()
+                if (ready) {
+                    getSharedPreferences("neurocore_link", MODE_PRIVATE)
+                        .edit().putBoolean("live_paired", true).apply()
+                }
+                val reply = Message.obtain(null, LinkProtocol.MSG_STATUS)
+                reply.data = android.os.Bundle().apply {
+                    putBoolean(LinkProtocol.KEY_PAIRING_CONFIRMED, ready)
+                    putBoolean(LinkProtocol.KEY_PAIRED, ready)
+                    putBoolean(LinkProtocol.KEY_BRAIN_RUNNING, currentBrainRunning)
+                    putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
+                    putString(LinkProtocol.KEY_STATUS, if (ready) "NeuroCore Live подтверждён и подключён" else "Нельзя подтвердить связь: мозг ещё не готов")
                 }
                 try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
             }
@@ -237,7 +254,7 @@ class BrainService : Service() {
         brainReady = true
         running = true
         acquireCpuWakeLock()
-        currentBrainRunning = true
+        currentBrainRunning = false
         simulationThread = Thread {
             var last = System.nanoTime()
             var lastSave = last
@@ -247,6 +264,7 @@ class BrainService : Service() {
                     val dt = ((now - last) / 1_000_000_000.0).coerceIn(0.0001, 0.05)
                     last = now
                     NeuroCoreBridge.step(dt)
+                    if (!currentBrainRunning) currentBrainRunning = true
                     if (now - lastSave >= 15_000_000_000L) {
                         if (!BrainStateStore.save(this, archiveSnapshots = false)) currentBrainError = "Не удалось сохранить контрольную копию мозга."
                         lastSave = now
