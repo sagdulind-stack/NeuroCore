@@ -388,6 +388,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                     color = MutedText,
                     fontSize = 11.sp
                 )
+                Text("Связь с основным мозгом: $neuroLinkStatus", color = if (neuroLinkStatus.contains("установлено", true) || neuroLinkStatus.contains("подключён", true)) Color(0xFF9BD8B0) else Color(0xFFFFC56D), fontSize = 11.sp)
                 Text(lessonStatus, color = Color(0xFF9BD8B0), fontSize = 12.sp)
                 if (teacherText.isNotBlank()) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202C3D))) {
