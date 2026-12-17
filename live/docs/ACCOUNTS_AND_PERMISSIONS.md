@@ -28,9 +28,10 @@ platform.
    `OWNER` option, if exposed in the review UI, must start a protected ownership-transfer flow;
    it must never create a second owner. A notification email may link to the review screen, but
    opening the email alone must not approve the request.
-6. On normal approval, the account becomes an ordinary `FRIEND` account. On rejection, it remains
-   denied and cannot sign in to protected app features. Transferring `OWNER` is a separate,
-   re-authenticated, audited operation that atomically replaces the single existing owner.
+6. The owner may approve a request as `FRIEND` or assign the restricted `ADMIN` role, reject it,
+   or start the separate protected `OWNER` transfer flow. On rejection, the account remains denied
+   and cannot sign in to protected app features. Transferring `OWNER` is a separate, re-authenticated,
+   audited operation that atomically replaces the single existing owner.
 
 Pending users must not be able to create calls, join calls, access other users' data, or invoke
 platform APIs. Add rate limits and abuse protection to registration and notification delivery.
@@ -64,8 +65,9 @@ Only the verified owner may:
 - change platform-wide settings, NeuroCore configuration, provider configuration, and shared
   platform resources.
 
-Ordinary users cannot create a call, even a call with themselves and NeuroCore. They cannot invite
-other users or change the call's shared configuration.
+Neither ADMIN nor FRIEND may create a call or change NeuroCore's persistent learning memory.
+ADMIN may perform only operations explicitly delegated by the owner; FRIEND cannot invite other
+users or change the call's shared configuration.
 
 ## Friend/guest permissions
 
@@ -98,6 +100,8 @@ including requests to create calls, issue invitations, modify shared state, or m
 
 Suggested account/role model:
 - `PENDING_APPROVAL`: registered but awaiting the owner's decision; no protected access;
+- `ADMIN`: restricted operational role explicitly assigned by the owner; cannot change ownership,
+  assign another administrator, or modify NeuroCore's persistent learning memory;
 - `FRIEND`: approved ordinary account;
 - `OWNER`: the single platform owner, provisioned securely out of band;
 - call membership: separately stored per call and granted only by an owner-issued invitation.
