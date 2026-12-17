@@ -1,0 +1,199 @@
+package org.neurocore.live.call
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.os.Process
+import androidx.core.content.ContextCompat
+import org.neurocore.live.NeuroCoreLinkClient
+import org.neurocore.live.ai.GeminiVoiceProviderGateway
+import org.neurocore.live.ai.NeuroCoreLinkAudioAdapter
+import org.neurocore.live.ai.OpenAiCompatibleTeacherGateway
+import org.neurocore.live.ai.TeacherVoiceCoordinator
+import org.neurocore.live.ai.TeacherVoiceOutput
+import org.neurocore.live.settings.ProviderCredentialsStore
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Owns the microphone -> Gemini transcript -> primary teacher -> Gemini TTS
+ * -> NeuroCore/playback loop. It starts only after explicit user action and mic permission.
+ */
+class LiveLessonSession(
+    context: Context,
+    neuroCoreClient: NeuroCoreLinkClient,
+    private val onStatus: (String) -> Unit,
+    private val onTeacherText: (String) -> Unit
+) {
+    private val appContext = context.applicationContext
+    private val credentials = ProviderCredentialsStore(appContext)
+    private val gemini = GeminiVoiceProviderGateway(credentials)
+    private val neuroCore = NeuroCoreLinkAudioAdapter(neuroCoreClient)
+    private val running = AtomicBoolean(false)
+    private val paused = AtomicBoolean(false)
+    @Volatile private var sendMicToTeacher = false
+    @Volatile private var sendMicToBrain = false
+    @Volatile private var hearTeacher = true
+    @Volatile private var audioTrack: AudioTrack? = null
+    @Volatile private var recorder: AudioRecord? = null
+
+    private val coordinator = TeacherVoiceCoordinator(
+        teacher = OpenAiCompatibleTeacherGateway(credentials),
+        gemini = gemini,
+        neuroCore = neuroCore,
+        output = object : TeacherVoiceOutput {
+            override fun onTeacherText(text: String) = onTeacherText(text)
+            override fun onGeminiAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+                if (hearTeacher) playAudio(pcm16, sampleRateHz, channels)
+            }
+            override fun onStatus(message: String) = onStatus(message)
+        }
+    )
+
+    fun setMicrophoneRoute(route: MicrophoneRoute) {
+        sendMicToTeacher = route == MicrophoneRoute.TEACHER || route == MicrophoneRoute.BOTH
+        sendMicToBrain = route == MicrophoneRoute.NEUROCORE || route == MicrophoneRoute.BOTH
+    }
+
+    fun setTeacherPlaybackEnabled(enabled: Boolean) {
+        hearTeacher = enabled
+        if (!enabled) stopPlayback()
+    }
+
+    fun start(): Boolean {
+        if (running.get()) return true
+        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            onStatus("Нужно разрешение на микрофон")
+            return false
+        }
+        val minimum = AudioRecord.getMinBufferSize(INPUT_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minimum <= 0) {
+            onStatus("Устройство не поддерживает запись PCM 16 кГц")
+            return false
+        }
+        val audioRecord = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            INPUT_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minimum, FRAME_BYTES * 4)
+        )
+        if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+            audioRecord.release()
+            onStatus("Не удалось инициализировать микрофон")
+            return false
+        }
+        recorder = audioRecord
+        paused.set(false)
+        running.set(true)
+        coordinator.startListening()
+        audioRecord.startRecording()
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+            val buffer = ByteArray(FRAME_BYTES)
+            try {
+                while (running.get()) {
+                    if (paused.get()) {
+                        Thread.sleep(40)
+                        continue
+                    }
+                    val read = audioRecord.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                    if (read > 0) {
+                        coordinator.onUserAudio(
+                            buffer.copyOf(read), INPUT_RATE, 1,
+                            sendToGemini = sendMicToTeacher,
+                            sendToNeuroCore = sendMicToBrain
+                        )
+                    }
+                }
+            } catch (error: Exception) {
+                if (running.get()) onStatus("Ошибка микрофона: ${error.message}")
+            } finally {
+                runCatching { audioRecord.stop() }
+                audioRecord.release()
+                if (recorder === audioRecord) recorder = null
+            }
+        }, "NeuroCoreLive-Microphone").start()
+        onStatus("Урок запущен. Gemini распознаёт речь, главный учитель принимает решения.")
+        return true
+    }
+
+    fun pause() {
+        if (!running.get()) return
+        paused.set(true)
+        coordinator.setPaused(true)
+        stopPlayback()
+        onStatus("Урок приостановлен")
+    }
+
+    fun resume() {
+        if (!running.get()) {
+            start()
+            return
+        }
+        paused.set(false)
+        coordinator.setPaused(false)
+        coordinator.startListening()
+        onStatus("Урок продолжен")
+    }
+
+    fun stop() {
+        running.set(false)
+        paused.set(true)
+        coordinator.close()
+        stopPlayback()
+        recorder?.let { record -> runCatching { record.stop() } }
+        recorder = null
+        onStatus("Звонок завершён. Данные мозга остаются в основном NeuroCore.")
+    }
+
+    private fun playAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+        if (pcm16.isEmpty() || sampleRateHz <= 0) return
+        val channelMask = if (channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
+        val min = AudioTrack.getMinBufferSize(sampleRateHz, channelMask, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return
+        var track = audioTrack
+        if (track == null || track.sampleRate != sampleRateHz || track.state != AudioTrack.STATE_INITIALIZED) {
+            stopPlayback()
+            track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build())
+                .setAudioFormat(AudioFormat.Builder()
+                    .setSampleRate(sampleRateHz)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(channelMask)
+                    .build())
+                .setBufferSizeInBytes(maxOf(min, pcm16.size * 2))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            audioTrack = track
+            track.play()
+        }
+        track.write(pcm16, 0, pcm16.size, AudioTrack.WRITE_BLOCKING)
+    }
+
+    private fun stopPlayback() {
+        audioTrack?.let { track ->
+            runCatching { track.pause(); track.flush(); track.stop(); track.release() }
+        }
+        audioTrack = null
+    }
+
+    companion object {
+        private const val INPUT_RATE = 16_000
+        private const val FRAME_BYTES = 640
+    }
+}
+
+enum class MicrophoneRoute {
+    BOTH,
+    TEACHER,
+    NEUROCORE,
+    MUTED
+}

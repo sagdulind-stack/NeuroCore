@@ -1,0 +1,313 @@
+package org.neurocore.live.ai
+
+import android.util.Base64
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.neurocore.live.settings.ProviderCredentialsStore
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Gemini voice adapter with a strict split of responsibilities:
+ * - Gemini Live transcription models convert incoming PCM to text only.
+ * - Gemini TTS models speak only the exact text supplied by the primary teacher.
+ * - Gemini never receives permission to make lesson decisions.
+ *
+ * The allowlist intentionally contains only the currently documented transcription/TTS
+ * model families. The API does not expose a reliable "this key is on Free tier" flag;
+ * therefore the adapter stops on quota/free-tier eligibility errors and never retries a
+ * paid model. Google account/project free-tier eligibility still has to be checked in AI Studio.
+ */
+class GeminiVoiceProviderGateway(
+    private val credentials: ProviderCredentialsStore,
+    private val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .build()
+) : GeminiVoiceGateway {
+
+    private val stopped = AtomicBoolean(true)
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var inputListener: GeminiVoiceGateway.InputListener? = null
+    private val transcriptBuffer = StringBuilder()
+    @Volatile private var ttsModelIndex = 0
+
+    override fun startListening(listener: GeminiVoiceGateway.InputListener) {
+        stopSocketOnly()
+        inputListener = listener
+        transcriptBuffer.setLength(0)
+        stopped.set(false)
+        discoverTranscriptionModel { result ->
+            if (stopped.get()) return@discoverTranscriptionModel
+            result.fold(
+                onSuccess = { model ->
+                    val base = geminiBaseUrl()
+                    val wsUrl = base.replaceFirst("https://", "wss://")
+                        .replaceFirst("http://", "ws://")
+                        .trimEnd('/') +
+                        "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+                    val request = Request.Builder()
+                        .url(wsUrl)
+                        .header("x-goog-api-key", apiKey())
+                        .build()
+                    socket = http.newWebSocket(request, object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: Response) {
+                            val setup = JSONObject()
+                                .put("setup", JSONObject()
+                                    .put("model", "models/$model")
+                                    .put("inputAudioTranscription", JSONObject())
+                                )
+                            webSocket.send(setup.toString())
+                        }
+
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (stopped.get()) return
+                            try {
+                                val root = JSONObject(text)
+                                val serverContent = root.optJSONObject("serverContent") ?: return
+                                val transcription = serverContent.optJSONObject("inputTranscription")
+                                val piece = transcription?.optString("text").orEmpty()
+                                if (piece.isNotBlank()) {
+                                    synchronized(transcriptBuffer) { transcriptBuffer.append(piece) }
+                                    inputListener?.onTranscript(
+                                        synchronized(transcriptBuffer) { transcriptBuffer.toString() },
+                                        false
+                                    )
+                                }
+                                if (serverContent.optBoolean("turnComplete")) {
+                                    val finalText = synchronized(transcriptBuffer) {
+                                        transcriptBuffer.toString().trim().also { transcriptBuffer.setLength(0) }
+                                    }
+                                    if (finalText.isNotBlank()) inputListener?.onTranscript(finalText, true)
+                                }
+                            } catch (error: Exception) {
+                                inputListener?.onFailure("Ошибка разбора транскрипции Gemini: ${error.message}", false)
+                            }
+                        }
+
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                            if (stopped.get()) return
+                            val message = response?.let { "HTTP ${it.code}: ${it.message}" } ?: t.message.orEmpty()
+                            inputListener?.onFailure(message, isQuotaFailure(response?.code, message))
+                        }
+
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                            if (!stopped.get()) {
+                                inputListener?.onFailure("Gemini Live отключился ($code): $reason", false)
+                            }
+                        }
+                    })
+                },
+                onFailure = { error ->
+                    inputListener?.onFailure(error.message ?: "Нет доступной бесплатной модели транскрипции", isQuotaFailure(null, error.message.orEmpty()))
+                }
+            )
+        }
+    }
+
+    override fun sendUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+        if (stopped.get() || pcm16.isEmpty() || sampleRateHz != 16_000 || channels != 1) return
+        val encoded = Base64.encodeToString(pcm16, Base64.NO_WRAP)
+        val message = JSONObject().put(
+            "realtimeInput",
+            JSONObject().put(
+                "audio",
+                JSONObject()
+                    .put("mimeType", "audio/pcm;rate=16000")
+                    .put("data", encoded)
+            )
+        )
+        socket?.send(message.toString())
+    }
+
+    override fun speak(
+        request: VoiceExecutionRequest,
+        listener: GeminiVoiceGateway.SpeechListener
+    ) {
+        if (request.textToSpeak.isBlank()) {
+            listener.onFailure("Пустой текст для озвучивания", false)
+            return
+        }
+        speakWithNextFreeModel(request, listener, 0)
+    }
+
+    private fun speakWithNextFreeModel(
+        request: VoiceExecutionRequest,
+        listener: GeminiVoiceGateway.SpeechListener,
+        attempt: Int
+    ) {
+        val models = TTS_MODELS
+        if (attempt >= models.size) {
+            listener.onFailure("Все доступные бесплатные модели Gemini TTS исчерпали квоту или недоступны.", true)
+            return
+        }
+        val model = models[(ttsModelIndex + attempt) % models.size]
+        val endpoint = geminiBaseUrl().trimEnd('/') +
+            "/v1beta/models/$model:generateContent"
+        val body = JSONObject()
+            .put("contents", JSONArray().put(
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", request.textToSpeak)))
+            ))
+            .put("generationConfig", JSONObject()
+                .put("responseModalities", JSONArray().put("AUDIO"))
+                .put("speechConfig", JSONObject()
+                    .put("voiceConfig", JSONObject()
+                        .put("prebuiltVoiceConfig", JSONObject()
+                            .put("voiceName", SELECTED_VOICE)
+                        )
+                    )
+                )
+            )
+            .toString()
+            .toRequestBody(JSON_MEDIA_TYPE)
+        val httpRequest = Request.Builder()
+            .url(endpoint)
+            .header("x-goog-api-key", apiKey())
+            .header("Content-Type", "application/json")
+            .post(body)
+            .build()
+
+        http.newCall(httpRequest).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) {
+                listener.onFailure("Сеть Gemini TTS: ${e.message}", false)
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use {
+                    val responseText = it.body?.string().orEmpty()
+                    if (!it.isSuccessful) {
+                        val quota = isQuotaFailure(it.code, responseText)
+                        if (quota) {
+                            ttsModelIndex = (ttsModelIndex + 1) % models.size
+                            speakWithNextFreeModel(request, listener, attempt + 1)
+                        } else {
+                            listener.onFailure("Gemini TTS HTTP ${it.code}: ${responseText.take(300)}", false)
+                        }
+                        return
+                    }
+                    try {
+                        val root = JSONObject(responseText)
+                        val parts = root.getJSONArray("candidates")
+                            .getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                        var emitted = false
+                        for (index in 0 until parts.length()) {
+                            val inline = parts.getJSONObject(index).optJSONObject("inlineData") ?: continue
+                            val mime = inline.optString("mimeType")
+                            val bytes = Base64.decode(inline.getString("data"), Base64.DEFAULT)
+                            if (bytes.isNotEmpty()) {
+                                val pcm = stripWavHeaderIfPresent(bytes, mime)
+                                listener.onAudioChunk(pcm, 24_000, 1)
+                                emitted = true
+                            }
+                        }
+                        if (!emitted) throw IOException("Gemini TTS не вернул аудиоданные")
+                        ttsModelIndex = models.indexOf(model).coerceAtLeast(0)
+                        listener.onCompleted()
+                    } catch (error: Exception) {
+                        listener.onFailure("Не удалось разобрать Gemini TTS: ${error.message}", false)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun discoverTranscriptionModel(callback: (Result<String>) -> Unit) {
+        val apiKey = runCatching { apiKey() }.getOrElse {
+            callback(Result.failure(it)); return
+        }
+        val endpoint = geminiBaseUrl().trimEnd('/') + "/v1beta/models"
+        val request = Request.Builder().url(endpoint)
+            .header("x-goog-api-key", apiKey).get().build()
+        http.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) = callback(Result.failure(e))
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use {
+                    if (!it.isSuccessful) {
+                        callback(Result.failure(IOException("Gemini model catalog HTTP ${it.code}")))
+                        return
+                    }
+                    try {
+                        val available = HashSet<String>()
+                        val list = JSONObject(it.body?.string().orEmpty()).optJSONArray("models") ?: JSONArray()
+                        for (i in 0 until list.length()) {
+                            val item = list.getJSONObject(i)
+                            val name = item.optString("name").removePrefix("models/")
+                            val methods = item.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+                            val supportsLive = (0 until methods.length()).any { n ->
+                                methods.optString(n).contains("bidiGenerateContent", ignoreCase = true)
+                            }
+                            if (supportsLive) available.add(name)
+                        }
+                        val selected = TRANSCRIPTION_MODELS.firstOrNull { it in available }
+                        if (selected == null) callback(Result.failure(IOException(
+                            "В каталоге Gemini нет доступной модели потоковой транскрипции из бесплатного списка."
+                        ))) else callback(Result.success(selected))
+                    } catch (error: Exception) {
+                        callback(Result.failure(error))
+                    }
+                }
+            }
+        })
+    }
+
+    override fun stop() {
+        stopped.set(true)
+        stopSocketOnly()
+    }
+
+    private fun stopSocketOnly() {
+        socket?.close(1000, "NeuroCore Live stopped")
+        socket = null
+    }
+
+    private fun apiKey(): String = credentials.get("gemini_key")?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: throw IllegalStateException("Не введён Gemini API-ключ")
+
+    private fun geminiBaseUrl(): String = credentials.get("gemini_url")?.trim()
+        ?.takeIf { it.startsWith("https://") }
+        ?.trimEnd('/')
+        ?: "https://generativelanguage.googleapis.com"
+
+    private fun isQuotaFailure(code: Int?, message: String): Boolean {
+        val lower = message.lowercase()
+        return code == 429 || (code == 403 && (
+            "free tier" in lower || "quota" in lower || "billing" in lower ||
+                "resource_exhausted" in lower
+            ))
+    }
+
+    private fun stripWavHeaderIfPresent(bytes: ByteArray, mime: String): ByteArray {
+        if (!mime.contains("wav", ignoreCase = true) || bytes.size < 44) return bytes
+        val riff = bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte()
+        if (!riff) return bytes
+        var offset = 12
+        while (offset + 8 <= bytes.size) {
+            val chunkSize = (bytes[offset + 4].toInt() and 0xff) or
+                ((bytes[offset + 5].toInt() and 0xff) shl 8) or
+                ((bytes[offset + 6].toInt() and 0xff) shl 16) or
+                ((bytes[offset + 7].toInt() and 0xff) shl 24)
+            if (bytes[offset] == 'd'.code.toByte() && bytes[offset + 1] == 'a'.code.toByte() &&
+                bytes[offset + 2] == 't'.code.toByte() && bytes[offset + 3] == 'a'.code.toByte()
+            ) return bytes.copyOfRange(offset + 8, minOf(bytes.size, offset + 8 + chunkSize))
+            offset += 8 + chunkSize + (chunkSize and 1)
+        }
+        return bytes.copyOfRange(44, bytes.size)
+    }
+
+    private companion object {
+        const val SELECTED_VOICE = "Fenrir"
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        val TRANSCRIPTION_MODELS = listOf("gemini-transcribe-live-1", "gemini-3.5-transcribe-live")
+        val TTS_MODELS = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
+    }
+}
