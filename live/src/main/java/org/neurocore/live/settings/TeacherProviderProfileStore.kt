@@ -34,6 +34,7 @@ class TeacherProviderProfileStore(
         val url = credentials.get("teacher_url")?.takeIf { it.isNotBlank() } ?: return null
         val key = credentials.get("teacher_key").orEmpty()
         val model = credentials.get("teacher_model").orEmpty()
+        if (key.isBlank() || model.isBlank()) return null
         val profile = save(
             name = "Текущее подключение",
             url = url,
