@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -147,6 +148,15 @@ private fun NeuroCoreLiveApp() {
                     .padding(innerPadding)
                     .verticalScroll(rememberScrollState())
             ) {
+                // Keep the live call composable mounted while navigating between tabs.
+                // CallsPage owns AudioRecord, Gemini sockets and playback; disposing it on a
+                // tab switch used to terminate an active lesson unexpectedly.
+                CallsPage(
+                    neuroCoreClient = neuroCoreClient,
+                    neuroLinkStatus = neuroLinkStatus,
+                    onOpenSettings = { selectedPage = AppPage.SETTINGS },
+                    visible = selectedPage == AppPage.CALLS
+                )
                 when (selectedPage) {
                     AppPage.HOME -> HomePage(
                         neuroLinkStatus = neuroLinkStatus,
@@ -156,7 +166,7 @@ private fun NeuroCoreLiveApp() {
                         onOpenLearning = { selectedPage = AppPage.LEARNING },
                         onOpenSettings = { selectedPage = AppPage.SETTINGS }
                     )
-                    AppPage.CALLS -> CallsPage(neuroCoreClient, neuroLinkStatus, onOpenSettings = { selectedPage = AppPage.SETTINGS })
+                    AppPage.CALLS -> Unit
                     AppPage.HISTORY -> HistoryPage()
                     AppPage.LEARNING -> LearningPage(
                         neuroCoreClient,
@@ -296,7 +306,12 @@ private fun MenuTile(title: String, description: String, symbol: String, onClick
 }
 
 @Composable
-private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: String, onOpenSettings: () -> Unit) {
+private fun CallsPage(
+    neuroCoreClient: NeuroCoreLinkClient,
+    neuroLinkStatus: String,
+    onOpenSettings: () -> Unit,
+    visible: Boolean
+) {
     var micRoute by remember { mutableStateOf(MicRoute.MUTED) }
     var chatPlayback by remember { mutableStateOf(true) }
     var geminiPlayback by remember { mutableStateOf(true) }
@@ -391,11 +406,17 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
             }
         )
     }
-    PageHeader("Звонки", "Голос, видео и совместное обучение")
     Column(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (visible) Modifier else Modifier.height(0.dp))
+            .clipToBounds()
     ) {
+        PageHeader("Звонки", "Голос, видео и совместное обучение")
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -609,8 +630,9 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
             "Приглашения в звонок",
             "Добавлять участников и создавать комнаты сможет только владелец платформы. Остальные пользователи смогут входить только по приглашению."
         )
+        }
+        Spacer(Modifier.height(24.dp))
     }
-    Spacer(Modifier.height(24.dp))
 }
 
 @Composable
