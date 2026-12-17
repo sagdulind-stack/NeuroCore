@@ -15,6 +15,10 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -110,9 +114,12 @@ class AiSniProxyVpnService : VpnService() {
                 } catch (_: Exception) {
                     DnsPacketCodec.servfail(parsed.dnsPayload)
                 }
-                val reply = Ipv4UdpPacket.buildReply(parsed, response)
-                if (reply != null && active.get()) {
-                    runCatching { output.write(reply); output.flush() }
+                val replies = Ipv4UdpPacket.buildReply(parsed, response)
+                if (replies != null && active.get()) {
+                    runCatching {
+                        replies.forEach { reply -> if (active.get()) output.write(reply) }
+                        output.flush()
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -163,7 +170,12 @@ class AiSniProxyVpnService : VpnService() {
                 val response = DatagramPacket(bytes, bytes.size)
                 socket.receive(response)
                 if (response.length >= 12 && bytes[0] == query[0] && bytes[1] == query[1]) {
-                    return bytes.copyOf(response.length)
+                    val udpResponse = bytes.copyOf(response.length)
+                    if ((DnsPacketCodec.u16(udpResponse, 2) and 0x0200) != 0) {
+                        val tcpResponse = forwardDnsTcp(query, address)
+                        if (tcpResponse != null) return tcpResponse
+                    }
+                    return udpResponse
                 }
             } catch (_: Exception) {
                 // Try the secondary resolver.
@@ -172,6 +184,30 @@ class AiSniProxyVpnService : VpnService() {
             }
         }
         return DnsPacketCodec.servfail(query)
+    }
+
+    private fun forwardDnsTcp(query: ByteArray, address: InetAddress): ByteArray? {
+        val socket = Socket()
+        try {
+            if (!protect(socket)) return null
+            socket.connect(InetSocketAddress(address, 53), 2_500)
+            socket.soTimeout = 2_500
+            val output = DataOutputStream(socket.getOutputStream())
+            output.writeShort(query.size)
+            output.write(query)
+            output.flush()
+            val input = DataInputStream(socket.getInputStream())
+            val length = input.readUnsignedShort()
+            if (length < 12) return null
+            val response = ByteArray(length)
+            input.readFully(response)
+            if (response[0] == query[0] && response[1] == query[1]) return response
+        } catch (_: Exception) {
+            // Fall back to the next resolver if TCP DNS is unavailable.
+        } finally {
+            runCatching { socket.close() }
+        }
+        return null
     }
 
     private fun stopProxy() {
@@ -238,28 +274,39 @@ internal object Ipv4UdpPacket {
         )
     }
 
-    fun buildReply(request: Parsed, dns: ByteArray): ByteArray? {
-        // Keep the response below the IPv4 MTU. A truncated DNS response will
-        // carry TC so the resolver can retry using TCP (which is not intercepted).
-        val safeDns = if (dns.size > 1400) DnsPacketCodec.truncateResponse(dns) else dns
-        val total = 20 + 8 + safeDns.size
-        if (total > 1500) return null
-        val result = ByteArray(total)
-        result[0] = 0x45
-        result[1] = 0
-        DnsPacketCodec.put16(result, 2, total)
-        DnsPacketCodec.put16(result, 4, request.identification)
-        DnsPacketCodec.put16(result, 6, 0x4000)
-        result[8] = 64
-        result[9] = 17
-        request.destinationAddress.copyInto(result, 12)
-        request.sourceAddress.copyInto(result, 16)
-        DnsPacketCodec.put16(result, 10, checksum(result, 0, 20))
-        DnsPacketCodec.put16(result, 20, 53)
-        DnsPacketCodec.put16(result, 22, request.sourcePort)
-        DnsPacketCodec.put16(result, 24, 8 + safeDns.size)
-        DnsPacketCodec.put16(result, 26, 0) // IPv4 permits an omitted UDP checksum.
-        safeDns.copyInto(result, 28)
+    fun buildReply(request: Parsed, dns: ByteArray): List<ByteArray>? {
+        if (dns.size < 12 || dns.size > 65_507) return null
+        // Build one UDP datagram, then fragment it into IPv4 packets that fit
+        // the TUN MTU. This avoids forcing Android's resolver to retry DNS/TCP.
+        val udp = ByteArray(8 + dns.size)
+        DnsPacketCodec.put16(udp, 0, 53)
+        DnsPacketCodec.put16(udp, 2, request.sourcePort)
+        DnsPacketCodec.put16(udp, 4, udp.size)
+        DnsPacketCodec.put16(udp, 6, 0) // IPv4 permits an omitted UDP checksum.
+        dns.copyInto(udp, 8)
+
+        val maxFragmentPayload = 1472 // 1500-byte MTU minus 20-byte IPv4 header, rounded to 8 bytes.
+        val result = ArrayList<ByteArray>()
+        var offset = 0
+        while (offset < udp.size) {
+            val chunkLength = minOf(maxFragmentPayload, udp.size - offset)
+            val moreFragments = offset + chunkLength < udp.size
+            val packet = ByteArray(20 + chunkLength)
+            packet[0] = 0x45
+            packet[1] = 0
+            DnsPacketCodec.put16(packet, 2, packet.size)
+            DnsPacketCodec.put16(packet, 4, request.identification)
+            val fragmentField = (offset / 8) or (if (moreFragments) 0x2000 else 0)
+            DnsPacketCodec.put16(packet, 6, fragmentField)
+            packet[8] = 64
+            packet[9] = 17
+            request.destinationAddress.copyInto(packet, 12)
+            request.sourceAddress.copyInto(packet, 16)
+            DnsPacketCodec.put16(packet, 10, checksum(packet, 0, 20))
+            udp.copyInto(packet, 20, offset, offset + chunkLength)
+            result.add(packet)
+            offset += chunkLength
+        }
         return result
     }
 

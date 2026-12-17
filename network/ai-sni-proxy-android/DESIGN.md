@@ -52,7 +52,7 @@ The socket used for upstream DNS is protected from the VPN to prevent a loop.
 - Exact hostname matching avoids unsafe substring matching.
 - IPv4 UDP only; DNS-over-TCP, IPv6 DNS, DoT/Private DNS and DoH bypass are not
   supported by this first pass.
-- A truncated upstream DNS response is marked TC; a TCP retry may fail.
+- A truncated upstream UDP response triggers a protected TCP DNS retry to the same resolver; the resulting UDP payload is fragmented into IPv4 packets that fit the TUN MTU. Device-originated TCP DNS is not intercepted.
 - Android allows only one active VPN per user/profile.
 - Proxy operators can observe IP, SNI hostname and traffic metadata.
 - Unrelated DNS queries are sent to Cloudflare/Google public resolvers.

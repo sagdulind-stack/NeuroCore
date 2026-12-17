@@ -26,7 +26,7 @@ This folder documents the Android-native port of [SteepMans/ai-sni-proxy](https:
 
 ## Important protocol limits
 
-This first implementation intercepts IPv4 UDP DNS only. It does not intercept DNS-over-TCP, IPv6 DNS packets, Android Private DNS/DoT, or applications' own DNS-over-HTTPS. Large DNS replies are marked truncated; a resolver that retries using TCP may fail because TCP DNS is not yet implemented. Some apps may bypass the Android system resolver entirely. The feature must not be described as a universal network unblocker.
+This implementation accepts DNS requests from the device over IPv4/UDP. It does not intercept device-originated DNS-over-TCP, IPv6 DNS packets, Android Private DNS/DoT, or applications' own DNS-over-HTTPS. If an upstream UDP response is truncated, the service attempts a protected TCP DNS query to the same resolver and returns the complete response as IPv4 fragments sized for the TUN MTU. If that upstream TCP attempt also fails, a client-side TCP retry is not handled. Some apps may bypass the Android system resolver entirely. The feature must not be described as a universal network unblocker.
 
 Only DNS packets are sent through the local TUN interface. When a selected domain resolves to the proxy address, that app's subsequent TCP/TLS connection travels directly over the device's normal network to the proxy. The SNI proxy routes TLS by the server name and does not decrypt HTTPS content.
 
