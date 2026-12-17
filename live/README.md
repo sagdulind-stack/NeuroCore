@@ -10,13 +10,13 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Separate Android module: `:live`.
 - Intended use: in NeuroCore press **Найти NeuroCore Live и запросить соединение**; in Live press **Подтвердить соединение с NeuroCore**. Live starts the main brain and waits for a verified native-running status before it permits a call.
 - NeuroCore Live establishes one app-wide Messenger connection only after the user confirms pairing; the same bound brain service is reused across Home, Calls, and Learning tabs.
-- Leaving Live only unbinds its client. It does not stop the main NeuroCore foreground service or delete/reset the brain's saved state.
+- Leaving Live only unbinds its client. It does not stop the main NeuroCore foreground service or delete/reset the brain's saved state. The main app's explicit full-shutdown command stops simulation and removes the foreground notification even while Live remains bound; a later Live call can start the brain again.
 - The `LINK_START_BRAIN` attach action preserves the main app's existing microphone/self-speech state instead of resetting it.
 - Modern bottom navigation: Home, Calls, History, Learning, More.
 - Organized landing page with quick access to the main sections.
 - Call-room UI with two animated speaker orbs.
 - Separate microphone-recipient controls; Gemini teacher-audio mute is connected, while ChatGPT and NeuroCore voice controls remain disabled until their independent audio outputs exist.
-- Pause/resume and disconnect controls.
+- Pause/resume and disconnect controls; pause and the fully muted microphone route stop the physical AudioRecord capture, and resume creates a fresh recorder.
 - Camera permission flow and local CameraX preview with explicit on/off controls.
 - Gemini teacher-audio mute is connected; the other participant playback switches remain UI policy controls. Muting output does not stop capture or learning.
 - A connected source-level call pipeline captures microphone PCM, obtains final transcripts from
