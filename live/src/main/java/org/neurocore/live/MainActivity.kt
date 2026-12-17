@@ -245,6 +245,7 @@ private fun MenuTile(title: String, description: String, symbol: String, onClick
 private fun CallsPage() {
     var micRoute by remember { mutableStateOf(MicRoute.MUTED) }
     var chatPlayback by remember { mutableStateOf(true) }
+    var geminiPlayback by remember { mutableStateOf(true) }
     var neuroPlayback by remember { mutableStateOf(true) }
     var allAiAudioMuted by remember { mutableStateOf(false) }
     var cameraEnabled by remember { mutableStateOf(false) }
@@ -380,7 +381,8 @@ private fun CallsPage() {
                     }
                 }
                 PlaybackSwitch("Слышать ChatGPT", chatPlayback, enabled = !allAiAudioMuted) { chatPlayback = it }
-                PlaybackSwitch("Слышать Gemini", neuroPlayback, enabled = !allAiAudioMuted) { neuroPlayback = it }
+                PlaybackSwitch("Слышать Gemini", geminiPlayback, enabled = !allAiAudioMuted) { geminiPlayback = it }
+                PlaybackSwitch("Слышать NeuroCore", neuroPlayback) { neuroPlayback = it }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { paused = !paused }, modifier = Modifier.weight(1f)) {
@@ -415,36 +417,44 @@ private fun CameraPreview(modifier: Modifier = Modifier) {
     val cameraProviderFuture = remember(context) {
         ProcessCameraProvider.getInstance(context)
     }
+    val previewView = remember(context) {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    val preview = remember {
+        Preview.Builder().build().also {
+            it.setSurfaceProvider(previewView.surfaceProvider)
+        }
+    }
+
+    DisposableEffect(cameraProviderFuture, lifecycleOwner, preview) {
+        var boundProvider: ProcessCameraProvider? = null
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        cameraProviderFuture.addListener({
+            try {
+                val provider = cameraProviderFuture.get()
+                val selector = if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                provider.bindToLifecycle(lifecycleOwner, selector, preview)
+                boundProvider = provider
+            } catch (_: Exception) {
+                // A failed camera bind must not be presented as an active remote video call.
+            }
+        }, mainExecutor)
+
+        onDispose {
+            boundProvider?.unbind(preview)
+        }
+    }
 
     AndroidView(
         modifier = modifier,
-        factory = { viewContext ->
-            PreviewView(viewContext).apply {
-                scaleType = PreviewView.ScaleType.FILL_CENTER
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            }
-        },
-        update = { previewView ->
-            val mainExecutor = ContextCompat.getMainExecutor(context)
-            cameraProviderFuture.addListener({
-                val cameraProvider = cameraProviderFuture.get()
-                val preview = Preview.Builder().build().also {
-                    it.setSurfaceProvider(previewView.surfaceProvider)
-                }
-                try {
-                    cameraProvider.unbindAll()
-                    val selector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
-                        CameraSelector.DEFAULT_FRONT_CAMERA
-                    } else {
-                        CameraSelector.DEFAULT_BACK_CAMERA
-                    }
-                    cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview)
-                } catch (_: Exception) {
-                    // Camera availability and device-specific failures are reflected by the
-                    // platform preview surface; never pretend a remote video stream is active.
-                }
-            }, mainExecutor)
-        }
+        factory = { previewView }
     )
 }
 
