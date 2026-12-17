@@ -173,7 +173,20 @@ class BrainService : Service() {
                     enterForeground("Память не загружена · данные сохранены, требуется восстановление")
                 }
             }
-            START_BRAIN, LINK_START_BRAIN, null -> {
+            LINK_START_BRAIN -> {
+                // NeuroCore Live attaches to the already-running brain. Do not reset microphone
+                // or self-speech settings owned by the main NeuroCore app.
+                enterForeground()
+                if (startLoop()) {
+                    if (micRequested) {
+                        startAudioCapture()
+                        startObservationLoop()
+                    }
+                } else {
+                    enterForeground("Память не загружена · данные сохранены, требуется восстановление")
+                }
+            }
+            START_BRAIN, null -> {
                 micRequested = false
                 currentMicEnabled = false
                 stopAudioCapture(clearRequest = false)
