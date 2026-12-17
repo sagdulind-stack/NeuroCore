@@ -314,6 +314,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
     val context = LocalContext.current
     var lessonStatus by remember { mutableStateOf("Голосовой урок не запущен") }
     var teacherText by remember { mutableStateOf("") }
+    var neuroCoreText by remember { mutableStateOf("") }
     var microphonePermissionGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -331,7 +332,8 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                     it.contains("голосовой ввод остановлен", ignoreCase = true)
                 ) paused = true
             },
-            onTeacherText = { teacherText = it; activeSpeaker = "ChatGPT" }
+            onTeacherText = { teacherText = it; activeSpeaker = "ChatGPT" },
+            onNeuroCoreText = { neuroCoreText = it; activeSpeaker = "NeuroCore" }
         )
     }
     DisposableEffect(lessonSession) {
@@ -395,6 +397,14 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("Ответ главного учителя", color = Color(0xFF9BC5FF), fontWeight = FontWeight.SemiBold)
                             Text(teacherText, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (neuroCoreText.isNotBlank()) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1E332D))) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Ответ собственного ядра NeuroCore", color = Color(0xFF9BD8B0), fontWeight = FontWeight.SemiBold)
+                            Text(neuroCoreText, color = Color.White, fontSize = 13.sp)
                         }
                     }
                 }
@@ -529,6 +539,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                             allAiAudioMuted = true
                             activeSpeaker = "Никто не говорит"
                             teacherText = ""
+                            neuroCoreText = ""
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("Завершить") }
