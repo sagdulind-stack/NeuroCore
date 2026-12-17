@@ -29,6 +29,11 @@ class AiSniProxyVpnService : VpnService() {
             stopProxy()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RELOAD && active.get()) {
+            proxyAddress = DomainListRepository.proxyIp(this)
+            domains = runCatching { DomainListRepository.snapshot(this).domains }.getOrElse { domains }
+            return START_STICKY
+        }
         if (active.get()) return START_STICKY
         proxyAddress = DomainListRepository.proxyIp(this)
         domains = runCatching { DomainListRepository.snapshot(this).domains }.getOrElse { emptySet() }
@@ -183,6 +188,7 @@ class AiSniProxyVpnService : VpnService() {
     companion object {
         const val ACTION_START = "org.neurocore.app.aisni.START"
         const val ACTION_STOP = "org.neurocore.app.aisni.STOP"
+        const val ACTION_RELOAD = "org.neurocore.app.aisni.RELOAD"
         private const val CHANNEL_ID = "neurocore_ai_sni_proxy"
         private const val NOTIFICATION_ID = 7402
         private const val VPN_INTERFACE_ADDRESS = "10.111.0.1"

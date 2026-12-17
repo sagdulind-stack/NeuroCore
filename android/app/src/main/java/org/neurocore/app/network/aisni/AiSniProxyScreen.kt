@@ -87,7 +87,10 @@ fun AiSniProxyScreen() {
         Button(onClick = {
             try {
                 DomainListRepository.saveProxyIp(context, proxyIp.trim())
-                message = "Адрес сохранён. Переподключи службу, чтобы применить его."
+                if (AiSniProxyVpnService.isRunning) {
+                    context.startService(Intent(context, AiSniProxyVpnService::class.java).setAction(AiSniProxyVpnService.ACTION_RELOAD))
+                }
+                message = "Адрес сохранён и применён."
             } catch (e: Exception) { message = e.message ?: "Не удалось сохранить адрес." }
         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить адрес") }
 
@@ -101,7 +104,10 @@ fun AiSniProxyScreen() {
                         domainCount = snapshot.domains.size
                         listSource = snapshot.source
                         updatedAt = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(snapshot.updatedAt))
-                        message = "Список успешно обновлён."
+                        if (AiSniProxyVpnService.isRunning) {
+                            context.startService(Intent(context, AiSniProxyVpnService::class.java).setAction(AiSniProxyVpnService.ACTION_RELOAD))
+                        }
+                        message = "Список успешно обновлён и применён."
                     } catch (e: Exception) {
                         message = "Не удалось обновить список: ${e.message ?: "ошибка сети"}. Сохранён предыдущий список."
                     } finally { busy = false }

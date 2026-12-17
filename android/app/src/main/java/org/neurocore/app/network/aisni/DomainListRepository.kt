@@ -2,6 +2,7 @@ package org.neurocore.app.network.aisni
 
 import android.content.Context
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -41,7 +42,19 @@ object DomainListRepository {
         try {
             connection.connect()
             check(connection.responseCode == HttpURLConnection.HTTP_OK) { "Сервер списка вернул HTTP ${connection.responseCode}" }
-            val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val text = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    check(total <= 1_048_576) { "Список доменов превышает безопасный размер 1 MiB." }
+                    output.write(buffer, 0, count)
+                }
+                output.toString("UTF-8")
+            }
             val domains = sanitize(text)
             check(domains.size >= MIN_DOMAINS) { "Список выглядит неполным: найдено ${domains.size} доменов" }
             persist(context, domains, "Обновлён с сервера")
@@ -60,7 +73,7 @@ object DomainListRepository {
     fun isValidIpv4(value: String): Boolean {
         val parts = value.trim().split('.')
         return parts.size == 4 && parts.all {
-            it.isNotEmpty() && it.length <= 3 && it.all(Char::isDigit) && it.toIntOrNull()?.let { n -> n in 0..255 } == true
+            it.isNotEmpty() && it.length <= 3 && it.all { digit -> digit in '0'..'9' } && it.toIntOrNull()?.let { n -> n in 0..255 } == true
         }
     }
 
