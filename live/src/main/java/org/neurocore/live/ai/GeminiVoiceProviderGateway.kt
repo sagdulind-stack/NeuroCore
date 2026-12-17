@@ -144,7 +144,7 @@ class GeminiVoiceProviderGateway(
                 if (stopped.get() || !failureHandled.compareAndSet(false, true)) return
                 val message = response?.let { "HTTP ${it.code}: ${it.message}" } ?: error.message.orEmpty()
                 val quota = isQuotaFailure(response?.code, message)
-                val modelUnavailable = response?.code == 404 ||
+                val modelUnavailable = response?.code == 404 || response?.code == 403 ||
                     (message.contains("model", true) &&
                         (message.contains("not found", true) || message.contains("not supported", true)))
                 if ((quota || modelUnavailable) && index + 1 < models.size) {
@@ -275,7 +275,7 @@ class GeminiVoiceProviderGateway(
                     val responseText = it.body?.string().orEmpty()
                     if (!it.isSuccessful) {
                         val quota = isQuotaFailure(it.code, responseText)
-                        val modelUnavailable = it.code == 404 ||
+                        val modelUnavailable = it.code == 404 || it.code == 403 ||
                             (responseText.contains("model", true) &&
                                 (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
