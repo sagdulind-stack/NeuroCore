@@ -50,7 +50,11 @@ class BrainService : Service() {
                 reply.data = android.os.Bundle().apply {
                     putBoolean(LinkProtocol.KEY_BRAIN_RUNNING, currentBrainRunning)
                     putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
-                    putString(LinkProtocol.KEY_STATUS, if (currentBrainRunning) "Мозг NeuroCore работает" else "Мозг NeuroCore запускается или остановлен")
+                    putString(LinkProtocol.KEY_STATUS, when {
+                        !NeuroCoreBridge.isLoaded() -> "Нативное ядро NeuroCore не загружено"
+                        currentBrainRunning -> "Мозг NeuroCore работает"
+                        else -> "Мозг NeuroCore запускается или остановлен"
+                    })
                 }
                 try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
             }
