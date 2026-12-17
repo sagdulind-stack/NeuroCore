@@ -48,6 +48,8 @@ NeuroCore Link is the local, on-device connection between the separately install
 - This is local IPC, not a network URL and not an internet service.
 - The exported service is protected by a signature permission; do not weaken it to
   `normal` or `dangerous`.
+- Live keeps one link client for the whole app session and reuses it on Home, Calls, and Learning; changing tabs does not disconnect the brain.
+- The PCM adapter keeps speaker source boundaries: when the incoming stream changes between learner and teacher, it ends the previous acoustic utterance before forwarding the next. NeuroCore currently has one acoustic learner stream, so simultaneous independent speaker learning is not claimed.
 - Audio frames must be delivered in order and at the core's expected 16 kHz mono rate.
   The current Messenger transport is an initial implementation, not a high-throughput
   production audio transport. A later measured optimization may replace frame transport
