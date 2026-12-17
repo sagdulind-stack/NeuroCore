@@ -113,7 +113,6 @@ class MainActivity : ComponentActivity() {
         micEnabled = BrainService.currentMicEnabled
         selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
         brainRunning = BrainService.currentBrainRunning
-        livePaired = getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false)
         engineStatus = NeuroCoreBridge.status()
         setContent {
             var teachingLabel by remember { mutableStateOf("") }
