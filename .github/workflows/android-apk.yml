@@ -29,8 +29,23 @@ jobs:
           packages: platform-tools
 
       - name: Install Android native toolchain
+        shell: bash
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          set -euo pipefail
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1"
+          # sdkmanager can receive a truncated NDK archive on hosted runners.
+          # Retry from a clean cache so compilation is not blocked by a transient download.
+          for attempt in 1 2 3; do
+            if sdkmanager --install "ndk;27.2.12479018"; then
+              test -x "$ANDROID_HOME/ndk/27.2.12479018/ndk-build"
+              exit 0
+            fi
+            echo "NDK installation attempt $attempt failed; clearing partial package/cache."
+            rm -rf "$ANDROID_HOME/ndk/27.2.12479018" "$ANDROID_HOME/.temp" "$HOME/.android/cache"
+            sleep 5
+          done
+          echo "NDK installation failed after three clean attempts." >&2
+          exit 1
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
