@@ -3,7 +3,7 @@ package org.neurocore.live.ai
 /**
  * Defines the authority boundary for the three-part learning call.
  *
- * ChatGPT is the only pedagogical decision-maker. Gemini Live is a voice transport/renderer:
+ * The configured primary teacher is the only pedagogical decision-maker. Gemini Live is a voice transport/renderer:
  * it may capture speech, return audio/transcription events, and speak text supplied by the
  * teacher, but it must not independently choose lessons, grade the learner, or replace the
  * teacher when the teacher is unavailable.
@@ -60,7 +60,7 @@ data class VoiceExecutionRequest(
 object GeminiVoiceRolePolicy {
     const val SYSTEM_INSTRUCTION = """
 You are the voice assistant in a three-part educational call.
-The primary teacher is ChatGPT and has sole authority over lesson goals, explanations,
+The configured primary teacher has sole authority over lesson goals, explanations,
 questions, corrections, grading, and next teaching steps.
 Your job is limited to capturing the user's speech, providing speech/transcription events,
 and speaking the exact text supplied by the primary teacher.
