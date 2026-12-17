@@ -68,8 +68,15 @@ class LiveLessonSession(
     fun isRunning(): Boolean = running.get()
 
     fun setMicrophoneRoute(route: MicrophoneRoute) {
+        val wasTeacherRoute = sendMicToTeacher
         sendMicToTeacher = route == MicrophoneRoute.TEACHER || route == MicrophoneRoute.BOTH
         sendMicToBrain = route == MicrophoneRoute.NEUROCORE || route == MicrophoneRoute.BOTH
+        if (running.get() && !wasTeacherRoute && sendMicToTeacher) {
+            coordinator.startListening()
+        } else if (running.get() && wasTeacherRoute && !sendMicToTeacher) {
+            coordinator.onUserUtteranceFinished(sendToGemini = true, sendToNeuroCore = false)
+            onStatus("Микрофон больше не передаётся учителю; NeuroCore продолжает получать только выбранный маршрут.")
+        }
     }
 
     fun setTeacherPlaybackEnabled(enabled: Boolean) {
@@ -136,7 +143,11 @@ class LiveLessonSession(
         running.set(true)
         coordinator.setTeacherAvailable(true)
         coordinator.setPaused(false)
-        coordinator.startListening()
+        if (sendMicToTeacher) {
+            coordinator.startListening()
+        } else {
+            onStatus("Микрофон направлен только в NeuroCore. Транскрипция Gemini и запросы учителю отключены.")
+        }
         try {
             audioRecord.startRecording()
         } catch (error: Exception) {
@@ -226,8 +237,8 @@ class LiveLessonSession(
         paused.set(false)
         coordinator.setTeacherAvailable(true)
         coordinator.setPaused(false)
-        coordinator.startListening()
-        onStatus("Урок продолжен")
+        if (sendMicToTeacher) coordinator.startListening()
+        else onStatus("Урок продолжен: микрофон направлен только в NeuroCore.")
     }
 
     fun stop() {
