@@ -284,7 +284,7 @@ class GeminiVoiceProviderGateway(
                     val responseText = it.body?.string().orEmpty()
                     if (!it.isSuccessful) {
                         val quota = isQuotaFailure(it.code, responseText)
-                        val modelUnavailable = it.code == 404 || it.code == 403 ||
+                        val modelUnavailable = it.code == 404 || it.code == 403 || it.code == 503 ||
                             (responseText.contains("model", true) &&
                                 (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
