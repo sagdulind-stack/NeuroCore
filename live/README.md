@@ -11,12 +11,13 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Modern bottom navigation: Home, Calls, History, Learning, More.
 - Organized landing page with quick access to the main sections.
 - Call-room UI with two animated speaker orbs.
-- Separate microphone-recipient controls and independent ChatGPT/NeuroCore playback switches.
+- Separate microphone-recipient controls and independent ChatGPT, Gemini, and NeuroCore playback switches.
 - Pause/resume and disconnect controls.
 - Camera permission flow and local CameraX preview with explicit on/off controls.
-- Global AI playback mute plus separate ChatGPT and NeuroCore playback controls.
-- Provider-neutral model metadata and a router that accepts only models explicitly marked free
-  and supporting real-time audio.
+- Global AI playback mute; playback policy is separate from capture and learning.
+- A provider-neutral `TeacherVoiceCoordinator` coordinates final learner transcripts, ChatGPT-authored
+  teaching decisions, Gemini speech rendering, and transient audio delivery to NeuroCore.
+- Gemini is not allowed to choose lessons, grade the learner, or take over when ChatGPT is unavailable.
 - Owner-only platform control and friend/guest permissions documented under `live/docs/`.
 
 ## Ownership and friends
@@ -36,14 +37,20 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Backend authorization is mandatory; client-side button visibility is not a security boundary.
 - Users' private histories remain private by default.
 
-## AI role hierarchy
+## AI role hierarchy and coordination
 
 - ChatGPT is the sole primary teacher and makes all pedagogical decisions.
-- Gemini Live is restricted to speech capture/transcription and speaking teacher-provided text.
-- Gemini cannot independently teach, grade, or take over if ChatGPT is unavailable.
-- The source-level role contract is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceArchitecture.kt`.
-- This is not yet a working provider connection; adapters, secure credentials, live audio transport,
-  and device testing remain outstanding.
+- Gemini Live is a bounded voice/multimedia assistant: it may capture speech, provide transcript/audio
+  events, and speak only text authored by ChatGPT.
+- Gemini cannot independently teach, grade, change the lesson plan, or take over if ChatGPT is unavailable.
+- NeuroCore remains an independent learner and owns its learning mechanism and durable learned state.
+- The role contract is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceArchitecture.kt`.
+- The orchestration pipeline is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceCoordinator.kt`.
+  It forwards transient learner audio to Gemini and NeuroCore, sends final transcripts to the primary
+  teacher, and routes teacher-approved speech audio to NeuroCore and the output mixer.
+- The coordinator uses injected provider interfaces. Actual ChatGPT/Gemini provider adapters,
+  credential handling, live transport, audio capture/mixing, and device verification are not yet
+  connected; the presence of the coordinator does not mean a real provider call is operational.
 
 ## Camera, video, and sound controls
 
@@ -59,9 +66,10 @@ NeuroCore learning.
 ## What is not connected yet
 
 The current screens are UI foundations. They do not yet provide real registration, authentication,
-live synchronized request queue, email delivery, protected email review page, approval/rejection API, server-side owner verification,
-invitations, room creation, cloud history, provider catalog
-discovery, live quota verification, secure credential storage, or real-time audio transport.
+live synchronized request queue, email delivery, protected email review page, approval/rejection API,
+server-side owner verification, invitations, room creation, cloud history, provider catalog discovery,
+live quota verification, secure credential storage, actual ChatGPT/Gemini adapters, or real-time
+audio transport.
 
 The backend must be authoritative for all permissions. A regular user must not be able to create
 calls or invite people by modifying the app or sending a forged client request.
@@ -80,8 +88,9 @@ calls or invite people by modifying the app or sending a forged client request.
 
 A NeuroCore Live account is for this app's own history, settings, and memory synchronization.
 Signing into ChatGPT does not expose the active ChatGPT voice call to this app. A custom AI voice
-connection requires a supported provider API. Provider secrets must never be embedded in the APK
-or committed to GitHub.
+connection requires a supported provider API. ChatGPT API usage is billed separately from a
+ChatGPT subscription; the app must not make billable requests or use paid fallback without explicit
+owner approval. Provider secrets must never be embedded in the APK or committed to GitHub.
 
 ## Build policy
 
@@ -90,12 +99,21 @@ owner explicitly authorizes a build.
 
 See [REGISTRATION_APPROVAL_WORKFLOW.md](docs/REGISTRATION_APPROVAL_WORKFLOW.md) for the detailed review and role-assignment rules.
 
-
 ## Local connection to the main NeuroCore app
 
-NeuroCore Live includes a local NeuroCore Link client. When the Calls screen opens, it looks for the separately installed `org.neurocore.app`, starts its foreground brain service, and binds through a signature-protected Messenger interface. The client exposes status, text-teaching and audio-frame operations. The main NeuroCore app owns and saves its own learning state. This is local Android IPC, not a cloud URL. The current call microphone/audio routing is not yet wired to these methods, and the connection has not been runtime-tested. See [NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
-
+NeuroCore Live includes a local NeuroCore Link client. When the Calls screen opens, it looks for the
+separately installed `org.neurocore.app`, starts its foreground brain service, and binds through a
+signature-protected Messenger interface. The client exposes status, text-teaching and audio-frame
+operations. The main NeuroCore app owns and saves its own learning state. This is local Android IPC,
+not a cloud URL. The current call microphone/audio routing is not yet wired to these methods, and
+the connection has not been runtime-tested. See [NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
 
 ### Current training path
 
-The Learning screen now has a manual supervised-training console. Enter a context/question and the expected continuation; NeuroCore Live sends the pair through NeuroCore Link to the main app's native association learner, then the native text generator can be queried with a prompt. This is a genuine learning path using the existing NeuroCore core. It does not imply general language understanding or a connected ChatGPT voice teacher. Real call transport, provider authentication, live teacher transcript/audio ingestion, and microphone routing remain unimplemented and require provider configuration plus device testing.
+The Learning screen has a manual supervised-training console. Enter a context/question and the
+expected continuation; NeuroCore Live sends the pair through NeuroCore Link to the main app's native
+association learner, then the native text generator can be queried with a prompt. This is a genuine
+learning path using the existing NeuroCore core. It does not imply general language understanding
+or a connected ChatGPT voice teacher. Real call transport, provider authentication, live teacher
+transcript/audio ingestion, and microphone routing remain unimplemented and require provider
+configuration plus device testing.
