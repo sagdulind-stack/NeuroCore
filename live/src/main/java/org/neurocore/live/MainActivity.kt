@@ -798,7 +798,7 @@ private fun ProviderCredentialsCard() {
     val profileStore = remember(store) { org.neurocore.live.settings.TeacherProviderProfileStore(store).also { it.migrateLegacyProfileIfNeeded() } }
     var profiles by remember(profileStore) { mutableStateOf(profileStore.list()) }
     var activeProfileId by remember(profileStore) { mutableStateOf(profileStore.activeId().orEmpty()) }
-    var profileName by remember { mutableStateOf("Главный учитель") }
+    var profileName by remember { mutableStateOf(profileStore.list().firstOrNull { it.id == profileStore.activeId() }?.name ?: "Главный учитель") }
     var teacherUrl by remember { mutableStateOf(store.get("teacher_url").orEmpty()) }
     var teacherKey by remember { mutableStateOf(store.get("teacher_key").orEmpty()) }
     var teacherModel by remember { mutableStateOf(store.get("teacher_model").orEmpty()) }
@@ -847,8 +847,8 @@ private fun ProviderCredentialsCard() {
             OutlinedTextField(profileName, { profileName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название этого подключения") }, singleLine = true)
             Text("Подключение учителя", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text("Укажи совместимый API URL, ключ и модель. Для строгого бесплатного режима адрес должен вести к подтверждённо бесплатному доступу. Официальный api.openai.com заблокирован в строгом бесплатном режиме; бесплатный совместимый endpoint не является официальным ChatGPT.", color = MutedText, fontSize = 11.sp)
-            OutlinedTextField(teacherUrl, { value -> if (value != teacherUrl) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherUrl = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый endpoint)") }, singleLine = true)
-            OutlinedTextField(teacherKey, { value -> if (value != teacherKey) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherKey = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            OutlinedTextField(teacherUrl, { value -> if (value != teacherUrl) { teacherFreeConfirmed = false; teacherPaidMode = false; modelOptions = emptyList(); catalogStatus = "URL изменён — загрузи каталог повторно." }; teacherUrl = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый endpoint)") }, singleLine = true)
+            OutlinedTextField(teacherKey, { value -> if (value != teacherKey) { teacherFreeConfirmed = false; teacherPaidMode = false; modelOptions = emptyList(); catalogStatus = "API-ключ изменён — загрузи каталог повторно." }; teacherKey = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             OutlinedTextField(teacherModel, { value -> if (value != teacherModel) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherModel = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
             Button(
                 onClick = {
