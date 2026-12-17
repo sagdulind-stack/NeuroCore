@@ -112,8 +112,8 @@ class TeacherVoiceCoordinator(
                 gemini.stop()
                 output.onStatus(
                     when {
-                        quotaExhausted && reason.contains("бесплатная квота", ignoreCase = true) -> "FREE_QUOTA_EXHAUSTED:GEMINI — бесплатная квота Gemini для распознавания речи исчерпана. Платный режим не включён.",
-                        quotaExhausted -> "Квота Gemini для распознавания речи в выбранном режиме исчерпана. Урок приостановлен.",
+                        quotaExhausted && reason.contains("бесплатная квота", ignoreCase = true) -> "FREE_QUOTA_EXHAUSTED:GEMINI — бесплатная квота Gemini для распознавания речи исчерпана. Платный режим не включён."
+                        quotaExhausted -> "Квота Gemini для распознавания речи в выбранном режиме исчерпана. Урок приостановлен."
                         else -> "Gemini временно недоступен: $reason. Это не считается исчерпанием квоты. Урок приостановлен."
                     }
                 )
@@ -207,8 +207,8 @@ class TeacherVoiceCoordinator(
         val freeQuotaExhausted = quotaExhausted && providerError?.billingMode != "PAID"
         output.onStatus(
             when {
-                freeQuotaExhausted -> "FREE_QUOTA_EXHAUSTED:TEACHER — бесплатная квота главного учителя исчерпана. Платный режим не включён. Выбери платный режим вручную или заверши звонок.",
-                quotaExhausted -> "Квота главного учителя в выбранном платном режиме исчерпана. Урок приостановлен.",
+                freeQuotaExhausted -> "FREE_QUOTA_EXHAUSTED:TEACHER — бесплатная квота главного учителя исчерпана. Платный режим не включён. Выбери платный режим вручную или заверши звонок."
+                quotaExhausted -> "Квота главного учителя в выбранном платном режиме исчерпана. Урок приостановлен."
                 else -> "Главный учитель временно недоступен: $errorText. Это не считается исчерпанием бесплатной квоты. Урок приостановлен."
             }
         )
@@ -342,8 +342,8 @@ class TeacherVoiceCoordinator(
                 gemini.stop()
                 output.onStatus(
                     when {
-                        quotaExhausted && reason.contains("бесплатная квота", ignoreCase = true) -> "FREE_QUOTA_EXHAUSTED:GEMINI — бесплатная квота Gemini для синтеза речи исчерпана. Платный режим не включён.",
-                        quotaExhausted -> "Квота Gemini для синтеза речи в выбранном режиме исчерпана. Урок приостановлен.",
+                        quotaExhausted && reason.contains("бесплатная квота", ignoreCase = true) -> "FREE_QUOTA_EXHAUSTED:GEMINI — бесплатная квота Gemini для синтеза речи исчерпана. Платный режим не включён."
+                        quotaExhausted -> "Квота Gemini для синтеза речи в выбранном режиме исчерпана. Урок приостановлен."
                         else -> "Голосовой помощник Gemini временно недоступен: $reason. Это не считается исчерпанием квоты. Урок приостановлен."
                     }
                 )
