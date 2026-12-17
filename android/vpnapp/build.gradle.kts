@@ -1,0 +1,95 @@
+import java.net.URL as JvmURL
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val keystorePath = System.getenv("NEUROCORE_KEYSTORE_PATH")
+val keystorePassword = System.getenv("NEUROCORE_KEYSTORE_PASSWORD")
+val keyAlias = System.getenv("NEUROCORE_KEY_ALIAS")
+val keyPassword = System.getenv("NEUROCORE_KEY_PASSWORD")
+val signingReady = listOf(keystorePath, keystorePassword, keyAlias, keyPassword).all { !it.isNullOrBlank() }
+
+val libXrayVersion = "v26.11.9"
+val libXrayZipSha256 = "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48"
+val libXrayArchive = layout.buildDirectory.file("downloads/libxray-android.zip")
+val libXrayAar = layout.buildDirectory.file("generated/libXray.aar")
+val prepareLibXrayAar by tasks.registering {
+    inputs.property("version", libXrayVersion)
+    outputs.file(libXrayAar)
+    doLast {
+        val archive = libXrayArchive.get().asFile
+        archive.parentFile.mkdirs()
+        if (!archive.exists()) {
+            JvmURL("https://github.com/XTLS/libXray/releases/download/$libXrayVersion/libxray-android.zip")
+                .openStream().use { input -> archive.outputStream().use { output -> input.copyTo(output) } }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(archive.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        check(digest == libXrayZipSha256) { "libXray Android archive SHA-256 mismatch: $digest" }
+        val target = libXrayAar.get().asFile
+        target.parentFile.mkdirs()
+        var found = false
+        ZipFile(archive).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (!entry.isDirectory && entry.name.substringAfterLast('/') == "libXray.aar") {
+                    zip.getInputStream(entry).use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                    found = true
+                    break
+                }
+            }
+        }
+        check(found) { "libXray.aar was not found inside the verified official archive." }
+    }
+}
+tasks.configureEach { if (name == "preBuild") dependsOn(prepareLibXrayAar) }
+
+android {
+    namespace = "org.neurocore.aisnivpn"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "org.neurocore.aisnivpn"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "1.0.0"
+        ndk { abiFilters += listOf("arm64-v8a") }
+    }
+    signingConfigs {
+        if (signingReady) create("release") {
+            storeFile = file(keystorePath!!)
+            storeType = "PKCS12"
+            storePassword = keystorePassword
+            keyAlias = keyAlias
+            keyPassword = keyPassword
+        }
+    }
+    buildTypes {
+        getByName("release") { if (signingReady) signingConfig = signingConfigs.getByName("release") }
+    }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation(files(libXrayAar))
+    implementation(platform("androidx.compose:compose-bom:2025.05.00"))
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    testImplementation("junit:junit:4.13.2")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+}

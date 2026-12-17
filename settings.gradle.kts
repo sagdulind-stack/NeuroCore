@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral(); maven { url = uri("https://jitpack.io") } }
 }
 rootProject.name = "NeuroCore"
-include(":android:app", ":keygen")
+include(":android:app", ":android:vpnapp", ":keygen")
