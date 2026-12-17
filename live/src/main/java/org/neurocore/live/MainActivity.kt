@@ -38,12 +38,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -290,6 +292,7 @@ private fun CallsPage() {
                 }
             }
         }
+        NeuroCoreLinkPanel()
         InfoCard(
             "Приглашения в звонок",
             "Добавлять участников и создавать комнаты сможет только владелец платформы. Остальные пользователи смогут входить только по приглашению."
@@ -297,6 +300,44 @@ private fun CallsPage() {
     }
     Spacer(Modifier.height(24.dp))
 }
+
+
+@Composable
+private fun NeuroCoreLinkPanel() {
+    val context = LocalContext.current
+    var linkStatus by remember { mutableStateOf("NeuroCore ещё не подключён") }
+    val client = remember(context) {
+        NeuroCoreLinkClient(context) { linkStatus = it }
+    }
+    DisposableEffect(client) {
+        onDispose { client.disconnect() }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Связь с основным NeuroCore", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(
+                "NeuroCore Live автоматически обращается к установленному приложению NeuroCore и запускает его мозг через защищённый локальный канал.",
+                color = MutedText,
+                fontSize = 12.sp
+            )
+            Text(linkStatus, color = if (linkStatus.contains("установлено") || linkStatus.contains("работает")) AccentGreen else Color(0xFFFFC56D), fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { client.connect() }, modifier = Modifier.weight(1f)) {
+                    Text("Найти и подключить")
+                }
+                OutlinedButton(onClick = { client.requestStatus() }, modifier = Modifier.weight(1f)) {
+                    Text("Проверить")
+                }
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun HistoryPage() {
