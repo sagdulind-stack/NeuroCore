@@ -20,8 +20,14 @@ NeuroCore Link is the local, on-device connection between the separately install
 - End-of-utterance asks the existing brain to observe the latest acoustic sequence and
   saves state through BrainStateStore. Raw frames are not written to disk by the link
   client or protocol.
-- The Live client can send text/audio and request status; UI routing and real call audio
-  are separate integration steps.
+- The Live client can send supervised text examples, request a generated continuation,
+  send short audio frames and request status.
+- The Learning screen now contains a manual training console: enter a context/question and
+  the expected continuation, submit the pair to the native learner, then test a prompt.
+  This is an actual path into the existing neural association engine, not a simulated answer.
+- Text learning is supervised: a teacher/example must supply the expected continuation.
+  The native generator can only reproduce continuations supported by learned associations;
+  it is not a general-purpose pretrained conversational model.
 
 ## Message contract
 
@@ -32,6 +38,7 @@ NeuroCore Link is the local, on-device connection between the separately install
 | TEACH_TEXT | prompt, text | Feed an explicit teaching pair into existing text-sequence learning |
 | AUDIO_FRAME | float samples, count | Feed a short 16 kHz mono normalized frame |
 | AUDIO_UTTERANCE_END | none | Finalize observation and request durable save |
+| GENERATE_TEXT | prompt, max_characters | Generate a continuation from learned associations |
 
 ## Lifecycle and limitations
 
@@ -49,6 +56,10 @@ NeuroCore Link is the local, on-device connection between the separately install
 - The current native pipeline can process acoustic frames and observe its learned acoustic
   representation; this does not provide general speech-to-text. Do not claim that raw
   teacher audio has been semantically understood.
-- The Live UI must not send microphone audio to NeuroCore unless its routing explicitly
-  includes NeuroCore. Teacher-generated audio and user microphone routing remain distinct.
+- The current Calls screen still does not have a real ChatGPT provider session, room transport,
+  or microphone/audio routing. The two speaker orbs remain presentation UI.
+- The manual Learning screen can teach and query NeuroCore through the local link, but it is
+  not yet the full teacher-student voice call. To complete that, a real teacher provider and
+  its transcript/audio event stream must be connected, then the explicit routing controls
+  must feed only the selected recipients.
 - No build or runtime test has been performed yet.
