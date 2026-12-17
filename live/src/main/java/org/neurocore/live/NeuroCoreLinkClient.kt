@@ -218,6 +218,7 @@ class NeuroCoreLinkClient(
             }
         }
         if (service != null) requestStatus()
+        if (pendingReadyCallback == null) return
 
         readinessTimeout = Runnable {
             finishReadiness(Result.failure(IllegalStateException("NeuroCore не подтвердил запуск мозга за 20 секунд")))
