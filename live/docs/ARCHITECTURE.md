@@ -68,3 +68,10 @@ explicitly authorizes a build. Source inspection and static review are allowed.
 ## Local NeuroCore Link
 
 The Android main app owns the brain process and durable learned state. NeuroCore Live discovers and starts the main app's foreground service, then communicates through a signature-protected Messenger contract. The first protocol supports status, explicit text teaching pairs and short audio-frame delivery. Live must never access or modify the brain's private files directly. The real call's audio routing still needs to be connected to the client methods and verified on-device.
+
+
+## Current interactive learning path and remaining call work
+
+The Learning screen can submit supervised text pairs (context/question -> expected continuation) through NeuroCore Link and query the native association-based text generator. NeuroCore owns the learned state and commits it with BrainStateStore. This is the current usable teaching path once the apps are built, installed, and signed compatibly.
+
+This is not yet a full real-time teacher/student call. The Calls screen has no connected ChatGPT provider, no real room transport, and no active microphone/audio routing into the link. A provider adapter and transcript/audio event stream must be added before claiming ChatGPT is speaking directly to the student. The acoustic pipeline learns sound patterns but is not, by itself, general speech recognition.
