@@ -55,7 +55,8 @@ class LiveLessonSession(
             }
             override fun onStatus(message: String) {
                 onStatus(message)
-                if (message.contains("урок приостановлен", ignoreCase = true) ||
+                if (message.startsWith("FREE_QUOTA_EXHAUSTED:") ||
+                    message.contains("урок приостановлен", ignoreCase = true) ||
                     message.contains("квота Gemini исчерпана", ignoreCase = true) ||
                     message.contains("голосовой ввод остановлен", ignoreCase = true)
                 ) {
