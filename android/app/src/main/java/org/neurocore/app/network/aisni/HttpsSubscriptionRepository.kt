@@ -52,6 +52,7 @@ object HttpsSubscriptionRepository {
         }
         val body = try {
             connection.connect()
+            require(connection.url.protocol.equals("https", true)) { "HTTPS-подписка перенаправила на небезопасный HTTP-адрес." }
             require(connection.responseCode in 200..299) { "Сервер подписки вернул HTTP ${connection.responseCode}." }
             require(connection.contentLengthLong <= MAX_BYTES || connection.contentLengthLong < 0) { "Подписка больше 2 МиБ." }
             connection.inputStream.use { input ->
