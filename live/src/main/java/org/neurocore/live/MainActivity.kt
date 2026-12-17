@@ -798,6 +798,8 @@ private fun ProviderCredentialsCard() {
     var teacherUrl by remember { mutableStateOf(store.get("teacher_url").orEmpty()) }
     var teacherKey by remember { mutableStateOf(store.get("teacher_key").orEmpty()) }
     var teacherModel by remember { mutableStateOf(store.get("teacher_model").orEmpty()) }
+    var modelOptions by remember { mutableStateOf(emptyList<org.neurocore.live.ai.ProviderModelOption>()) }
+    var catalogStatus by remember { mutableStateOf("Каталог моделей ещё не загружен.") }
     var teacherFreeConfirmed by remember { mutableStateOf(store.get("teacher_free_confirmed") == "true") }
     var teacherPaidMode by remember { mutableStateOf(store.get("teacher_billing_mode") == "PAID") }
     var teacherPaidBudget by remember { mutableStateOf(store.get("teacher_paid_budget").orEmpty()) }
@@ -819,6 +821,36 @@ private fun ProviderCredentialsCard() {
             OutlinedTextField(teacherUrl, { teacherUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый бесплатный endpoint)") }, singleLine = true)
             OutlinedTextField(teacherKey, { teacherKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             OutlinedTextField(teacherModel, { teacherModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
+            Button(
+                onClick = {
+                    catalogStatus = "Загружаю каталог моделей…"
+                    org.neurocore.live.ai.ProviderModelCatalogClient().fetch(teacherUrl, teacherKey) { result ->
+                        result.fold(
+                            onSuccess = { models -> modelOptions = models; catalogStatus = "Найдено моделей: ${models.size}. Выбери модель ниже или оставь ручной ID." },
+                            onFailure = { error -> catalogStatus = "Не удалось получить каталог: ${error.message}" }
+                        )
+                    }
+                },
+                enabled = teacherUrl.isNotBlank() && teacherKey.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Получить список моделей") }
+            Text(catalogStatus, color = MutedText, fontSize = 10.sp)
+            if (modelOptions.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    modelOptions.take(12).forEach { model ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202C3D))) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FilterChip(
+                                    selected = teacherModel == model.id,
+                                    onClick = { teacherModel = model.id; if (model.isTrustedZeroPrice) teacherFreeConfirmed = true },
+                                    label = { Text(model.id, maxLines = 1) }
+                                )
+                                Text(model.priceLabel(), color = if (model.isTrustedZeroPrice) AccentGreen else MutedText, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Подтверждаю: endpoint учителя бесплатный, без платного fallback", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Switch(checked = teacherFreeConfirmed, onCheckedChange = { teacherFreeConfirmed = it })
