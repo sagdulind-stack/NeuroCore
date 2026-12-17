@@ -850,6 +850,11 @@ private fun ProviderCredentialsCard() {
             OutlinedTextField(teacherUrl, { value -> if (value != teacherUrl) { teacherFreeConfirmed = false; teacherPaidMode = false; modelOptions = emptyList(); catalogStatus = "URL изменён — загрузи каталог повторно." }; teacherUrl = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый endpoint)") }, singleLine = true)
             OutlinedTextField(teacherKey, { value -> if (value != teacherKey) { teacherFreeConfirmed = false; teacherPaidMode = false; modelOptions = emptyList(); catalogStatus = "API-ключ изменён — загрузи каталог повторно." }; teacherKey = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             OutlinedTextField(teacherModel, { value -> if (value != teacherModel) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherModel = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
+            OutlinedButton(
+                onClick = { teacherModel = "openrouter/free"; teacherFreeConfirmed = true; teacherPaidMode = false },
+                enabled = teacherUrl.contains("openrouter.ai", ignoreCase = true),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Автоматически выбирать бесплатную модель OpenRouter") }
             Button(
                 onClick = {
                     catalogStatus = "Загружаю каталог моделей…"
