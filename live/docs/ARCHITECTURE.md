@@ -121,3 +121,33 @@ is frame-based at 1 FPS.
 Camera permission is requested only after the user presses the video button. The camera preview
 must stop when video is disabled or the Calls screen is disposed. Raw frames are transient by
 default and must not be stored.
+
+
+## Coordinated teacher/voice execution pipeline
+
+`ai/TeacherVoiceCoordinator.kt` is the call-level orchestration boundary:
+
+1. Transient user PCM frames are forwarded to the Gemini voice adapter and to the NeuroCore
+   acoustic-learning adapter. Audio buffers are copied at the boundary and must not be persisted.
+2. Gemini's final speech transcript is submitted as a learner turn to the ChatGPT primary-teacher
+   adapter. Interim transcripts may update the UI but must not trigger lesson decisions.
+3. Only a `TeacherDecision` returned by the primary-teacher adapter is eligible for execution.
+   The coordinator displays the teacher text and creates a bounded `VoiceExecutionRequest`.
+4. Gemini receives that exact teacher-authored text and returns audio chunks. Chunks may be sent
+   transiently to NeuroCore as audio examples and separately to the playback mixer.
+5. The playback mixer applies `CallAudioPolicy`; muting output must not stop microphone capture,
+   transcription, or NeuroCore audio learning.
+6. If the primary teacher becomes unavailable, Gemini is stopped and the lesson fails closed.
+   A Gemini quota error never promotes Gemini to teacher and never authorizes paid fallback.
+
+The coordinator is provider-neutral and uses injected interfaces. It is not a provider adapter:
+there is currently no live ChatGPT API client, Gemini Live WebSocket client, secure key/session
+store, Android microphone capture pipeline, or connected audio mixer. Those integrations and
+on-device validation remain required before this can be called an operational live lesson.
+
+## Billing constraint
+
+ChatGPT API usage is separate from a ChatGPT subscription and may incur charges. The project is
+free-only by default: do not send a billable ChatGPT API request unless the owner explicitly
+changes that policy. A free-tier claim must be confirmed for the exact provider/model/account and
+current quota; trial credits and unknown billing state are not free eligibility.
