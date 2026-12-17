@@ -2,6 +2,9 @@ name: Build standalone AI SNI VPN Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - build/neurocore-ai-sni-vpn
 
 permissions:
   contents: write
