@@ -160,6 +160,7 @@ class LiveLessonSession(
             running.set(false)
             recorder = null
             audioRecord.release()
+            coordinator.setPaused(true)
             onStatus("Не удалось начать запись микрофона: ${error.message}")
             return false
         }
