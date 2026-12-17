@@ -722,9 +722,10 @@ private fun ProviderCredentialsCard() {
     var teacherUrl by remember { mutableStateOf(store.get("teacher_url").orEmpty()) }
     var teacherKey by remember { mutableStateOf(store.get("teacher_key").orEmpty()) }
     var teacherModel by remember { mutableStateOf(store.get("teacher_model").orEmpty()) }
+    var teacherFreeConfirmed by remember { mutableStateOf(store.get("teacher_free_confirmed") == "true") }
     var geminiUrl by remember { mutableStateOf(store.get("gemini_url") ?: "https://generativelanguage.googleapis.com") }
     var geminiKey by remember { mutableStateOf(store.get("gemini_key").orEmpty()) }
-    var geminiModel by remember { mutableStateOf(store.get("gemini_model").orEmpty()) }
+    var geminiFreeConfirmed by remember { mutableStateOf(store.get("gemini_free_confirmed") == "true") }
     var saveMessage by remember { mutableStateOf("Ключи будут храниться в Android Keystore.") }
 
     Card(
@@ -737,21 +738,30 @@ private fun ProviderCredentialsCard() {
             Text("Укажи совместимый API URL, ключ и модель. Для строгого бесплатного режима адрес должен вести к подтверждённо бесплатному доступу. Официальный OpenAI API может тарифицироваться отдельно.", color = MutedText, fontSize = 11.sp)
             OutlinedTextField(teacherUrl, { teacherUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый бесплатный endpoint)") }, singleLine = true)
             OutlinedTextField(teacherKey, { teacherKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            OutlinedTextField(teacherModel, { teacherModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (необязательно)") }, singleLine = true)
+            OutlinedTextField(teacherModel, { teacherModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Подтверждаю: endpoint учителя бесплатный, без платного fallback", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Switch(checked = teacherFreeConfirmed, onCheckedChange = { teacherFreeConfirmed = it })
+            }
 
             Text("Голосовой помощник Gemini", color = Color.White, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(geminiUrl, { geminiUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API URL") }, singleLine = true)
             OutlinedTextField(geminiKey, { geminiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API-ключ") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            OutlinedTextField(geminiModel, { geminiModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Голосовая модель (пусто — автоопределение)") }, singleLine = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Подтверждаю: Gemini API project имеет Free tier, Cloud Billing не включён", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Switch(checked = geminiFreeConfirmed, onCheckedChange = { geminiFreeConfirmed = it })
+            }
+            Text("Голос Fenrir выбирается автоматически. Модели транскрипции и TTS подбираются из разрешённого списка.", color = MutedText, fontSize = 11.sp)
             Button(
                 onClick = {
                     try {
                         store.put("teacher_url", teacherUrl.trim())
                         store.put("teacher_key", teacherKey.trim())
                         store.put("teacher_model", teacherModel.trim())
+                        store.put("teacher_free_confirmed", teacherFreeConfirmed.toString())
                         store.put("gemini_url", geminiUrl.trim())
                         store.put("gemini_key", geminiKey.trim())
-                        store.put("gemini_model", geminiModel.trim())
+                        store.put("gemini_free_confirmed", geminiFreeConfirmed.toString())
                         saveMessage = "Настройки сохранены в зашифрованном локальном хранилище."
                     } catch (error: Exception) {
                         saveMessage = "Не удалось сохранить настройки: ${error.message ?: "ошибка Android Keystore"}"
@@ -760,7 +770,7 @@ private fun ProviderCredentialsCard() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Сохранить подключения") }
             Text(saveMessage, color = MutedText, fontSize = 10.sp)
-            Text("Пока это защищённое хранилище настроек: реальные сетевые адаптеры ChatGPT/Gemini ещё не подключены. Приложение не отправляет API-запросы из этого экрана.", color = Color(0xFFFFC56D), fontSize = 10.sp)
+            Text("Сетевые адаптеры подключены к учебному циклу в исходном коде. API-запросы начнутся только после запуска урока. Бесплатность endpoint и Free-tier проекта подтверждается пользователем: API не раскрывает приложению надёжный признак тарифа.", color = Color(0xFFFFC56D), fontSize = 10.sp)
         }
     }
 }
