@@ -34,6 +34,15 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Backend authorization is mandatory; client-side button visibility is not a security boundary.
 - Users' private histories remain private by default.
 
+## AI role hierarchy
+
+- ChatGPT is the sole primary teacher and makes all pedagogical decisions.
+- Gemini Live is restricted to speech capture/transcription and speaking teacher-provided text.
+- Gemini cannot independently teach, grade, or take over if ChatGPT is unavailable.
+- The source-level role contract is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceArchitecture.kt`.
+- This is not yet a working provider connection; adapters, secure credentials, live audio transport,
+  and device testing remain outstanding.
+
 ## What is not connected yet
 
 The current screens are UI foundations. They do not yet provide real registration, authentication,
