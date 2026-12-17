@@ -52,22 +52,29 @@ class GeminiVoiceProviderGateway(
         transcriptBuffer.setLength(0)
         stopped.set(false)
         synchronized(pendingAudioFrames) { pendingAudioFrames.clear() }
-        discoverTranscriptionModels { result ->
-            if (stopped.get()) return@discoverTranscriptionModels
-            result.fold(
-                onSuccess = { models ->
-                    connectTranscriptionSafely(models, 0, listener, true)
-                },
-                onFailure = { error ->
-                    val reason = error.message ?: "Нет доступной модели потоковой транскрипции Gemini"
-                    val quota = isQuotaFailure(null, reason)
-                    val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
-                    listener.onFailure(
-                        if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason,
-                        quota
-                    )
-                }
-            )
+        try {
+            discoverTranscriptionModels { result ->
+                if (stopped.get()) return@discoverTranscriptionModels
+                result.fold(
+                    onSuccess = { models ->
+                        connectTranscriptionSafely(models, 0, listener, true)
+                    },
+                    onFailure = { error ->
+                        val reason = error.message ?: "Нет доступной модели потоковой транскрипции Gemini"
+                        val quota = isQuotaFailure(null, reason)
+                        val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
+                        listener.onFailure(
+                            if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason,
+                            quota
+                        )
+                    }
+                )
+            }
+        } catch (error: Exception) {
+            val reason = error.message ?: "Не удалось получить каталог Gemini Live"
+            val quota = isQuotaFailure(null, reason)
+            val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
+            listener.onFailure(if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason, quota)
         }
     }
 
@@ -258,19 +265,26 @@ class GeminiVoiceProviderGateway(
             listener.onFailure("Пустой текст для озвучивания", false)
             return
         }
-        discoverTtsModels { result ->
-            result.fold(
-                onSuccess = { models -> speakWithNextAllowedModelSafely(request, listener, models, 0, true) },
-                onFailure = { error ->
-                    val reason = error.message ?: "Нет доступной разрешённой модели Gemini TTS"
-                    val quota = isQuotaFailure(null, reason)
-                    val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
-                    listener.onFailure(
-                        if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason,
-                        quota
-                    )
-                }
-            )
+        try {
+            discoverTtsModels { result ->
+                result.fold(
+                    onSuccess = { models -> speakWithNextAllowedModelSafely(request, listener, models, 0, true) },
+                    onFailure = { error ->
+                        val reason = error.message ?: "Нет доступной разрешённой модели Gemini TTS"
+                        val quota = isQuotaFailure(null, reason)
+                        val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
+                        listener.onFailure(
+                            if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason,
+                            quota
+                        )
+                    }
+                )
+            }
+        } catch (error: Exception) {
+            val reason = error.message ?: "Не удалось получить каталог Gemini TTS"
+            val quota = isQuotaFailure(null, reason)
+            val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
+            listener.onFailure(if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason, quota)
         }
     }
 
