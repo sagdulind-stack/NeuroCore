@@ -27,6 +27,7 @@ class NeuroCoreLinkClient(
     private val preferences = appContext.getSharedPreferences("neurocore_live_link", Context.MODE_PRIVATE)
     private var service: Messenger? = null
     private var bound = false
+    @Volatile private var servicePaired = false
     @Volatile private var pendingGeneratedTextCallback: ((String) -> Unit)? = null
     @Volatile private var pendingTeachTextCallback: ((Result<String>) -> Unit)? = null
     private var pendingReadyCallback: ((Result<Unit>) -> Unit)? = null
@@ -50,15 +51,18 @@ class NeuroCoreLinkClient(
                 }
             }
 
+            if (data.containsKey(KEY_PAIRED)) {
+                servicePaired = data.getBoolean(KEY_PAIRED, false)
+                preferences.edit().putBoolean(KEY_PAIRED, servicePaired).apply()
+            }
             if (data.getBoolean(KEY_PAIRING_CONFIRMED, false)) {
+                servicePaired = true
                 preferences.edit().putBoolean(KEY_PAIRED, true).apply()
                 finishPairing(Result.success(Unit))
             } else if (data.containsKey(KEY_PAIRING_CONFIRMED)) {
+                servicePaired = false
+                preferences.edit().putBoolean(KEY_PAIRED, false).apply()
                 finishPairing(Result.failure(IllegalStateException(data.getString(KEY_STATUS) ?: "NeuroCore отклонил соединение")))
-            }
-
-            if (data.getBoolean(KEY_PAIRED, false)) {
-                preferences.edit().putBoolean(KEY_PAIRED, true).apply()
             }
 
             val brainRunning = data.getBoolean(KEY_BRAIN_RUNNING, false)
@@ -167,13 +171,14 @@ class NeuroCoreLinkClient(
 
     fun isConnected(): Boolean = service != null
     fun isPaired(): Boolean = preferences.getBoolean(KEY_PAIRED, false)
+    fun isServicePaired(): Boolean = servicePaired
 
     /**
      * First side initiates discovery from NeuroCore; this explicit action is the
      * second-side consent. Pairing is recorded only after the brain is verified ready.
      */
     fun confirmPairing(callback: (Result<Unit>) -> Unit) {
-        if (isPaired()) {
+        if (isPaired() && servicePaired) {
             callback(Result.success(Unit))
             return
         }
