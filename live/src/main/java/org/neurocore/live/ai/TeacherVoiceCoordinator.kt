@@ -302,9 +302,19 @@ class TeacherVoiceCoordinator(
                         neuroCoreTask = decision.neuroCoreTask,
                         expectedAnswer = decision.expectedAnswer
                     ) { result ->
-                        if (result.isSuccess && result.getOrNull().isNullOrBlank()) {
-                            output.onStatus("NeuroCore получил задание, но пока не сформировал ответ.")
-                        }
+                        result.fold(
+                            onSuccess = { brainAnswer ->
+                                if (brainAnswer.isNotBlank()) {
+                                    output.onNeuroCoreText(brainAnswer)
+                                    output.onStatus("NeuroCore сохранил учебный пример и сформировал ответ; голос Gemini недоступен.")
+                                } else {
+                                    output.onStatus("NeuroCore получил задание, но пока не сформировал ответ.")
+                                }
+                            },
+                            onFailure = { error ->
+                                output.onStatus("Не удалось сохранить учебный пример NeuroCore: ${error.message}")
+                            }
+                        )
                     }
                 }
                 paused = true
