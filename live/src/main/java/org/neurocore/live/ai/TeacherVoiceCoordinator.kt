@@ -16,7 +16,7 @@ data class LearnerTurn(
 )
 
 interface PrimaryTeacherGateway {
-    /** Sends learner evidence to ChatGPT and returns a decision authored by the teacher. */
+    /** Sends learner evidence to the primary teacher and returns a decision authored by the teacher. */
     fun submitLearnerTurn(turn: LearnerTurn, callback: (Result<TeacherDecision>) -> Unit)
 }
 
@@ -73,8 +73,8 @@ interface TeacherVoiceOutput {
 /**
  * Main lesson orchestrator:
  * 1. User speech/audio is forwarded to Gemini and NeuroCore.
- * 2. A final transcript is sent to ChatGPT.
- * 3. Only ChatGPT's TeacherDecision is accepted.
+ * 2. A final transcript is sent to the primary teacher.
+ * 3. Only the primary teacher's TeacherDecision is accepted.
  * 4. Gemini speaks the exact teacher-authored text.
  * 5. The same transient teacher audio can be passed to NeuroCore and the playback mixer.
  */
@@ -94,7 +94,7 @@ class TeacherVoiceCoordinator(
         const val MAX_AUTONOMOUS_LEARNER_TURNS = 3
     }
 
-    /** Starts Gemini input capture; only final transcripts are allowed to reach ChatGPT. */
+    /** Starts Gemini input capture; only final transcripts are allowed to reach the primary teacher. */
     fun startListening() {
         if (!canProcess() || !teacherAvailable) {
             output.onStatus(TeacherAuthorityPolicy.teacherUnavailableMessage())
@@ -119,7 +119,7 @@ class TeacherVoiceCoordinator(
                 )
             }
         })
-        output.onStatus("Gemini слушает; ChatGPT остаётся главным учителем")
+        output.onStatus("Gemini слушает; главный учитель принимает педагогические решения")
     }
 
     fun setTeacherAvailable(available: Boolean) {
@@ -211,7 +211,7 @@ class TeacherVoiceCoordinator(
     private fun executeTeacherDecision(turn: LearnerTurn, decision: TeacherDecision) {
         if (!canProcess() || !teacherAvailable) return
         if (decision.textForLearner.isBlank()) {
-            output.onStatus("ChatGPT вернул пустой ответ; урок ожидает корректного решения учителя.")
+            output.onStatus("Главный учитель вернул пустой ответ; урок ожидает корректного решения учителя.")
             return
         }
         if (!TeacherAuthorityPolicy.canMakeTeachingDecision(AiParticipantRole.PRIMARY_TEACHER)) {
@@ -225,7 +225,7 @@ class TeacherVoiceCoordinator(
             textToSpeak = decision.textForLearner,
             languageTag = turn.languageTag
         )
-        output.onStatus("Gemini озвучивает ответ ChatGPT…")
+        output.onStatus("Gemini озвучивает ответ главного учителя…")
         gemini.speak(request, object : GeminiVoiceGateway.SpeechListener {
             override fun onAudioChunk(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
                 if (!canProcess() || pcm16.isEmpty()) return
