@@ -818,9 +818,9 @@ private fun ProviderCredentialsCard() {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Подключение учителя", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text("Укажи совместимый API URL, ключ и модель. Для строгого бесплатного режима адрес должен вести к подтверждённо бесплатному доступу. Официальный api.openai.com заблокирован в строгом бесплатном режиме; бесплатный совместимый endpoint не является официальным ChatGPT.", color = MutedText, fontSize = 11.sp)
-            OutlinedTextField(teacherUrl, { teacherUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый бесплатный endpoint)") }, singleLine = true)
-            OutlinedTextField(teacherKey, { teacherKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            OutlinedTextField(teacherModel, { teacherModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
+            OutlinedTextField(teacherUrl, { value -> if (value != teacherUrl) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherUrl = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя (совместимый endpoint)") }, singleLine = true)
+            OutlinedTextField(teacherKey, { value -> if (value != teacherKey) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherKey = value }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            OutlinedTextField(teacherModel, { value -> if (value != teacherModel) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherModel = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
             Button(
                 onClick = {
                     catalogStatus = "Загружаю каталог моделей…"
@@ -842,7 +842,7 @@ private fun ProviderCredentialsCard() {
                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 FilterChip(
                                     selected = teacherModel == model.id,
-                                    onClick = { teacherModel = model.id; if (model.isTrustedZeroPrice) teacherFreeConfirmed = true },
+                                    onClick = { teacherModel = model.id; teacherFreeConfirmed = model.isTrustedZeroPrice; teacherPaidMode = false },
                                     label = { Text(model.id, maxLines = 1) }
                                 )
                                 Text(model.priceLabel(), color = if (model.isTrustedZeroPrice) AccentGreen else MutedText, fontSize = 10.sp)
@@ -862,8 +862,8 @@ private fun ProviderCredentialsCard() {
             }
 
             Text("Голосовой помощник Gemini", color = Color.White, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(geminiUrl, { geminiUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API URL") }, singleLine = true)
-            OutlinedTextField(geminiKey, { geminiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API-ключ") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            OutlinedTextField(geminiUrl, { value -> if (value != geminiUrl) { geminiFreeConfirmed = false; geminiPaidMode = false }; geminiUrl = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API URL") }, singleLine = true)
+            OutlinedTextField(geminiKey, { value -> if (value != geminiKey) { geminiFreeConfirmed = false; geminiPaidMode = false }; geminiKey = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API-ключ") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Подтверждаю: Gemini API project имеет Free tier, Cloud Billing не включён", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Switch(checked = geminiFreeConfirmed, onCheckedChange = { geminiFreeConfirmed = it })
