@@ -101,3 +101,23 @@ The ChatGPT API adapter, Gemini Live transport, secure credential handling, stre
 processor, microphone capture, playback, and end-to-end device tests remain to be implemented.
 A ChatGPT API key is separate from a ChatGPT subscription; do not assume subscription access
 provides API usage. Never embed provider secrets in the APK or repository.
+
+
+## Camera and video-call media
+
+The Calls screen uses CameraX for an explicit, permission-gated local camera preview. Camera state
+is independent from microphone routing and incoming AI playback. Turning off AI playback must not
+stop audio capture, transcription, or NeuroCore learning; the mixer policy is defined in
+`call/CallAudioPolicy.kt`.
+
+The preview is not itself a remote video call. To show the camera to other room participants, a
+room transport (for example WebRTC with authenticated signaling and TURN/STUN configuration) must
+be implemented and connected. Gemini Live accepts visual context as discrete JPEG frames at about
+1 FPS; those frames must be captured, permission-gated, and forwarded through the authenticated
+Gemini session. ChatGPT's API integration needs its own supported image/video-frame input path.
+Do not claim continuous high-frame-rate video analysis by Gemini: its documented Live video input
+is frame-based at 1 FPS.
+
+Camera permission is requested only after the user presses the video button. The camera preview
+must stop when video is disabled or the Calls screen is disposed. Raw frames are transient by
+default and must not be stored.
