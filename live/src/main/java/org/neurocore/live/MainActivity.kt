@@ -1,6 +1,17 @@
 package org.neurocore.live
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -235,10 +246,29 @@ private fun CallsPage() {
     var micRoute by remember { mutableStateOf(MicRoute.MUTED) }
     var chatPlayback by remember { mutableStateOf(true) }
     var neuroPlayback by remember { mutableStateOf(true) }
+    var allAiAudioMuted by remember { mutableStateOf(false) }
+    var cameraEnabled by remember { mutableStateOf(false) }
+    var cameraPermissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                LocalContext.current,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var cameraMessage by remember { mutableStateOf("Камера выключена") }
     var paused by remember { mutableStateOf(false) }
     var activeSpeaker by remember { mutableStateOf("Никто не говорит") }
 
-    PageHeader("Звонки", "Комнаты, приглашения и голосовое управление")
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        cameraPermissionGranted = granted
+        cameraEnabled = granted
+        cameraMessage = if (granted) "Камера включена — локальный предпросмотр" else "Нет разрешения на камеру"
+    }
+
+    PageHeader("Звонки", "Голос, видео и совместное обучение")
     Column(
         modifier = Modifier.padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -250,14 +280,18 @@ private fun CallsPage() {
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Текущая комната", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Голосовое соединение пока не подключено", color = Color(0xFFFFC56D), fontSize = 12.sp)
+                Text(
+                    "Голосовой и видеотранспорт пока не подключён к удалённой комнате",
+                    color = Color(0xFFFFC56D),
+                    fontSize = 12.sp
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SpeakerOrb("ChatGPT", "Голосовой учитель", AccentBlue, !paused && activeSpeaker == "ChatGPT")
-                    SpeakerOrb("NeuroCore", "Своя нейросеть", AccentGreen, !paused && activeSpeaker == "NeuroCore")
+                    SpeakerOrb("ChatGPT", "Главный учитель", AccentBlue, !paused && activeSpeaker == "ChatGPT")
+                    SpeakerOrb("NeuroCore", "Ученик", AccentGreen, !paused && activeSpeaker == "NeuroCore")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { activeSpeaker = "ChatGPT" }, modifier = Modifier.weight(1f)) {
@@ -267,6 +301,55 @@ private fun CallsPage() {
                         Text("Тест NeuroCore")
                     }
                 }
+
+                Text("Видеокамера", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Включи камеру, чтобы показать изображение. Пока доступен предпросмотр на этом устройстве; отправка видео другим участникам подключается через транспорт комнаты.",
+                    color = MutedText,
+                    fontSize = 11.sp
+                )
+                if (cameraEnabled && cameraPermissionGranted) {
+                    CameraPreview(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(230.dp)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .background(Color(0xFF0D1420), RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Видео выключено", color = MutedText)
+                    }
+                }
+                Text(cameraMessage, color = MutedText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            if (cameraEnabled) {
+                                cameraEnabled = false
+                                cameraMessage = "Камера выключена"
+                            } else if (cameraPermissionGranted) {
+                                cameraEnabled = true
+                                cameraMessage = "Камера включена — локальный предпросмотр"
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (cameraEnabled) "Выключить видео" else "Включить видео") }
+                    OutlinedButton(
+                        onClick = {
+                            cameraEnabled = false
+                            cameraMessage = "Камера выключена"
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Стоп камеры") }
+                }
+
                 Text("Кому передавать микрофон", color = MutedText, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     MicRoute.entries.forEach { route ->
@@ -277,8 +360,28 @@ private fun CallsPage() {
                         )
                     }
                 }
-                PlaybackSwitch("Слышать ChatGPT", chatPlayback) { chatPlayback = it }
-                PlaybackSwitch("Слышать NeuroCore", neuroPlayback) { neuroPlayback = it }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF202C3D)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PlaybackSwitch(
+                            "Не слышать ИИ (ChatGPT и Gemini)",
+                            allAiAudioMuted,
+                            enabled = true
+                        ) { allAiAudioMuted = it }
+                        Text(
+                            if (allAiAudioMuted) "Весь входящий звук ИИ заглушён. Микрофон и обучение продолжают работать."
+                            else "Общий звук ИИ включён. Ниже можно отдельно отключить каждого участника.",
+                            color = MutedText,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+                PlaybackSwitch("Слышать ChatGPT", chatPlayback, enabled = !allAiAudioMuted) { chatPlayback = it }
+                PlaybackSwitch("Слышать Gemini", neuroPlayback, enabled = !allAiAudioMuted) { neuroPlayback = it }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { paused = !paused }, modifier = Modifier.weight(1f)) {
                         Text(if (paused) "Вернуться" else "Пауза")
@@ -287,6 +390,8 @@ private fun CallsPage() {
                         onClick = {
                             paused = true
                             micRoute = MicRoute.MUTED
+                            cameraEnabled = false
+                            allAiAudioMuted = true
                             activeSpeaker = "Никто не говорит"
                         },
                         modifier = Modifier.weight(1f)
@@ -303,6 +408,45 @@ private fun CallsPage() {
     Spacer(Modifier.height(24.dp))
 }
 
+@Composable
+private fun CameraPreview(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cameraProviderFuture = remember(context) {
+        ProcessCameraProvider.getInstance(context)
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            PreviewView(viewContext).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            }
+        },
+        update = { previewView ->
+            val mainExecutor = ContextCompat.getMainExecutor(context)
+            cameraProviderFuture.addListener({
+                val cameraProvider = cameraProviderFuture.get()
+                val preview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                }
+                try {
+                    cameraProvider.unbindAll()
+                    val selector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                        CameraSelector.DEFAULT_FRONT_CAMERA
+                    } else {
+                        CameraSelector.DEFAULT_BACK_CAMERA
+                    }
+                    cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview)
+                } catch (_: Exception) {
+                    // Camera availability and device-specific failures are reflected by the
+                    // platform preview surface; never pretend a remote video stream is active.
+                }
+            }, mainExecutor)
+        }
+    )
+}
 
 @Composable
 private fun NeuroCoreLinkPanel() {
@@ -621,13 +765,18 @@ private fun SpeakerOrb(title: String, subtitle: String, color: Color, speaking: 
 }
 
 @Composable
-private fun PlaybackSwitch(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun PlaybackSwitch(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, color = Color.White, fontSize = 13.sp)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
