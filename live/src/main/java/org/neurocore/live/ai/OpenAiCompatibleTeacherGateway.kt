@@ -100,12 +100,17 @@ Gemini — только голосовой посредник: он распоз
             .put("messages", messages)
             .toString()
             .toRequestBody(JSON_MEDIA_TYPE)
-        val request = Request.Builder()
-            .url(endpoint)
-            .header("Authorization", "Bearer $apiKey")
-            .header("Content-Type", "application/json")
-            .post(body)
-            .build()
+        val request = try {
+            Request.Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer $apiKey")
+                .header("Content-Type", "application/json")
+                .post(body)
+                .build()
+        } catch (error: Exception) {
+            callback(Result.failure(error))
+            return
+        }
 
         http.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
