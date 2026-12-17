@@ -20,8 +20,9 @@ NeuroCore Link is the local, on-device connection between the separately install
 - End-of-utterance asks the existing brain to observe the latest acoustic sequence and
   saves state through BrainStateStore. Raw frames are not written to disk by the link
   client or protocol.
-- The Live client can send supervised text examples, request a generated continuation,
-  send short audio frames and request status.
+- The Live client can send supervised text examples and wait for the main service to acknowledge
+  that the association was saved through BrainStateStore, request a native generated continuation
+  with a callback, send short audio frames and request status.
 - The Learning screen now contains a manual training console: enter a context/question and
   the expected continuation, submit the pair to the native learner, then test a prompt.
   This is an actual path into the existing neural association engine, not a simulated answer.
