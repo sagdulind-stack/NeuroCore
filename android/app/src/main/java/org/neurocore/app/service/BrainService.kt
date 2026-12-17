@@ -13,7 +13,6 @@ import android.os.IBinder
 import android.os.Messenger
 import android.os.Message
 import android.os.HandlerThread
-import android.os.Handler
 import android.os.RemoteException
 import android.os.PowerManager
 import android.os.Handler
@@ -151,7 +150,7 @@ class BrainService : Service() {
                     enterForeground("Память не загружена · данные сохранены, требуется восстановление")
                 }
             }
-            START_BRAIN, null -> {
+            START_BRAIN, LINK_START_BRAIN, null -> {
                 micRequested = false
                 currentMicEnabled = false
                 stopAudioCapture(clearRequest = false)
