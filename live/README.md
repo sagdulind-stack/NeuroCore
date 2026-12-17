@@ -18,7 +18,7 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Separate microphone-recipient controls and independent ChatGPT, Gemini, and NeuroCore playback switches.
 - Pause/resume and disconnect controls.
 - Camera permission flow and local CameraX preview with explicit on/off controls.
-- Global AI playback mute; playback policy is separate from capture and learning.
+- Gemini teacher-audio mute is connected; the other participant playback switches remain UI policy controls. Muting output does not stop capture or learning.
 - A connected source-level call pipeline captures microphone PCM, obtains final transcripts from
   Gemini Live, sends them to the primary teacher endpoint, synthesizes teacher-authored text through
   Gemini TTS using Fenrir, and plays the returned PCM audio.
@@ -53,17 +53,20 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 
 ## AI role hierarchy and coordination
 
-- ChatGPT is the sole primary teacher and makes all pedagogical decisions.
-- Gemini Live is a bounded voice/multimedia assistant: it may capture speech, provide transcript/audio
-  events, and speak only text authored by ChatGPT.
-- Gemini cannot independently teach, grade, change the lesson plan, or take over if ChatGPT is unavailable.
+- The configured primary teacher endpoint is the sole pedagogical decision-maker.
+- Gemini Live is a bounded voice assistant: it captures speech and provides transcripts; Gemini TTS
+  speaks only text authored by the primary teacher.
+- Gemini cannot independently teach, grade, change the lesson plan, or take over if the teacher is unavailable.
+- Strict free mode blocks the official OpenAI API endpoint. A free Chat-Completions-compatible
+  provider can occupy the teacher role, but must not be presented as the official ChatGPT model.
 - NeuroCore remains an independent learner and owns its learning mechanism and durable learned state.
 - The role contract is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceArchitecture.kt`.
 - The orchestration pipeline is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceCoordinator.kt`.
   It forwards transient learner audio, submits final Gemini transcripts to the teacher, executes only
   teacher-authored decisions, and sends the brain's native generated response back for evaluation.
 - `OpenAiCompatibleTeacherGateway.kt` calls the configured chat-completions-compatible teacher endpoint.
-- `GeminiVoiceProviderGateway.kt` uses Gemini Live WebSocket transcription and Gemini TTS PCM synthesis.
+- `GeminiVoiceProviderGateway.kt` uses Gemini Live WebSocket transcription and Gemini TTS unary
+  synthesis with raw 24 kHz PCM output; TTS is returned per utterance, not as provider-side live streaming.
 - `LiveLessonSession.kt` captures PCM through Android AudioRecord and plays Gemini TTS PCM output through AudioTrack.
 - `NeuroCoreLinkAudioAdapter.kt` converts PCM16 to 16 kHz mono frames of at most 320 samples and
   uses the main app's existing text-teaching, text-generation, and audio-frame IPC messages.
