@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: neurocore-unified-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android-release:
     runs-on: ubuntu-latest
