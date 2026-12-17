@@ -311,6 +311,46 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
     var cameraMessage by remember { mutableStateOf("Камера выключена") }
     var paused by remember { mutableStateOf(false) }
     var activeSpeaker by remember { mutableStateOf("Никто не говорит") }
+    val context = LocalContext.current
+    var lessonStatus by remember { mutableStateOf("Голосовой урок не запущен") }
+    var teacherText by remember { mutableStateOf("") }
+    var microphonePermissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val lessonSession = remember(context, neuroCoreClient) {
+        org.neurocore.live.call.LiveLessonSession(
+            context,
+            neuroCoreClient,
+            onStatus = { lessonStatus = it },
+            onTeacherText = { teacherText = it; activeSpeaker = "ChatGPT" }
+        )
+    }
+    DisposableEffect(lessonSession) {
+        onDispose { lessonSession.stop() }
+    }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        microphonePermissionGranted = granted
+        if (granted) lessonSession.start()
+        else lessonStatus = "Для голосового урока необходимо разрешение на микрофон."
+    }
+    LaunchedEffect(micRoute, lessonSession) {
+        lessonSession.setMicrophoneRoute(
+            when (micRoute) {
+                MicRoute.BOTH -> org.neurocore.live.call.MicrophoneRoute.BOTH
+                MicRoute.CHATGPT -> org.neurocore.live.call.MicrophoneRoute.TEACHER
+                MicRoute.NEUROCORE -> org.neurocore.live.call.MicrophoneRoute.NEUROCORE
+                MicRoute.MUTED -> org.neurocore.live.call.MicrophoneRoute.MUTED
+            }
+        )
+    }
+    LaunchedEffect(geminiPlayback, allAiAudioMuted, lessonSession) {
+        lessonSession.setTeacherPlaybackEnabled(geminiPlayback && !allAiAudioMuted)
+    }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -338,10 +378,19 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                     fontSize = 11.sp
                 )
                 Text(
-                    "Голосовой и видеотранспорт пока не подключён к удалённой комнате",
-                    color = Color(0xFFFFC56D),
-                    fontSize = 12.sp
+                    "Голосовой учебный цикл: микрофон → Gemini (транскрипция) → главный учитель → Gemini (голос) → NeuroCore.",
+                    color = MutedText,
+                    fontSize = 11.sp
                 )
+                Text(lessonStatus, color = Color(0xFF9BD8B0), fontSize = 12.sp)
+                if (teacherText.isNotBlank()) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF202C3D))) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Ответ главного учителя", color = Color(0xFF9BC5FF), fontWeight = FontWeight.SemiBold)
+                            Text(teacherText, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -441,19 +490,41 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                 PlaybackSwitch("Слышать NeuroCore", neuroPlayback, enabled = !allAiAudioMuted) { neuroPlayback = it }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { paused = !paused }, modifier = Modifier.weight(1f)) {
-                        Text(if (paused) "Вернуться" else "Пауза")
+                    Button(
+                        onClick = {
+                            if (paused) {
+                                paused = false
+                                lessonSession.resume()
+                            } else if (lessonStatus == "Голосовой урок не запущен" || lessonStatus.contains("завершён")) {
+                                if (microphonePermissionGranted) lessonSession.start()
+                                else microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                paused = true
+                                lessonSession.pause()
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            when {
+                                paused -> "Продолжить"
+                                lessonStatus == "Голосовой урок не запущен" || lessonStatus.contains("завершён") -> "Начать урок"
+                                else -> "Пауза"
+                            }
+                        )
                     }
                     OutlinedButton(
                         onClick = {
-                            paused = true
+                            lessonSession.stop()
+                            paused = false
                             micRoute = MicRoute.MUTED
                             cameraEnabled = false
                             allAiAudioMuted = true
                             activeSpeaker = "Никто не говорит"
+                            teacherText = ""
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Отключиться") }
+                    ) { Text("Завершить") }
                 }
             }
         }
