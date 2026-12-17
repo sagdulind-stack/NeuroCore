@@ -83,3 +83,8 @@ A GitHub Actions workflow builds the Android debug APK on pushes to `main` and o
 ## NeuroCore Link
 
 The Android app exposes its existing brain foreground service through a local, signature-protected Messenger interface. NeuroCore Live can discover the installed `org.neurocore.app` package, start the brain service, query its status, and submit explicit text teaching pairs or short normalized audio frames. Learning remains in the main NeuroCore app and is saved through its existing state store. See [NeuroCore Link protocol](live/docs/NEUROCORE_LINK.md). The connection has not yet been runtime-tested; no build has been run.
+
+
+### NeuroCore Link training update
+
+The Live module now has a manual supervised-training screen. A context/question and expected continuation are sent to the main app's native association learner; the same on-device core can be queried for a continuation based on learned associations. The main app remains the sole owner of its durable neural state. The calls UI is not yet a real ChatGPT voice session: provider connection, room transport and live audio/transcript routing remain future integration work. No build or device test has been performed.
