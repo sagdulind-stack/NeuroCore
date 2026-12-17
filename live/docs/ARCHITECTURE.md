@@ -1,0 +1,65 @@
+# NeuroCore Live architecture
+
+## Product boundary
+
+NeuroCore Live is a separate Android application module in this repository. It must not replace,
+rename, or remove the existing NeuroCore brain app or the `:keygen` module.
+
+## Account and conversation history
+
+The NeuroCore Live account is separate from a ChatGPT account. It is intended to authenticate
+the user and synchronize NeuroCore Live conversations, lesson summaries, settings, and explicit
+memory. The account system does not grant access to a user's active ChatGPT voice session.
+
+Authentication and cloud persistence require a trusted backend and a selected identity/database
+provider. Do not ship placeholder authentication as if it were real authentication.
+
+## Provider credentials and free-model policy
+
+- Provider credentials are entered separately for each supported provider.
+- Secrets must be stored using Android Keystore-backed encryption or exchanged for short-lived
+  session credentials through a trusted backend.
+- Never commit API keys, access tokens, or provider secrets.
+- Discover the provider's current model catalog and free-tier terms at runtime where supported.
+- Treat paid models, trial credits, and unknown billing status as ineligible.
+- Do not silently upgrade, purchase credits, or fall back to a paid model.
+- Only models that support the required real-time audio transport may be selected for a live call.
+- A text-only free model may be useful for non-live tasks, but it is not a voice-call fallback.
+
+## Automatic failover
+
+The provider adapter reports model availability, authentication errors, quota exhaustion, and
+retry timing. The router selects the next confirmed-free real-time audio model. It must not loop
+back to a model already exhausted during the same call.
+
+When every configured free real-time model reports quota exhaustion, the call coordinator must:
+1. stop sending microphone audio;
+2. tell the user that all configured free voice-model quotas are exhausted;
+3. tell NeuroCore that the teacher connection ended because no free voice model remains;
+4. finish the call without paid fallback;
+5. preserve the conversation transcript, lesson state, and memory summary.
+
+A temporary network/provider outage is not the same as exhausted free quota and should be
+reported separately.
+
+## Three-party audio room
+
+The room has three logically separate audio routes:
+- user microphone -> ChatGPT teacher, NeuroCore, both, or neither;
+- teacher-generated lesson audio -> NeuroCore, user, both, or neither;
+- playback -> user independently chooses whether to hear ChatGPT and NeuroCore.
+
+Routing must be enforced before audio is transmitted. Muting playback must not accidentally
+disable incoming processing or change microphone recipients.
+
+## Privacy and lifecycle
+
+Raw microphone frames are transient by default and must not be written to persistent storage.
+Conversation text, explicit lesson notes, and user-approved memory may be persisted. Background
+calls require a user-started foreground service, a persistent notification, and current Android
+permissions. Force-stopping the process ends the live transport.
+
+## Build policy
+
+Do not run Gradle, CMake, NDK, APK, AAB, or other compilation commands until the project owner
+explicitly authorizes a build. Source inspection and static review are allowed.
