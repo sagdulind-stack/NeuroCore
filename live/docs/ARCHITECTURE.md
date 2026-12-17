@@ -97,8 +97,10 @@ If ChatGPT is unavailable, the lesson pauses. Gemini must not take over as teach
 must clearly report the primary-teacher outage and preserve the lesson state.
 
 This is an authority contract and source-level foundation, not a connected provider integration.
-The ChatGPT API adapter, Gemini Live transport, secure credential handling, streaming PCM
-processor, microphone capture, playback, and end-to-end device tests remain to be implemented.
+The ChatGPT API adapter, Gemini Live transport, streaming PCM processor, microphone capture,
+playback, authenticated provider-session handling, and end-to-end device tests remain to be
+implemented. The Android settings screen and Android Keystore-backed local credential storage
+are present, but saving a key does not yet connect either provider.
 A ChatGPT API key is separate from a ChatGPT subscription; do not assume subscription access
 provides API usage. Never embed provider secrets in the APK or repository.
 
@@ -141,8 +143,10 @@ default and must not be stored.
    A Gemini quota error never promotes Gemini to teacher and never authorizes paid fallback.
 
 The coordinator is provider-neutral and uses injected interfaces. It is not a provider adapter:
-there is currently no live ChatGPT API client, Gemini Live WebSocket client, secure key/session
-store, Android microphone capture pipeline, or connected audio mixer. Those integrations and
+there is currently no live ChatGPT API client, Gemini Live WebSocket client, authenticated
+provider-session handling, Android microphone capture pipeline, or connected audio mixer. Local
+provider keys can be encrypted and saved through Android Keystore, but are not yet consumed by
+network adapters. Those integrations and
 on-device validation remain required before this can be called an operational live lesson.
 
 ## Billing constraint
