@@ -214,7 +214,7 @@ class GeminiVoiceProviderGateway(
                             listener.onFailure("$message (повторное подключение слишком частое)", false)
                         }
                     } else if ((quota || modelUnavailable || code == 1011) && index + 1 < models.size) {
-                        connectTranscriptionModel(models, index + 1, listener, allFailuresWereQuota && quota)
+                        connectTranscriptionSafely(models, index + 1, listener, allFailuresWereQuota && quota)
                     } else {
                         listener.onFailure(message, allFailuresWereQuota && quota)
                     }
