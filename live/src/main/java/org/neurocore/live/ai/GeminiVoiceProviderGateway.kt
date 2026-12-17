@@ -315,9 +315,16 @@ class GeminiVoiceProviderGateway(
         socket = null
     }
 
-    private fun apiKey(): String = credentials.get("gemini_key")?.trim()
-        ?.takeIf { it.isNotBlank() }
-        ?: throw IllegalStateException("Не введён Gemini API-ключ")
+    private fun apiKey(): String {
+        if (credentials.get("gemini_free_confirmed") != "true") {
+            throw IllegalStateException(
+                "Подтверди, что Gemini API project имеет доступ к Free tier и в нём не включён платный биллинг."
+            )
+        }
+        return credentials.get("gemini_key")?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Не введён Gemini API-ключ")
+    }
 
     private fun geminiBaseUrl(): String = credentials.get("gemini_url")?.trim()
         ?.takeIf { it.startsWith("https://") }
