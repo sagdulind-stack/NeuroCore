@@ -158,3 +158,31 @@ mono, resamples to the brain service's 16 kHz input rate, emits frames no larger
 and flushes the short in-memory tail at utterance boundaries. It forwards both learner and
 teacher speech to the existing NeuroCore Link audio message. This bridge is implemented at source
 level but is not yet attached to a live microphone/provider session.
+
+
+## Main-app-first operating flow
+
+The primary brain remains in the `:android:app` module (`org.neurocore.app`). The intended user
+flow is to launch NeuroCore, press **Запустить мозг**, then press **Перейти в NeuroCore Live**.
+The main app exposes that handoff button only while its brain-running UI state is true and declares
+package visibility for `org.neurocore.live`.
+
+Live creates one app-wide `NeuroCoreLinkClient` when its UI starts and keeps the Messenger binding
+while the user navigates between Home, Calls, and Learning. It does not create another brain,
+native core, or durable memory. The primary app's `BrainService` is a started foreground service
+with a CPU wake lock; unbinding Live does not stop that service. The main app remains the owner of
+the brain simulation, microphone/self-speech settings, native learning and `BrainStateStore`.
+
+The dedicated `LINK_START_BRAIN` service action is an attach/ensure-running operation. It starts
+the brain if needed, but when the main app has already enabled microphone or self-speech it must
+preserve those settings. Live's own transient microphone frames are sent over the same Messenger
+protocol to the same running native core.
+
+The main app and Live both define/use the signature-protected `org.neurocore.app.permission.ACCESS_LINK`
+permission. Both debug variants use the project's shared Android debug signing identity; both
+release variants read the same `NEUROCORE_KEYSTORE_*` environment variables, so they must be
+signed with the same certificate for this permission to authorize the binding.
+
+Live unbinds its client when its Activity is disposed, but it does not call `stopService`. The brain
+continues under the main app's foreground service and persists its state through the existing
+`BrainStateStore`.
