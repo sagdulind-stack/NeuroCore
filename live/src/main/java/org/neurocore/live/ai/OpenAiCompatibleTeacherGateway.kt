@@ -109,7 +109,7 @@ Gemini — только голосовой посредник: он распоз
                         val content = root.getJSONArray("choices")
                             .getJSONObject(0).getJSONObject("message")
                             .optString("content")
-                        val decisionJson = JSONObject(content)
+                        val decisionJson = JSONObject(extractJsonObject(content))
                         val type = runCatching {
                             TeacherDecisionType.valueOf(decisionJson.optString("type"))
                         }.getOrDefault(TeacherDecisionType.EXPLAIN)
@@ -129,7 +129,7 @@ Gemini — только голосовой посредник: он распоз
                             while (lessonHistory.length() > MAX_HISTORY_MESSAGES) {
                                 lessonHistory.remove(0)
                             }
-                            credentials.put("lesson_history_json", lessonHistory.toString())
+                            runCatching { credentials.put("lesson_history_json", lessonHistory.toString()) }
                         }
                         callback(Result.success(decision))
                     } catch (error: Exception) {
@@ -138,6 +138,13 @@ Gemini — только голосовой посредник: он распоз
                 }
             }
         })
+    }
+
+    private fun extractJsonObject(value: String): String {
+        val start = value.indexOf('{')
+        val end = value.lastIndexOf('}')
+        require(start >= 0 && end > start) { "Учитель не вернул JSON-объект решения" }
+        return value.substring(start, end + 1)
     }
 
     private fun normalizeChatCompletionsUrl(value: String): String {
