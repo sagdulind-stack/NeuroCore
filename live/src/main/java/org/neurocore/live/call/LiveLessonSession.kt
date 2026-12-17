@@ -65,6 +65,8 @@ class LiveLessonSession(
         }
     )
 
+    fun isRunning(): Boolean = running.get()
+
     fun setMicrophoneRoute(route: MicrophoneRoute) {
         sendMicToTeacher = route == MicrophoneRoute.TEACHER || route == MicrophoneRoute.BOTH
         sendMicToBrain = route == MicrophoneRoute.NEUROCORE || route == MicrophoneRoute.BOTH
