@@ -48,6 +48,8 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - The orchestration pipeline is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceCoordinator.kt`.
   It forwards transient learner audio to Gemini and NeuroCore, sends final transcripts to the primary
   teacher, and routes teacher-approved speech audio to NeuroCore and the output mixer.
+- `NeuroCoreLinkAudioAdapter.kt` converts transient interleaved PCM16 to 16 kHz mono frames of at
+  most 320 samples and forwards learner/teacher audio through the existing NeuroCore Link service.
 - The coordinator uses injected provider interfaces. Actual ChatGPT/Gemini provider adapters,
   credential handling, live transport, audio capture/mixing, and device verification are not yet
   connected; the presence of the coordinator does not mean a real provider call is operational.
