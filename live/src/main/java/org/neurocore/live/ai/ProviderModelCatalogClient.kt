@@ -94,7 +94,7 @@ class ProviderModelCatalogClient(
                             models += ProviderModelOption(id, prompt, completion, verifiedFree)
                         }
                         if (models.isEmpty()) throw IOException("В каталоге не найдено ни одной модели.")
-                        deliver(callback, Result.success(models.distinctBy { it.id }.sortedBy { it.id }))
+                        deliver(callback, Result.success(models.distinctBy { it.id }.sortedWith(compareByDescending<ProviderModelOption> { it.isTrustedZeroPrice }.thenBy { it.id })))
                     } catch (error: Exception) {
                         deliver(callback, Result.failure(error))
                     }
