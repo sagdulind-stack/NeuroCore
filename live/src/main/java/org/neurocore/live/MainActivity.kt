@@ -417,12 +417,42 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                     SpeakerOrb("NeuroCore", "Ученик", AccentGreen, !paused && activeSpeaker == "NeuroCore")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { activeSpeaker = "ChatGPT" }, modifier = Modifier.weight(1f)) {
-                        Text("Тест ChatGPT")
-                    }
-                    OutlinedButton(onClick = { activeSpeaker = "NeuroCore" }, modifier = Modifier.weight(1f)) {
-                        Text("Тест NeuroCore")
-                    }
+                    OutlinedButton(
+                        onClick = {
+                            lessonStatus = "Проверяем подключение главного учителя…"
+                            lessonSession.testTeacherConnection { result ->
+                                result.fold(
+                                    onSuccess = {
+                                        teacherText = it
+                                        activeSpeaker = "ChatGPT"
+                                        lessonStatus = "Главный учитель ответил. Проверка успешна."
+                                    },
+                                    onFailure = {
+                                        lessonStatus = "Ошибка учителя: ${it.message}"
+                                    }
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Проверить учителя") }
+                    OutlinedButton(
+                        onClick = {
+                            lessonStatus = "Проверяем собственное ядро NeuroCore…"
+                            lessonSession.testNeuroCore { result ->
+                                result.fold(
+                                    onSuccess = {
+                                        neuroCoreText = it
+                                        activeSpeaker = "NeuroCore"
+                                        lessonStatus = "Ядро NeuroCore ответило. Проверка успешна."
+                                    },
+                                    onFailure = {
+                                        lessonStatus = "Ошибка NeuroCore: ${it.message}"
+                                    }
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Проверить NeuroCore") }
                 }
 
                 Text("Видеокамера", color = Color.White, fontWeight = FontWeight.SemiBold)
