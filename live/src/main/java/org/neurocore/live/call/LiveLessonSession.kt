@@ -110,6 +110,7 @@ class LiveLessonSession(
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val buffer = ByteArray(FRAME_BYTES)
             var silentSamples = 0
+            var inUtterance = false
             try {
                 while (running.get()) {
                     if (paused.get()) {
@@ -118,11 +119,6 @@ class LiveLessonSession(
                     }
                     val read = audioRecord.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                     if (read > 0) {
-                        coordinator.onUserAudio(
-                            buffer.copyOf(read), INPUT_RATE, 1,
-                            sendToGemini = sendMicToTeacher,
-                            sendToNeuroCore = sendMicToBrain
-                        )
                         var peak = 0
                         var offset = 0
                         while (offset + 1 < read) {
@@ -131,14 +127,34 @@ class LiveLessonSession(
                             peak = maxOf(peak, kotlin.math.abs(sample))
                             offset += 2
                         }
-                        if (peak < SILENCE_PEAK_THRESHOLD) {
+                        val frame = buffer.copyOf(read)
+                        if (peak >= SILENCE_PEAK_THRESHOLD) {
+                            if (!inUtterance) {
+                                inUtterance = true
+                                coordinator.onUserUtteranceStarted(sendToGemini = sendMicToTeacher)
+                            }
+                            silentSamples = 0
+                            coordinator.onUserAudio(
+                                frame, INPUT_RATE, 1,
+                                sendToGemini = sendMicToTeacher,
+                                sendToNeuroCore = sendMicToBrain
+                            )
+                        } else if (inUtterance) {
+                            // Forward a short trailing silence so both streams close at the same utterance boundary.
+                            coordinator.onUserAudio(
+                                frame, INPUT_RATE, 1,
+                                sendToGemini = sendMicToTeacher,
+                                sendToNeuroCore = sendMicToBrain
+                            )
                             silentSamples += read / 2
                             if (silentSamples >= INPUT_RATE / 2) {
-                                coordinator.onUserUtteranceFinished(sendToNeuroCore = sendMicToBrain)
+                                coordinator.onUserUtteranceFinished(
+                                    sendToGemini = sendMicToTeacher,
+                                    sendToNeuroCore = sendMicToBrain
+                                )
                                 silentSamples = 0
+                                inUtterance = false
                             }
-                        } else {
-                            silentSamples = 0
                         }
                     }
                 }
