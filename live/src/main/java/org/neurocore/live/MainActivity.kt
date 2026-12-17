@@ -162,6 +162,10 @@ private fun NeuroCoreLiveApp(pairingRequested: Boolean) {
                 CallsPage(
                     neuroCoreClient = neuroCoreClient,
                     neuroLinkStatus = neuroLinkStatus,
+                    onPairingInvalidated = {
+                        neuroPaired = false
+                        neuroLinkStatus = "Основной NeuroCore не подтвердил сохранённое соединение. Подтверди его повторно."
+                    },
                     onConfirmPairing = {
                         neuroLinkStatus = "Проверяю запуск мозга и подтверждаю защищённое соединение…"
                         neuroCoreClient.confirmPairing { result ->
@@ -352,6 +356,7 @@ private fun MenuTile(title: String, description: String, symbol: String, onClick
 private fun CallsPage(
     neuroCoreClient: NeuroCoreLinkClient,
     neuroLinkStatus: String,
+    onPairingInvalidated: () -> Unit,
     onConfirmPairing: () -> Unit,
     onOpenSettings: () -> Unit,
     visible: Boolean
@@ -419,7 +424,7 @@ private fun CallsPage(
             result.fold(
                 onSuccess = {
                     if (!neuroCoreClient.isServicePaired()) {
-                        neuroPaired = false
+                        onPairingInvalidated()
                         lessonStatus = "Основной NeuroCore не подтвердил сохранённое соединение. Подтверди его повторно."
                         paused = true
                         return@fold
