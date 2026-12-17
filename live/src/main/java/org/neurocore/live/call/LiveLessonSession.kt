@@ -125,7 +125,7 @@ class LiveLessonSession(
             return false
         }
         if (!sendMicToTeacher && !sendMicToBrain) {
-            onStatus("Сначала выбери, кому передавать микрофон: ChatGPT, NeuroCore или обоим.")
+            onStatus("Сначала выбери, кому передавать микрофон: главному учителю, NeuroCore или обоим.")
             return false
         }
         val minimum = AudioRecord.getMinBufferSize(INPUT_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
