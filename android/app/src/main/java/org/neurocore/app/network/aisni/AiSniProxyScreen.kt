@@ -14,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -66,6 +67,7 @@ fun AiSniProxyScreen() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("AI SNI Proxy", style = MaterialTheme.typography.headlineSmall)
+        HttpsSubscriptionSection()
         Text("Дополнительный сетевой модуль NeuroCore. Он меняет DNS-ответы только для доменов из списка, направляя их на SNI-прокси. Остальные DNS-запросы пересылаются обычному публичному DNS.")
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
             containerColor = if (AiSniProxyVpnService.isRunning) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
@@ -138,5 +140,72 @@ fun AiSniProxyScreen() {
         Text("Ограничения и конфиденциальность", style = MaterialTheme.typography.titleMedium)
         Text("Приложения с собственным DNS-over-HTTPS/Private DNS, жёстко заданными IP-адресами или обходом системного DNS могут не использовать эти правила. Сама служба принимает DNS-запросы устройства по IPv4/UDP; DNS-over-TCP и IPv6 DNS-пакеты не перехватываются. Если внешний DNS возвращает усечённый UDP-ответ, служба пытается получить полный ответ по TCP и фрагментирует его для TUN. Другой активный VPN одновременно использовать нельзя.")
         Text("Соединения выбранных доменов проходят через сторонний SNI-прокси. Его оператор видит ваш IP, доменное имя из TLS SNI и сетевые метаданные. Содержимое HTTPS не расшифровывается. Используй этот сервер только если доверяешь его оператору; можно указать собственный IPv4 endpoint.")
+    }
+}
+
+
+@Composable
+private fun HttpsSubscriptionSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf("") }
+    var subscriptions by remember { mutableStateOf(HttpsSubscriptionRepository.all(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Добавляй HTTPS-ссылку на подписку. Поддерживаются обычный текстовый список и Base64-список URI.") }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Подписки HAPP / Xray", style = MaterialTheme.typography.titleLarge)
+            Text("Импорт HTTPS-ссылки подписки. Поддерживаемые форматы узлов: VLESS, VMess, Trojan, Shadowsocks, SOCKS и Hysteria2.")
+            OutlinedTextField(
+                value = url, onValueChange = { url = it },
+                label = { Text("HTTPS-ссылка подписки") },
+                placeholder = { Text("https://example.com/subscription") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                enabled = !busy && url.trim().startsWith("https://", true),
+                onClick = {
+                    busy = true
+                    message = "Загружаю и разбираю подписку…"
+                    scope.launch {
+                        try {
+                            val imported = withContext(Dispatchers.IO) { HttpsSubscriptionRepository.import(context, url) }
+                            subscriptions = HttpsSubscriptionRepository.all(context)
+                            message = "Импортировано узлов: ${imported.profiles.size}. Подписка сохранена."
+                            url = ""
+                        } catch (e: Exception) {
+                            message = "Не удалось импортировать: ${e.message ?: "ошибка"}"
+                        } finally { busy = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "Загрузка…" else "Добавить HTTPS-подписку") }
+            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            HorizontalDivider()
+            if (subscriptions.isEmpty()) {
+                Text("Подписок пока нет.")
+            } else {
+                subscriptions.forEach { sub ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(sub.name, style = MaterialTheme.typography.titleMedium)
+                            Text("${sub.profiles.size} узлов · обновлено ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(sub.updatedAt))}", style = MaterialTheme.typography.bodySmall)
+                            sub.profiles.take(5).forEach { profile ->
+                                Text("${profile.protocol.uppercase()}: ${profile.name}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (sub.profiles.size > 5) Text("И ещё ${sub.profiles.size - 5} узлов", style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedButton(onClick = {
+                            HttpsSubscriptionRepository.remove(context, sub.id)
+                            subscriptions = HttpsSubscriptionRepository.all(context)
+                            message = "Подписка удалена."
+                        }) { Text("Удалить") }
+                    }
+                    HorizontalDivider()
+                }
+            }
+            Text("Важно: сейчас реализованы HTTPS-загрузка, декодирование Base64, разбор и сохранение ссылок узлов. Запуск выбранного узла требует встроенного Xray-core; текущий AI SNI Proxy пока не умеет исполнять VLESS/VMess/Trojan/SS/Hysteria2. Импорт не означает, что туннель уже подключён.", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
