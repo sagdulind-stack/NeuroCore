@@ -57,7 +57,6 @@ import kotlin.concurrent.thread
 class MainActivity : ComponentActivity() {
     private var micEnabled by mutableStateOf(false)
     private var brainRunning by mutableStateOf(false)
-    private var livePaired by mutableStateOf(false)
     private var engineStatus by mutableStateOf("")
     private var backupStatus by mutableStateOf("")
     private var cameraEnabled by mutableStateOf(false)
@@ -106,7 +105,6 @@ class MainActivity : ComponentActivity() {
         brainRunning = BrainService.currentBrainRunning
         micEnabled = BrainService.currentMicEnabled
         selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
-        livePaired = getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false)
         engineStatus = NeuroCoreBridge.status()
     }
 
@@ -223,7 +221,6 @@ class MainActivity : ComponentActivity() {
                         brainRunning = BrainService.currentBrainRunning
                         micEnabled = BrainService.currentMicEnabled
                         selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
-                        livePaired = getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false)
                         dialogueContextDisplay = NeuroCoreBridge.dialogueContext()
                         if (!dialogueContextTouched) dialogueContextInput = dialogueContextDisplay.toString()
                         if (cameraEnabled) {
