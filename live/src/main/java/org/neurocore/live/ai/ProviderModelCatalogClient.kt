@@ -52,11 +52,16 @@ class ProviderModelCatalogClient(
             val host = URI(endpoint).host.orEmpty().lowercase()
             host == "openrouter.ai" || host.endsWith(".openrouter.ai")
         }.getOrDefault(false)
-        val request = Request.Builder()
-            .url(endpoint)
-            .header("Authorization", "Bearer $apiKey")
-            .get()
-            .build()
+        val request = try {
+            Request.Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer $apiKey")
+                .get()
+                .build()
+        } catch (error: Exception) {
+            callback(Result.failure(error))
+            return
+        }
         http.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, error: IOException) {
                 deliver(callback, Result.failure(error))
