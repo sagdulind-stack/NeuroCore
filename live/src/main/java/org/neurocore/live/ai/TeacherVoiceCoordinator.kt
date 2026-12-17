@@ -193,13 +193,17 @@ class TeacherVoiceCoordinator(
         val providerError = error as? ProviderHttpException
         val errorText = error.message ?: "ошибка соединения"
         val explicitFreeRateLimit = errorText.contains("free model", ignoreCase = true) &&
-            errorText.contains("rate limit", ignoreCase = true)
-        val quotaSignal = explicitFreeRateLimit || listOf(
+            (errorText.contains("rate limit", ignoreCase = true) || errorText.contains("rate_limit", ignoreCase = true))
+        val noFreeRoute = listOf("no free models available", "no free endpoints", "no endpoints available for free model")
+            .any { errorText.contains(it, ignoreCase = true) }
+        val quotaSignal = explicitFreeRateLimit || noFreeRoute || listOf(
             "quota", "resource_exhausted", "free tier", "billing",
             "free-models-per-day", "daily limit", "requests per day"
         ).any { errorText.contains(it, ignoreCase = true) }
-        val quotaExhausted = quotaSignal &&
-            (providerError?.statusCode == 429 || providerError?.statusCode == 403)
+        val quotaExhausted = quotaSignal && (
+            providerError?.statusCode == 429 || providerError?.statusCode == 403 ||
+                (providerError?.statusCode == 404 && noFreeRoute)
+            )
         val freeQuotaExhausted = quotaExhausted && providerError?.billingMode != "PAID"
         output.onStatus(
             when {
