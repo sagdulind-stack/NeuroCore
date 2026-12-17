@@ -387,7 +387,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                 TextButton(onClick = { quotaPrompt = false; onOpenSettings() }) { Text("Настроить платный режим") }
             },
             dismissButton = {
-                TextButton(onClick = { lessonSession.stop(); paused = true; quotaPrompt = false }) { Text("Завершить звонок") }
+                TextButton(onClick = { lessonSession.stop(); paused = false; cameraEnabled = false; micRoute = MicRoute.MUTED; geminiAudioMuted = true; activeSpeaker = "Никто не говорит"; quotaPrompt = false }) { Text("Завершить звонок") }
             }
         )
     }
