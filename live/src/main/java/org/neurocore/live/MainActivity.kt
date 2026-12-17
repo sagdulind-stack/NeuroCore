@@ -324,7 +324,13 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
         org.neurocore.live.call.LiveLessonSession(
             context,
             neuroCoreClient,
-            onStatus = { lessonStatus = it },
+            onStatus = {
+                lessonStatus = it
+                if (it.contains("приостановлен", ignoreCase = true) ||
+                    it.contains("квота Gemini исчерпана", ignoreCase = true) ||
+                    it.contains("голосовой ввод остановлен", ignoreCase = true)
+                ) paused = true
+            },
             onTeacherText = { teacherText = it; activeSpeaker = "ChatGPT" }
         )
     }
