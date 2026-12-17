@@ -480,10 +480,10 @@ class GeminiVoiceProviderGateway(
 
     private fun geminiBaseUrl(): String {
         val configured = credentials.get("gemini_url")?.trim()
-            ?.takeIf { it.startsWith("https://") }
-            ?.trimEnd('/')
+            ?.takeIf { it.isNotBlank() }
             ?: "https://generativelanguage.googleapis.com"
-        return configured.removeSuffix("/v1beta").trimEnd('/')
+        require(configured.startsWith("https://")) { "Gemini API URL должен использовать HTTPS." }
+        return configured.trimEnd('/').removeSuffix("/v1beta").trimEnd('/')
     }
 
     private fun isQuotaFailure(code: Int?, message: String): Boolean {
