@@ -35,9 +35,12 @@ interface GeminiVoiceGateway {
 
     /** Starts the provider speech-input session and reports interim/final transcripts. */
     fun startListening(listener: InputListener)
+    /** Explicit utterance boundaries let Live API flush its input transcription deterministically. */
+    fun startUserUtterance() = Unit
+    fun finishUserUtterance() = Unit
     /** Captures/transcribes user speech in the real provider adapter. */
     fun sendUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
-    /** Gemini may only render text that has already been authored by ChatGPT. */
+    /** Gemini may only render text that has already been authored by the primary teacher. */
     fun speak(request: VoiceExecutionRequest, listener: SpeechListener)
     fun stop()
 }
@@ -141,8 +144,17 @@ class TeacherVoiceCoordinator(
         if (sendToNeuroCore) neuroCore.onUserAudio(transientFrame, sampleRateHz, channels)
     }
 
-    fun onUserUtteranceFinished(sendToNeuroCore: Boolean = true) {
+    fun onUserUtteranceStarted(sendToGemini: Boolean = true) {
         if (!canProcess()) return
+        if (sendToGemini) gemini.startUserUtterance()
+    }
+
+    fun onUserUtteranceFinished(
+        sendToGemini: Boolean = true,
+        sendToNeuroCore: Boolean = true
+    ) {
+        if (!canProcess()) return
+        if (sendToGemini) gemini.finishUserUtterance()
         if (sendToNeuroCore) neuroCore.finishUserUtterance()
     }
 
