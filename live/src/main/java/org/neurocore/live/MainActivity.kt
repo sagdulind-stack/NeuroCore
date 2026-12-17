@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -355,13 +356,90 @@ private fun HistoryPage() {
 
 @Composable
 private fun LearningPage() {
-    PageHeader("Обучение", "Учебные сессии и развитие NeuroCore")
+    PageHeader("Обучение", "Практическое обучение основного NeuroCore")
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        InfoCard("Совместный урок", "ChatGPT объясняет материал, NeuroCore анализирует примеры и задаёт вопросы. Ты можешь вмешиваться и корректировать обучение.")
-        InfoCard("Прогресс обучения", "Для каждой темы будет отдельный прогресс, история попыток и список того, что NeuroCore уже освоил.")
-        InfoCard("Учебные аудиопримеры", "Маршрутизация примеров будет настраиваться отдельно от микрофона пользователя.")
+        NeuroCoreTrainingPanel()
+        InfoCard("Как происходит обучение", "Ты задаёшь контекст или вопрос и вводишь правильное продолжение. Основное ядро NeuroCore обучает собственные ассоциативные связи и сохраняет их в своей памяти. Предварительно обученная языковая модель не используется для генерации этих ответов.")
+        InfoCard("Аудиообучение", "Основное ядро умеет принимать акустические фрагменты и формировать акустические образы. Это пока не равнозначно распознаванию смысла речи: для понимания слов нужно отдельно связать звук с текстовыми метками.")
     }
     Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun NeuroCoreTrainingPanel() {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf("Подключение к NeuroCore…") }
+    var teacherContext by remember { mutableStateOf("") }
+    var expectedContinuation by remember { mutableStateOf("") }
+    var testPrompt by remember { mutableStateOf("") }
+    var generatedAnswer by remember { mutableStateOf("") }
+    val client = remember(context) {
+        NeuroCoreLinkClient(
+            context,
+            onStatus = { status = it },
+            onGeneratedText = { generatedAnswer = it }
+        )
+    }
+    LaunchedEffect(client) { client.connect() }
+    DisposableEffect(client) { onDispose { client.disconnect() } }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Живое обучение NeuroCore", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(status, color = MutedText, fontSize = 11.sp)
+            OutlinedTextField(
+                value = teacherContext,
+                onValueChange = { teacherContext = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Контекст или вопрос учителя") },
+                placeholder = { Text("Например: Что такое фотосинтез?") },
+                minLines = 2
+            )
+            OutlinedTextField(
+                value = expectedContinuation,
+                onValueChange = { expectedContinuation = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Правильный ответ / продолжение") },
+                placeholder = { Text("Растения используют энергию света…") },
+                minLines = 3
+            )
+            Button(
+                onClick = {
+                    client.teachText(teacherContext.trim(), expectedContinuation.trim())
+                    status = "Учебный пример отправлен основному NeuroCore"
+                },
+                enabled = teacherContext.isNotBlank() && expectedContinuation.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Обучить NeuroCore") }
+            Text("Проверка усвоенного", color = Color.White, fontWeight = FontWeight.Medium)
+            OutlinedTextField(
+                value = testPrompt,
+                onValueChange = { testPrompt = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Введи похожий вопрос") },
+                minLines = 2
+            )
+            OutlinedButton(
+                onClick = {
+                    generatedAnswer = ""
+                    client.generateText(testPrompt.trim())
+                    status = "NeuroCore пытается сформировать ответ из сохранённых связей…"
+                },
+                enabled = testPrompt.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Спросить NeuroCore") }
+            if (generatedAnswer.isNotBlank()) {
+                Text("Ответ NeuroCore", color = AccentGreen, fontWeight = FontWeight.SemiBold)
+                Text(generatedAnswer, color = Color.White)
+            } else {
+                Text("Ответ появится здесь, если ядро найдёт подходящие усвоенные связи.", color = MutedText, fontSize = 11.sp)
+            }
+        }
+    }
 }
 
 @Composable
