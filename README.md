@@ -59,6 +59,16 @@ These are source-level capabilities, not proof of recognition quality or runtime
 
 The initial learning phase uses compact local checkpoints. The 90 GiB setting is an archive quota, not a guarantee that a 90 GiB active neural graph can be loaded into RAM. The current native checkpoint remains bounded and monolithic.
 
+## Optional Android AI SNI Proxy module
+
+The `feature/neural-networks` branch adds an optional DNS-only Android
+`VpnService` integration under `network/ai-sni-proxy-android/`. It is
+accessible from the NeuroCore navigation menu as **AI SNI Proxy**. It does not
+require root or edit Android's hosts file. It routes selected domain DNS
+answers to the upstream SNI proxy; it does not tunnel all traffic and does not
+support DoH/DoT, DNS-over-TCP, or IPv6 DNS in this first implementation.
+See the module README for privacy, trust, and protocol limitations.
+
 ## Build policy
 
 Do not run Gradle, CMake, NDK, APK, AAB, desktop or other compilation/build commands until the project owner explicitly authorizes a build.

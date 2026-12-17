@@ -1,78 +1,65 @@
-# Android port design
+# Android port design and implementation notes
 
-## Existing upstream behavior
+## Upstream behavior inspected
 
-The source archive `ai-sni-proxy-main.zip` contains POSIX shell scripts for
-Linux/macOS and a PowerShell script for Windows. The POSIX implementation:
+The upstream POSIX client uses proxy endpoint `84.38.189.217`, downloads
+`https://chimney.steep-man.ru/ai-sni-proxy/domains.txt`, rejects lists with
+fewer than 20 valid host names, and falls back to `domains/fallback.txt`.
+Its cleaner strips comments, whitespace, CR characters, duplicates and
+leading-dot wildcard lines. It writes exact host mappings into a marked block
+in `/etc/hosts`, making root mandatory on desktop Linux/macOS.
 
-1. Uses `84.38.189.217` as its default proxy endpoint.
-2. Downloads `https://chimney.steep-man.ru/ai-sni-proxy/domains.txt`.
-3. Rejects a downloaded list containing fewer than 20 valid host names.
-4. Falls back to the repository's `domains/fallback.txt`.
-5. Removes comments, blank lines, malformed names, duplicates, and leading-dot
-   wildcard entries before writing.
-6. Adds mappings to the system hosts file and creates a timestamped backup.
-7. Requires root for enabling/disabling because it edits `/etc/hosts`.
+Android cannot edit the system hosts file without root. This port replaces that
+mechanism with a DNS-only `VpnService`; it does not change the device hosts
+file and does not tunnel all IP traffic.
 
-The Android port must preserve the domain-list validation and fallback intent,
-but must not copy the hosts-file editing mechanism.
+## Components
 
-## Android architecture
+- `DomainListRepository`: HTTPS fetch, ASCII hostname validation,
+  deduplication, minimum-list-size check, bundled gzip fallback and atomic
+  replacement in app-private storage.
+- `DnsPacketCodec`: bounded single-question DNS parser, compression-pointer
+  loop limit, A/NODATA response builder and safe truncated response builder.
+- `Ipv4UdpPacket`: IPv4/UDP DNS packet validation and response packet
+  construction.
+- `AiSniProxyVpnService`: VPN consent integration, foreground notification,
+  TUN lifecycle, exact-match domain routing and protected upstream DNS sockets.
+- `AiSniProxyScreen`: NeuroCore UI for connection state, proxy IPv4, list
+  refresh and privacy/limitation notices.
 
-Package namespace: `org.neurocore.network.aisni` (proposed; confirm against
-the existing Android source package before implementation).
+## Packet path
 
-Components:
+1. The VPN interface assigns `10.111.0.1/32`, configures DNS
+   `10.111.0.2`, and routes only `10.111.0.2/32` into the TUN.
+2. The service accepts IPv4 UDP packets with destination port 53.
+3. For an exact listed domain's A query, it returns the configured proxy IPv4.
+4. For an exact listed domain's AAAA query, it returns NODATA (the endpoint is
+   IPv4-only).
+5. Other DNS queries are forwarded to `1.1.1.1`, then `8.8.8.8` on failure.
+6. The app receives the DNS response. The subsequent TLS connection uses the
+   normal network route and connects to the proxy IP, preserving the original
+   hostname in TLS SNI.
 
-- `DomainRule`: immutable normalized domain rule.
-- `DomainListRepository`: remote fetch, bundled fallback, validation,
-  deduplication, version metadata, and atomic persistence.
-- `DomainMatcher`: exact and explicitly supported suffix matching. No
-  accidental substring matching.
-- `DnsPacketCodec`: bounded parser/encoder for DNS messages. Reject malformed
-  packets and oversized labels safely.
-- `DnsForwarder`: forwards unrelated requests to configured upstream DNS and
-  synthesizes configured proxy answers without altering TLS.
-- `AiSniVpnService`: owns the TUN descriptor, foreground notification,
-  lifecycle, and routing policy.
-- `ProxySettingsRepository`: stores endpoint and user settings.
-- Compose screen: connect/disconnect, endpoint, rule-list state, and logs.
+The socket used for upstream DNS is protected from the VPN to prevent a loop.
 
-## Safety and correctness requirements
+## Safety and limitations
 
-- Never modify Android's global hosts file or device-wide settings.
-- Never install a user CA or perform TLS interception.
-- Never log DNS payloads beyond the queried hostname needed for local
-  diagnostics; provide a setting to disable hostname diagnostics.
-- Validate the proxy endpoint as an IP literal or a safely resolved host.
-- Keep the fallback list intact if a download fails, is empty, truncated, or
-  contains too few valid names.
-- Replace a saved list atomically only after validation succeeds.
-- Keep the previous working list if a refresh fails.
-- Handle service stop, process death, descriptor closure, and VPN revocation.
-- Do not claim protection or routing for traffic that bypasses the VPN DNS path.
-- Do not silently override an already active VPN. Explain the Android
-  single-active-VPN limitation to the user.
+- No root and no global hosts-file edits.
+- No TLS interception, CA installation, content decryption or message logging.
+- Only explicit user-initiated VPN operation with Android consent.
+- Foreground notification includes a stop action.
+- A failed list refresh never replaces the last valid list.
+- Exact hostname matching avoids unsafe substring matching.
+- IPv4 UDP only; DNS-over-TCP, IPv6 DNS, DoT/Private DNS and DoH bypass are not
+  supported by this first pass.
+- A truncated upstream DNS response is marked TC; a TCP retry may fail.
+- Android allows only one active VPN per user/profile.
+- Proxy operators can observe IP, SNI hostname and traffic metadata.
+- Unrelated DNS queries are sent to Cloudflare/Google public resolvers.
 
-## Test plan
+## Verification
 
-1. Parser: comments, CRLF, whitespace, duplicate names, invalid labels,
-   leading-dot entries, IDN policy, and empty input.
-2. Matcher: exact host, subdomain, unrelated suffix, case folding, and
-   trailing dot.
-3. DNS: A, AAAA, malformed compression pointers, truncated packets, TCP DNS,
-   and transaction-ID preservation.
-4. Repository: successful refresh, timeout, HTTP error, truncated response,
-   fallback recovery, and atomic persistence.
-5. Service: permission denied, permission granted, explicit stop, VPN revoked,
-   and process restart.
-6. Integration: selected domain resolves to proxy endpoint while an unrelated
-   domain uses ordinary DNS.
-
-## Non-goals
-
-- A generic VPN tunnel for all device traffic.
-- TLS decryption, certificate spoofing, or content inspection.
-- Circumventing an app's own encrypted DNS implementation.
-- Modifying or replacing NeuroCore's neural simulation, learning data, or
-  sensory processing.
+Unit tests cover query parsing, answer construction, compression-pointer
+self-loops, endpoint IPv4 validation, and IPv4/UDP reply address and port
+reversal. The build and tests are intentionally not run until the repository
+owner explicitly authorizes compilation.

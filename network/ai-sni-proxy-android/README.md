@@ -1,67 +1,47 @@
 # AI SNI Proxy — Android integration for NeuroCore
 
-This directory contains the Android port of the separately sourced
-[SteepMans/ai-sni-proxy](https://github.com/SteepMans/ai-sni-proxy) project.
-It is an optional network-connectivity component for NeuroCore, not part of
-the spiking-neural simulation itself.
+This folder documents the Android-native port of [SteepMans/ai-sni-proxy](https://github.com/SteepMans/ai-sni-proxy), integrated as an optional section inside the existing NeuroCore Android app. The port does not copy or execute the upstream desktop shell scripts.
 
-## Goal
+## Implemented in this branch
 
-Provide an Android-native, user-controlled way to apply the upstream SNI proxy
-domain routing rules on devices without root access or Termux.
+- NeuroCore navigation entry **AI SNI Proxy**.
+- Android `VpnService` consent flow and foreground service with a persistent stop notification.
+- DNS-only TUN routing: only requests sent to the VPN's virtual DNS endpoint are routed into the service; the rest of the device's IP traffic is not tunneled.
+- A bounded IPv4/UDP DNS packet reader and response writer.
+- Exact domain matching based on the upstream cleaned hosts-file behavior.
+- Synthetic A answers pointing to the configured proxy IPv4 address; AAAA queries for matched names return NODATA because the default proxy endpoint is IPv4.
+- Forwarding of unrelated DNS queries to Cloudflare DNS with Google DNS as fallback.
+- HTTPS download of the upstream domain list, minimum-count validation, and an embedded compressed copy of the upstream fallback list.
+- Atomic persistence of a validated replacement list; a failed refresh leaves the previous list in place.
+- Editable IPv4 proxy endpoint, status, domain count, list source, and last-update time.
+- Unit tests for DNS question parsing, response construction, malformed compression pointers, IPv4 validation, and packet address/port reversal.
 
-The upstream shell scripts edit the operating-system hosts file and require
-root. Android applications cannot safely or normally edit the system hosts
-file. The Android implementation will therefore use Android's `VpnService`
-API and a local TUN interface. It must not require root.
+## Build and target
 
-## Planned integration
+- Android package: `org.neurocore.app`
+- Minimum Android: API 26
+- Target SDK: 35
+- Native ABI remains `arm64-v8a`
+- No root, Termux, external companion app, or extra VPN app is required.
 
-- A dedicated settings screen in NeuroCore to review the proxy endpoint, rule
-  list status, and connection state.
-- Explicit user action and Android's VPN consent dialog before starting.
-- A foreground VPN service with a persistent notification and a clear stop
-  action.
-- Domain list loading from the upstream list URL, with a bundled fallback.
-- Strict domain validation, normalization, deduplication, and atomic updates.
-- Per-domain DNS handling: only configured names are mapped to the upstream
-  proxy address; unrelated DNS traffic must continue to resolve normally.
-- No TLS interception, certificate installation, traffic decryption, or
-  collection of message contents.
-- Clear diagnostics and safe shutdown; stopping the service must restore
-  ordinary DNS routing.
+## Important protocol limits
 
-## Important limitations
+This first implementation intercepts IPv4 UDP DNS only. It does not intercept DNS-over-TCP, IPv6 DNS packets, Android Private DNS/DoT, or applications' own DNS-over-HTTPS. Large DNS replies are marked truncated; a resolver that retries using TCP may fail because TCP DNS is not yet implemented. Some apps may bypass the Android system resolver entirely. The feature must not be described as a universal network unblocker.
 
-This is a DNS/SNI-routing helper, not a general-purpose VPN and not a guarantee
-that every app will use the configured DNS path. Apps using their own
-DNS-over-HTTPS, DNS-over-TLS, hard-coded IP addresses, or other bypasses may
-not follow these rules. IPv4, IPv6, UDP/TCP DNS, Android Private DNS, and
-interaction with another active VPN need explicit handling and tests.
+Only DNS packets are sent through the local TUN interface. When a selected domain resolves to the proxy address, that app's subsequent TCP/TLS connection travels directly over the device's normal network to the proxy. The SNI proxy routes TLS by the server name and does not decrypt HTTPS content.
 
-The upstream default proxy endpoint and remote list URL must remain configurable.
-Do not silently treat the upstream server as trusted: traffic routed to it
-will be visible to its operator at the network-metadata level. TLS payloads
-must remain end-to-end encrypted.
+## Privacy and trust
 
-## Source and attribution
+The default endpoint `84.38.189.217` and upstream list URL are inherited from the source project. The proxy operator can observe the user's public IP address, TLS SNI hostname, connection timing, and traffic volume for routed services. HTTPS application payloads remain encrypted end-to-end. Users can replace the default IPv4 endpoint with their own server.
 
-The upstream project is distributed under the MIT License. Preserve its
-copyright and license notice in this integration when copying or adapting
-substantial portions. Keep upstream-specific behavior and Android-specific
-changes clearly documented.
+Unrelated DNS queries are sent to public resolvers `1.1.1.1` and `8.8.8.8`; those DNS providers can see the queried hostnames. No DNS query contents are written to app logs.
 
-## Development status
+Android permits only one active VPN service per user/profile. Starting this feature may replace another VPN; Android controls the consent and reports the active VPN state. The user must explicitly approve the system VPN dialog.
 
-- [x] Create the isolated development branch.
-- [x] Inspect upstream shell behavior, list URL, default endpoint, fallback
-      list format, and root-dependent hosts-file mechanism.
-- [ ] Import and license the bundled fallback domain list.
-- [ ] Implement a pure Kotlin domain-rule parser and validator.
-- [ ] Implement the Android VPN consent and foreground-service lifecycle.
-- [ ] Implement DNS packet parsing and forwarding with safe failure behavior.
-- [ ] Add unit tests for domain matching, DNS parsing, and rule-list updates.
-- [ ] Add NeuroCore UI controls and diagnostics.
-- [ ] Run source checks and an Android build only after explicit approval.
+## Source and license
 
-No build has been run as part of this initial setup.
+The upstream project is MIT-licensed. Its copyright and license notice are preserved in [LICENSE](LICENSE). The fallback list is copied from upstream `domains/fallback.txt` and compressed for Android assets; the source list's comments and invalid entries are filtered at runtime using the upstream cleaning intent.
+
+## Build policy
+
+No Gradle, CMake, NDK, APK, or AAB build has been run for this change. The repository's owner previously required explicit approval before compilation. Source-level unit tests are added but have not yet been executed.

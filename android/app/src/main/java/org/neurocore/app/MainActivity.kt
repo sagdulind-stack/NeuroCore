@@ -50,6 +50,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
+import org.neurocore.app.network.aisni.AiSniProxyScreen
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
@@ -174,11 +175,12 @@ class MainActivity : ComponentActivity() {
                 Triple("◉", "Тело и мир", 7),
                 Triple("▣", "Школьное обучение", 8),
                 Triple("◌", "Ресурсы", 9),
-                Triple("💬", "Чат", 10)
+                Triple("💬", "Чат", 10),
+                Triple("⇄", "AI SNI Proxy", 11)
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
+            val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат", "AI SNI Proxy")
 
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
@@ -1408,6 +1410,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
+                        }
+                        if (selectedTab == 11) {
+                            AiSniProxyScreen()
                         }
                         if (showCameraWindow) {
                             Dialog(
