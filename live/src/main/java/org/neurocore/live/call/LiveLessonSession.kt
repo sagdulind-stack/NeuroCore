@@ -49,13 +49,13 @@ class LiveLessonSession(
         gemini = gemini,
         neuroCore = neuroCore,
         output = object : TeacherVoiceOutput {
-            override fun onTeacherText(text: String) = onTeacherText(text)
-            override fun onNeuroCoreText(text: String) = onNeuroCoreText(text)
+            override fun onTeacherText(text: String) = this@LiveLessonSession.onTeacherText(text)
+            override fun onNeuroCoreText(text: String) = this@LiveLessonSession.onNeuroCoreText(text)
             override fun onGeminiAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
                 if (hearTeacher) playAudio(pcm16, sampleRateHz, channels)
             }
             override fun onStatus(message: String) {
-                onStatus(message)
+                this@LiveLessonSession.onStatus(message)
                 if (message.startsWith("FREE_QUOTA_EXHAUSTED:") ||
                     message.contains("урок приостановлен", ignoreCase = true) ||
                     message.contains("квота Gemini исчерпана", ignoreCase = true) ||
