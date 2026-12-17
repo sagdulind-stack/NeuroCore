@@ -12,6 +12,45 @@ val neuroCoreReleaseSigningReady = listOf(
     neuroCoreKeystorePath, neuroCoreKeystorePassword, neuroCoreKeyAlias, neuroCoreKeyPassword
 ).all { !it.isNullOrBlank() }
 
+val libXrayVersion = "v26.11.9"
+val libXrayZipSha256 = "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48"
+val libXrayArchive = layout.buildDirectory.file("downloads/libxray-android.zip")
+val libXrayAar = layout.buildDirectory.file("generated/libXray.aar")
+val prepareLibXrayAar by tasks.registering {
+    inputs.property("version", libXrayVersion)
+    outputs.file(libXrayAar)
+    doLast {
+        val archive = libXrayArchive.get().asFile
+        archive.parentFile.mkdirs()
+        if (!archive.exists()) {
+            java.net.URL("https://github.com/XTLS/libXray/releases/download/$libXrayVersion/libxray-android.zip")
+                .openStream().use { input -> archive.outputStream().use { output -> input.copyTo(output) } }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(archive.readBytes()).joinToString("") { "%02x".format(it) }
+        check(digest == libXrayZipSha256) { "libXray Android archive SHA-256 mismatch: $digest" }
+        val target = libXrayAar.get().asFile
+        target.parentFile.mkdirs()
+        var found = false
+        java.util.zip.ZipFile(archive).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (!entry.isDirectory && entry.name.substringAfterLast('/') == "libXray.aar") {
+                    zip.getInputStream(entry).use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                    found = true
+                    break
+                }
+            }
+        }
+        check(found) { "libXray.aar was not found inside the verified official archive." }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preBuild") dependsOn(prepareLibXrayAar)
+}
+
 android {
     namespace = "org.neurocore.app"
     compileSdk = 35
@@ -49,6 +88,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation(files(libXrayAar))
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")

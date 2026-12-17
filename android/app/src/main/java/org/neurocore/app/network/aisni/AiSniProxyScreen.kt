@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -143,7 +144,6 @@ fun AiSniProxyScreen() {
     }
 }
 
-
 @Composable
 private fun HttpsSubscriptionSection() {
     val context = LocalContext.current
@@ -151,12 +151,26 @@ private fun HttpsSubscriptionSection() {
     var url by remember { mutableStateOf("") }
     var subscriptions by remember { mutableStateOf(HttpsSubscriptionRepository.all(context)) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Добавляй HTTPS-ссылку на подписку. Поддерживаются обычный текстовый список и Base64-список URI.") }
+    var message by remember { mutableStateOf("Добавь HTTPS-подписку, затем выбери сервер и подключи Xray VPN.") }
+    var selectedUri by remember { mutableStateOf(XrayProfileStore.selectedUri(context).orEmpty()) }
+    var connected by remember { mutableStateOf(XrayVpnService.isRunning) }
+    val vpnConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            ContextCompat.startForegroundService(context, Intent(context, XrayVpnService::class.java).setAction(XrayVpnService.ACTION_START))
+        } else message = "Разрешение Android VPN не предоставлено."
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            connected = XrayVpnService.isRunning
+            delay(700)
+        }
+    }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Подписки HAPP / Xray", style = MaterialTheme.typography.titleLarge)
-            Text("Импорт HTTPS-ссылки подписки. Поддерживаемые форматы узлов: VLESS, VMess, Trojan, Shadowsocks, SOCKS и Hysteria2.")
+            Text("Подписки и Xray Core", style = MaterialTheme.typography.titleLarge)
+            Text("Встроенный движок: официальный libXray v26.11.9. Импортируются VLESS, VMess AEAD, Trojan, Shadowsocks, SOCKS и Hysteria2.")
             OutlinedTextField(
                 value = url, onValueChange = { url = it },
                 label = { Text("HTTPS-ссылка подписки") },
@@ -164,48 +178,69 @@ private fun HttpsSubscriptionSection() {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 singleLine = true, modifier = Modifier.fillMaxWidth()
             )
-            Button(
-                enabled = !busy && url.trim().startsWith("https://", true),
-                onClick = {
-                    busy = true
-                    message = "Загружаю и разбираю подписку…"
-                    scope.launch {
-                        try {
-                            val imported = withContext(Dispatchers.IO) { HttpsSubscriptionRepository.import(context, url) }
-                            subscriptions = HttpsSubscriptionRepository.all(context)
-                            message = "Импортировано узлов: ${imported.profiles.size}. Подписка сохранена."
-                            url = ""
-                        } catch (e: Exception) {
-                            message = "Не удалось импортировать: ${e.message ?: "ошибка"}"
-                        } finally { busy = false }
-                    }
-                }, modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Загрузка…" else "Добавить HTTPS-подписку") }
-            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            HorizontalDivider()
-            if (subscriptions.isEmpty()) {
-                Text("Подписок пока нет.")
-            } else {
-                subscriptions.forEach { sub ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(sub.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${sub.profiles.size} узлов · обновлено ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(sub.updatedAt))}", style = MaterialTheme.typography.bodySmall)
-                            sub.profiles.take(5).forEach { profile ->
-                                Text("${profile.protocol.uppercase()}: ${profile.name}", style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (sub.profiles.size > 5) Text("И ещё ${sub.profiles.size - 5} узлов", style = MaterialTheme.typography.bodySmall)
-                        }
-                        OutlinedButton(onClick = {
-                            HttpsSubscriptionRepository.remove(context, sub.id)
-                            subscriptions = HttpsSubscriptionRepository.all(context)
-                            message = "Подписка удалена."
-                        }) { Text("Удалить") }
-                    }
-                    HorizontalDivider()
+            Button(enabled = !busy && url.trim().startsWith("https://", true), onClick = {
+                busy = true
+                message = "Загружаю подписку…"
+                scope.launch {
+                    try {
+                        val imported = withContext(Dispatchers.IO) { HttpsSubscriptionRepository.import(context, url) }
+                        subscriptions = HttpsSubscriptionRepository.all(context)
+                        message = "Сохранено узлов: ${imported.profiles.size}."
+                        url = ""
+                    } catch (error: Exception) {
+                        message = "Ошибка импорта: ${error.message ?: "неизвестная ошибка"}"
+                    } finally { busy = false }
                 }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Загрузка…" else "Добавить HTTPS-подписку") }
+
+            if (subscriptions.isEmpty()) Text("Подписок пока нет.")
+            subscriptions.forEach { sub ->
+                HorizontalDivider()
+                Text(sub.name, style = MaterialTheme.typography.titleMedium)
+                Text("${sub.profiles.size} узлов · обновлено ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(sub.updatedAt))}", style = MaterialTheme.typography.bodySmall)
+                sub.profiles.forEach { profile ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        RadioButton(selected = selectedUri == profile.uri, onClick = {
+                            try {
+                                XrayProfileStore.select(context, profile.uri, profile.name)
+                                selectedUri = profile.uri
+                                message = "Выбран сервер: ${profile.name}"
+                            } catch (error: Exception) { message = error.message ?: "Не удалось выбрать сервер." }
+                        })
+                        Column(Modifier.weight(1f)) {
+                            Text(profile.name, style = MaterialTheme.typography.bodyMedium)
+                            Text(profile.protocol.uppercase(), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                OutlinedButton(onClick = {
+                    HttpsSubscriptionRepository.remove(context, sub.id)
+                    subscriptions = HttpsSubscriptionRepository.all(context)
+                    if (selectedUri in sub.profiles.map { it.uri }) {
+                        selectedUri = ""
+                        message = "Подписка удалена. Выбери другой сервер."
+                    }
+                }) { Text("Удалить подписку") }
             }
-            Text("Важно: сейчас реализованы HTTPS-загрузка, декодирование Base64, разбор и сохранение ссылок узлов. Запуск выбранного узла требует встроенного Xray-core; текущий AI SNI Proxy пока не умеет исполнять VLESS/VMess/Trojan/SS/Hysteria2. Импорт не означает, что туннель уже подключён.", style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+            Text(if (connected) "Xray VPN подключён" else "Xray VPN отключён", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(enabled = !connected && !busy && selectedUri.isNotBlank(), onClick = {
+                    if (AiSniProxyVpnService.isRunning) {
+                        message = "Сначала отключи AI SNI Proxy: одновременно может работать только один VPN."
+                    } else {
+                        val consent = VpnService.prepare(context)
+                        if (consent != null) vpnConsent.launch(consent)
+                        else ContextCompat.startForegroundService(context, Intent(context, XrayVpnService::class.java).setAction(XrayVpnService.ACTION_START))
+                    }
+                }, modifier = Modifier.weight(1f)) { Text("Подключить Xray") }
+                OutlinedButton(enabled = connected, onClick = {
+                    context.startService(Intent(context, XrayVpnService::class.java).setAction(XrayVpnService.ACTION_STOP))
+                }, modifier = Modifier.weight(1f)) { Text("Отключить") }
+            }
+            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Text("Xray создаёт полноценный VPN-интерфейс с маршрутами IPv4 и IPv6 и передаёт файловый дескриптор в TUN движка. Приложение использует Android socket protection, чтобы соединения самого Xray не зацикливались в VPN. Проверка реальной работы требует сборки и подключения с телефона.", style = MaterialTheme.typography.bodySmall)
+            Text("AI SNI Proxy и Xray VPN не могут быть активны одновременно — это ограничение Android VpnService, а не приложения.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
