@@ -208,3 +208,22 @@ signed with the same certificate for this permission to authorize the binding.
 Live unbinds its client when its Activity is disposed, but it does not call `stopService`. The brain
 continues under the main app's foreground service and persists its state through the existing
 `BrainStateStore`.
+
+
+## Explicit provider billing modes
+
+The primary teacher and Gemini voice provider each have an independent billing mode (FREE or PAID).
+FREE is the default. A quota error never changes the selected mode. A user must explicitly enable
+and save PAID for the provider that exhausted its free quota. The call UI then offers a route to
+the provider settings or to end the call; it does not dispatch a paid request from the dialog.
+
+The app requires a positive daily budget value as a confirmation guard. This value is not a hard
+spending cap: custom API providers do not share a universal budget API, and a client cannot guarantee
+that an in-flight provider request is stopped at an exact monetary threshold. The owner must set the
+actual hard cap in the provider billing dashboard. Unknown pricing is not automatically treated
+as free. Temporary outages and unsupported-model responses are kept separate from explicit quota
+exhaustion.
+
+The Gemini transcript-only WebSocket adapter uses dedicated Live transcription model IDs that
+support responseModalities=[TEXT]; conversational Live models requiring AUDIO are not suitable
+for this adapter.
