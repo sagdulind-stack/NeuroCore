@@ -377,6 +377,7 @@ private fun CallsPage(
     }
     var cameraMessage by remember { mutableStateOf("Камера выключена") }
     var paused by remember { mutableStateOf(false) }
+    var startingCall by remember { mutableStateOf(false) }
     var activeSpeaker by remember { mutableStateOf("Никто не говорит") }
     val context = LocalContext.current
     var lessonStatus by remember { mutableStateOf("Голосовой урок не запущен") }
@@ -414,13 +415,16 @@ private fun CallsPage(
         onDispose { lessonSession.stop() }
     }
     fun startLessonAfterBrainReady(resume: Boolean) {
+        if (startingCall) return
         if (!neuroCoreClient.isPaired()) {
             lessonStatus = "Сначала подтверди соединение с NeuroCore в этом приложении."
             paused = true
             return
         }
+        startingCall = true
         lessonStatus = "Проверяю, что основной мозг NeuroCore запущен…"
         neuroCoreClient.ensureBrainRunning { result ->
+            startingCall = false
             result.fold(
                 onSuccess = {
                     if (!neuroCoreClient.isServicePaired()) {
@@ -674,6 +678,7 @@ private fun CallsPage(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
+                        enabled = !startingCall,
                         onClick = {
                             if (paused) {
                                 if (microphonePermissionGranted) startLessonAfterBrainReady(resume = true)
@@ -693,6 +698,7 @@ private fun CallsPage(
                     ) {
                         Text(
                             when {
+                                startingCall -> "Проверяю мозг…"
                                 paused -> "Продолжить"
                                 !lessonSession.isRunning() -> "Начать урок"
                                 else -> "Пауза"
