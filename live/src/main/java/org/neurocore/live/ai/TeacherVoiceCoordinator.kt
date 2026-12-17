@@ -197,7 +197,7 @@ class TeacherVoiceCoordinator(
         val noFreeRoute = listOf("no free models available", "no free endpoints", "no endpoints available for free model")
             .any { errorText.contains(it, ignoreCase = true) }
         val quotaSignal = explicitFreeRateLimit || noFreeRoute || listOf(
-            "quota", "resource_exhausted", "free tier", "billing",
+            "quota", "resource_exhausted", "free tier",
             "free-models-per-day", "daily limit", "requests per day"
         ).any { errorText.contains(it, ignoreCase = true) }
         val quotaExhausted = quotaSignal && (
