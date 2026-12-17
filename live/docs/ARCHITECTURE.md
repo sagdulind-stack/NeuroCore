@@ -74,7 +74,9 @@ The Android main app owns the brain process and durable learned state. NeuroCore
 
 The Learning screen can submit supervised text pairs (context/question -> expected continuation) through NeuroCore Link and query the native association-based text generator. NeuroCore owns the learned state and commits it with BrainStateStore. This is the current usable teaching path once the apps are built, installed, and signed compatibly.
 
-This is not yet a full real-time teacher/student call. The Calls screen has no connected ChatGPT provider, no real room transport, and no active microphone/audio routing into the link. A provider adapter and transcript/audio event stream must be added before claiming ChatGPT is speaking directly to the student. The acoustic pipeline learns sound patterns but is not, by itself, general speech recognition.
+The source-level local lesson loop is now connected: Android AudioRecord captures transient 16 kHz PCM; Gemini Live WebSocket supplies input transcription only; an OpenAI Chat-Completions-compatible teacher endpoint returns the sole pedagogical decision; Gemini TTS streams the teacher's exact text using Fenrir; AudioTrack plays the returned PCM; and NeuroCore receives teacher/user audio through the existing Messenger link. The Gemini model output is not treated as a teaching decision.
+
+After a teacher turn, Live sends a supervised text association to the main brain, requests a continuation from NeuroCore's native generator, and sends that generated learner response back to the primary teacher for evaluation. This closes the teacher -> learner task -> native learner response -> teacher evaluation loop. It is implemented in source but has not yet been compiled or verified on a device. Remote room transport, remote video sharing, and NeuroCore's own independent speech output are still separate unfinished features.
 
 
 ## Primary teacher and Gemini voice assistant
@@ -142,12 +144,12 @@ default and must not be stored.
 6. If the primary teacher becomes unavailable, Gemini is stopped and the lesson fails closed.
    A Gemini quota error never promotes Gemini to teacher and never authorizes paid fallback.
 
-The coordinator is provider-neutral and uses injected interfaces. It is not a provider adapter:
-there is currently no live ChatGPT API client, Gemini Live WebSocket client, authenticated
-provider-session handling, Android microphone capture pipeline, or connected audio mixer. Local
-provider keys can be encrypted and saved through Android Keystore, but are not yet consumed by
-network adapters. Those integrations and
-on-device validation remain required before this can be called an operational live lesson.
+The coordinator remains provider-neutral and uses injected interfaces. Its current adapters consume
+the encrypted local credentials and connect the microphone, teacher, Gemini transcription/TTS,
+native NeuroCore text/audio learning, and playback path. The current playback implementation is a
+single Gemini teacher-output track; independent ChatGPT/NeuroCore voice mixers and remote room
+transport are not yet connected. The integrated path still requires compilation, API tests, and
+on-device validation before it can be called operational.
 
 ## Billing constraint
 
@@ -157,11 +159,12 @@ changes that policy. A free-tier claim must be confirmed for the exact provider/
 current quota; trial credits and unknown billing state are not free eligibility.
 
 
-The current PCM bridge is `ai/NeuroCoreLinkAudioAdapter.kt`. It downmixes interleaved PCM16 to
-mono, resamples to the brain service's 16 kHz input rate, emits frames no larger than 320 samples,
-and flushes the short in-memory tail at utterance boundaries. It forwards both learner and
-teacher speech to the existing NeuroCore Link audio message. This bridge is implemented at source
-level but is not yet attached to a live microphone/provider session.
+The PCM bridge is `ai/NeuroCoreLinkAudioAdapter.kt`. It downmixes interleaved PCM16 to mono,
+resamples to the brain service's 16 kHz input rate, emits frames no larger than 320 samples, and
+flushes the short in-memory tail at utterance boundaries. The live microphone capture feeds this
+bridge according to the user's independent microphone route. Teacher text examples are sent through
+`teachText`, and the native generated continuation is returned through `generateText` for teacher
+evaluation. This is source-level integration and still awaits build/device verification.
 
 
 ## Main-app-first operating flow
