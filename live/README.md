@@ -22,9 +22,11 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - A connected source-level call pipeline captures microphone PCM, obtains final transcripts from
   Gemini Live, sends them to the primary teacher endpoint, synthesizes teacher-authored text through
   Gemini TTS using Fenrir, and plays the returned PCM audio.
-- Teacher decisions contain a separate task for the native NeuroCore brain. Live sends supervised
-  text examples through NeuroCore Link, asks the brain's own generator for an answer, and returns
-  that generated answer to the primary teacher for evaluation.
+- Teacher decisions contain a separate task for the native NeuroCore brain. Live waits for
+  BrainStateStore's save acknowledgement on supervised text examples, asks the brain's own
+  generator for an answer, and returns that generated answer to the primary teacher for evaluation.
+  The teacher can direct up to three consecutive autonomous learner attempts before waiting for
+  another human turn.
 - Gemini is not allowed to choose lessons, grade the learner, or take over when the primary teacher is unavailable.
 - Gemini transcription and TTS use a fixed allowlist with automatic fallback on quota/model-unavailable
   errors. Paid model fallback is blocked; the owner must confirm the Gemini project has Free-tier
