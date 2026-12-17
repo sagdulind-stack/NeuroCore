@@ -52,7 +52,6 @@ class BrainService : Service() {
                     putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
                     putString(LinkProtocol.KEY_STATUS, if (currentBrainRunning) "Мозг NeuroCore работает" else "Мозг NeuroCore запускается или остановлен")
                 }
-                reply.replyTo = linkMessenger
                 try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
             }
             LinkProtocol.MSG_TEACH_TEXT -> {
@@ -70,6 +69,20 @@ class BrainService : Service() {
                     putBoolean(LinkProtocol.KEY_BRAIN_RUNNING, currentBrainRunning)
                     putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
                     putString(LinkProtocol.KEY_STATUS, if (learned) "Учебный текст принят и сохранён" else "Текст получен, но ядро не подтвердило сохранение обучения")
+                }
+                try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
+            }
+            LinkProtocol.MSG_GENERATE_TEXT -> {
+                val prompt = message.data.getString(LinkProtocol.KEY_PROMPT).orEmpty()
+                val maxCharacters = message.data.getInt(LinkProtocol.KEY_MAX_CHARACTERS, 240).coerceIn(1, 2000)
+                val generated = if (NeuroCoreBridge.isLoaded() && prompt.isNotBlank()) {
+                    NeuroCoreBridge.generateText(prompt, maxCharacters)
+                } else ""
+                val reply = Message.obtain(null, LinkProtocol.MSG_STATUS)
+                reply.data = android.os.Bundle().apply {
+                    putString(LinkProtocol.KEY_GENERATED_TEXT, generated)
+                    putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
+                    putString(LinkProtocol.KEY_STATUS, if (generated.isNotBlank()) "NeuroCore сформировал ответ из усвоенных связей" else "Пока нет подходящих усвоенных связей для ответа")
                 }
                 try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
             }
