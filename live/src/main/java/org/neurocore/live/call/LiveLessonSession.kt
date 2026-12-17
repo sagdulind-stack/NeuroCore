@@ -69,12 +69,18 @@ class LiveLessonSession(
 
     fun setMicrophoneRoute(route: MicrophoneRoute) {
         val wasTeacherRoute = sendMicToTeacher
+        val wasBrainRoute = sendMicToBrain
         sendMicToTeacher = route == MicrophoneRoute.TEACHER || route == MicrophoneRoute.BOTH
         sendMicToBrain = route == MicrophoneRoute.NEUROCORE || route == MicrophoneRoute.BOTH
+        if (running.get() && ((wasTeacherRoute && !sendMicToTeacher) || (wasBrainRoute && !sendMicToBrain))) {
+            coordinator.onUserUtteranceFinished(
+                sendToGemini = wasTeacherRoute && !sendMicToTeacher,
+                sendToNeuroCore = wasBrainRoute && !sendMicToBrain
+            )
+        }
         if (running.get() && !wasTeacherRoute && sendMicToTeacher) {
             coordinator.startListening()
         } else if (running.get() && wasTeacherRoute && !sendMicToTeacher) {
-            coordinator.onUserUtteranceFinished(sendToGemini = true, sendToNeuroCore = false)
             onStatus("Микрофон больше не передаётся учителю; NeuroCore продолжает получать только выбранный маршрут.")
         }
     }
