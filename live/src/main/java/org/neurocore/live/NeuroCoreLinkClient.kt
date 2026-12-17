@@ -13,8 +13,8 @@ import android.os.Messenger
 import android.os.RemoteException
 
 /**
- * Client for the locally installed NeuroCore app. The service is explicitly addressed;
- * Android's signature permission ensures only a matching trusted signing identity can bind.
+ * Authenticated local IPC client for the separately installed NeuroCore app.
+ * Binding is protected by NeuroCore's signature-level ACCESS_LINK permission.
  */
 class NeuroCoreLinkClient(
     context: Context,
@@ -23,10 +23,17 @@ class NeuroCoreLinkClient(
     private val onConnectionChanged: (Boolean) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val preferences = appContext.getSharedPreferences("neurocore_live_link", Context.MODE_PRIVATE)
     private var service: Messenger? = null
     private var bound = false
     @Volatile private var pendingGeneratedTextCallback: ((String) -> Unit)? = null
     @Volatile private var pendingTeachTextCallback: ((Result<String>) -> Unit)? = null
+    private var pendingReadyCallback: ((Result<Unit>) -> Unit)? = null
+    private var pendingPairingCallback: ((Result<Unit>) -> Unit)? = null
+    private var readinessPoll: Runnable? = null
+    private var readinessTimeout: Runnable? = null
+    private var pairingTimeout: Runnable? = null
 
     private val replyMessenger = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what == MSG_STATUS) {
@@ -42,6 +49,24 @@ class NeuroCoreLinkClient(
                     }
                 }
             }
+
+            if (data.getBoolean(KEY_PAIRING_CONFIRMED, false)) {
+                preferences.edit().putBoolean(KEY_PAIRED, true).apply()
+                finishPairing(Result.success(Unit))
+            } else if (data.containsKey(KEY_PAIRING_CONFIRMED)) {
+                finishPairing(Result.failure(IllegalStateException(data.getString(KEY_STATUS) ?: "NeuroCore отклонил соединение")))
+            }
+
+            if (data.getBoolean(KEY_PAIRED, false)) {
+                preferences.edit().putBoolean(KEY_PAIRED, true).apply()
+            }
+
+            val brainRunning = data.getBoolean(KEY_BRAIN_RUNNING, false)
+            val nativeReady = data.getBoolean(KEY_NATIVE_READY, false)
+            if (brainRunning && nativeReady) {
+                finishReadiness(Result.success(Unit))
+            }
+
             data.getString(KEY_GENERATED_TEXT)?.let { generated ->
                 onGeneratedText(generated)
                 pendingGeneratedTextCallback?.also { callback ->
@@ -50,7 +75,7 @@ class NeuroCoreLinkClient(
                 }
             }
             val status = data.getString(KEY_STATUS)
-                ?: if (data.getBoolean(KEY_BRAIN_RUNNING)) "NeuroCore подключён" else "NeuroCore доступен"
+                ?: if (brainRunning) "NeuroCore подключён" else "NeuroCore доступен"
             onStatus(status)
         }
         true
@@ -58,9 +83,9 @@ class NeuroCoreLinkClient(
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: android.os.IBinder?) {
-            service = Messenger(binder)
-            onConnectionChanged(true)
-            onStatus("Соединение с NeuroCore установлено")
+            service = binder?.let(::Messenger)
+            onConnectionChanged(service != null)
+            onStatus(if (service != null) "Связь с NeuroCore установлена, проверяю состояние мозга…" else "NeuroCore не предоставил IPC-интерфейс")
             requestStatus()
         }
 
@@ -74,16 +99,16 @@ class NeuroCoreLinkClient(
                 pendingTeachTextCallback = null
                 callback(Result.failure(IllegalStateException("Связь с NeuroCore потеряна")))
             }
+            finishReadiness(Result.failure(IllegalStateException("Связь с NeuroCore потеряна")))
+            finishPairing(Result.failure(IllegalStateException("Связь с NeuroCore потеряна")))
             onConnectionChanged(false)
             onStatus("Связь с NeuroCore потеряна")
         }
 
         override fun onBindingDied(name: ComponentName?) {
             service = null
-            pendingGeneratedTextCallback?.also { callback ->
-                pendingGeneratedTextCallback = null
-                callback("")
-            }
+            finishReadiness(Result.failure(IllegalStateException("Служба NeuroCore перезапущена")))
+            finishPairing(Result.failure(IllegalStateException("Служба NeuroCore перезапущена")))
             onConnectionChanged(false)
             onStatus("Служба NeuroCore перезапущена; требуется переподключение")
             disconnect()
@@ -91,10 +116,8 @@ class NeuroCoreLinkClient(
 
         override fun onNullBinding(name: ComponentName?) {
             service = null
-            pendingGeneratedTextCallback?.also { callback ->
-                pendingGeneratedTextCallback = null
-                callback("")
-            }
+            finishReadiness(Result.failure(IllegalStateException("NeuroCore не предоставил интерфейс подключения")))
+            finishPairing(Result.failure(IllegalStateException("NeuroCore не предоставил интерфейс подключения")))
             onConnectionChanged(false)
             onStatus("NeuroCore не предоставил интерфейс подключения")
             disconnect()
@@ -102,7 +125,7 @@ class NeuroCoreLinkClient(
     }
 
     fun connect() {
-        if (bound) return
+        if (bound || service != null) return
         val packageName = "org.neurocore.app"
         try {
             appContext.packageManager.getPackageInfo(packageName, PackageManager.GET_SERVICES)
@@ -112,30 +135,103 @@ class NeuroCoreLinkClient(
             return
         }
 
-        val intent = Intent().setClassName(
-            packageName,
-            "org.neurocore.app.service.BrainService"
-        )
-        intent.action = "org.neurocore.app.action.LINK_START_BRAIN"
-
+        val intent = Intent().setClassName(packageName, "org.neurocore.app.service.BrainService")
+            .setAction(ACTION_START_BRAIN)
         try {
+            // Called from an explicit user action while Live is visible. This starts the
+            // main brain without changing its microphone or self-speech preferences.
             appContext.startForegroundService(intent)
             bound = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-            if (bound) onStatus("Запускаю NeuroCore и устанавливаю связь…")
+            if (bound) onStatus("Запускаю основной мозг NeuroCore и устанавливаю защищённую связь…")
             else {
                 onConnectionChanged(false)
-                onStatus("Не удалось подключиться к службе NeuroCore")
+                onStatus("Не удалось привязаться к службе NeuroCore")
             }
         } catch (error: SecurityException) {
             onConnectionChanged(false)
-            onStatus("Доступ запрещён: проверьте подписи и разрешение NeuroCore Link")
+            onStatus("Доступ запрещён: приложения должны иметь одну доверенную подпись и разрешение NeuroCore Link")
+            finishReadiness(Result.failure(error))
         } catch (error: Exception) {
             onConnectionChanged(false)
             onStatus("Не удалось запустить NeuroCore: ${error.message ?: error.javaClass.simpleName}")
+            finishReadiness(Result.failure(error))
         }
     }
 
     fun isConnected(): Boolean = service != null
+    fun isPaired(): Boolean = preferences.getBoolean(KEY_PAIRED, false)
+
+    /**
+     * First side initiates discovery from NeuroCore; this explicit action is the
+     * second-side consent. Pairing is recorded only after the brain is verified ready.
+     */
+    fun confirmPairing(callback: (Result<Unit>) -> Unit) {
+        if (isPaired()) {
+            callback(Result.success(Unit))
+            return
+        }
+        finishPairing(Result.failure(IllegalStateException("Предыдущий запрос соединения заменён")))
+        ensureBrainRunning { ready ->
+            ready.fold(
+                onSuccess = {
+                    pendingPairingCallback = callback
+                    val sent = send(MSG_CONFIRM_PAIRING, Bundle())
+                    if (!sent) {
+                        finishPairing(Result.failure(IllegalStateException("Не удалось отправить подтверждение в NeuroCore")))
+                    } else {
+                        pairingTimeout = Runnable {
+                            finishPairing(Result.failure(IllegalStateException("NeuroCore не ответил на подтверждение соединения")))
+                        }.also { mainHandler.postDelayed(it, 5_000) }
+                    }
+                },
+                onFailure = { callback(Result.failure(it)) }
+            )
+        }
+    }
+
+    /** Starts NeuroCore if needed and waits for a positive native-engine + simulation status. */
+    fun ensureBrainRunning(callback: (Result<Unit>) -> Unit) {
+        finishReadiness(Result.failure(IllegalStateException("Проверка готовности заменена новым запросом")))
+        pendingReadyCallback = callback
+        connect()
+        if (service != null) requestStatus()
+
+        readinessTimeout = Runnable {
+            finishReadiness(Result.failure(IllegalStateException("NeuroCore не подтвердил запуск мозга за 20 секунд")))
+        }.also { mainHandler.postDelayed(it, 20_000) }
+
+        val poll = object : Runnable {
+            override fun run() {
+                if (pendingReadyCallback == null) return
+                if (service == null) {
+                    if (!bound) connect()
+                } else {
+                    requestStatus()
+                }
+                mainHandler.postDelayed(this, 350)
+            }
+        }
+        readinessPoll = poll
+        mainHandler.post(poll)
+    }
+
+    private fun finishReadiness(result: Result<Unit>) {
+        val callback = pendingReadyCallback ?: return
+        pendingReadyCallback = null
+        readinessPoll?.let(mainHandler::removeCallbacks)
+        readinessPoll = null
+        readinessTimeout?.let(mainHandler::removeCallbacks)
+        readinessTimeout = null
+        callback(result)
+    }
+
+    private fun finishPairing(result: Result<Unit>) {
+        val callback = pendingPairingCallback ?: return
+        pendingPairingCallback = null
+        pairingTimeout?.let(mainHandler::removeCallbacks)
+        pairingTimeout = null
+        callback(result)
+    }
 
     fun requestStatus() {
         send(MSG_GET_STATUS, Bundle())
@@ -214,12 +310,12 @@ class NeuroCoreLinkClient(
             this.data = data
             replyTo = replyMessenger
         }
-        try {
+        return try {
             target.send(message)
-            return true
+            true
         } catch (_: RemoteException) {
             onStatus("Не удалось передать данные в NeuroCore")
-            return false
+            false
         }
     }
 
@@ -233,6 +329,8 @@ class NeuroCoreLinkClient(
             pendingTeachTextCallback = null
             callback(Result.failure(IllegalStateException("Связь с NeuroCore закрыта")))
         }
+        finishReadiness(Result.failure(IllegalStateException("Связь с NeuroCore закрыта")))
+        finishPairing(Result.failure(IllegalStateException("Связь с NeuroCore закрыта")))
         onConnectionChanged(false)
         if (bound) {
             try { appContext.unbindService(connection) } catch (_: IllegalArgumentException) { }
@@ -241,13 +339,16 @@ class NeuroCoreLinkClient(
     }
 
     companion object {
+        private const val ACTION_START_BRAIN = "org.neurocore.app.action.LINK_START_BRAIN"
         private const val MSG_GET_STATUS = 1
         private const val MSG_STATUS = 2
         private const val MSG_TEACH_TEXT = 3
         private const val MSG_AUDIO_FRAME = 4
         private const val MSG_AUDIO_UTTERANCE_END = 5
         private const val MSG_GENERATE_TEXT = 6
+        private const val MSG_CONFIRM_PAIRING = 7
         private const val KEY_BRAIN_RUNNING = "brain_running"
+        private const val KEY_NATIVE_READY = "native_ready"
         private const val KEY_STATUS = "status"
         private const val KEY_PROMPT = "prompt"
         private const val KEY_TEXT = "text"
@@ -257,5 +358,7 @@ class NeuroCoreLinkClient(
         private const val KEY_ACCEPTED = "accepted"
         private const val KEY_LEARNED = "learned"
         private const val KEY_MAX_CHARACTERS = "max_characters"
+        private const val KEY_PAIRED = "live_paired"
+        private const val KEY_PAIRING_CONFIRMED = "pairing_confirmed"
     }
 }
