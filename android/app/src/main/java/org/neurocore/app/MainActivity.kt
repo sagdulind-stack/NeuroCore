@@ -1619,6 +1619,6 @@ class MainActivity : ComponentActivity() {
         micEnabled = false
         selfSpeechEnabled = false
         brainRunning = false
-        stopService(Intent(this, BrainService::class.java))
+        startService(Intent(this, BrainService::class.java).setAction(BrainService.STOP_BRAIN))
     }
 }
