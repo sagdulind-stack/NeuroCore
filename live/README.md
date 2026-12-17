@@ -124,10 +124,11 @@ See [REGISTRATION_APPROVAL_WORKFLOW.md](docs/REGISTRATION_APPROVAL_WORKFLOW.md) 
 
 NeuroCore Live includes a local NeuroCore Link client. When the Calls screen opens, it looks for the
 separately installed `org.neurocore.app`, starts its foreground brain service, and binds through a
-signature-protected Messenger interface. The client exposes status, text-teaching and audio-frame
-operations. The main NeuroCore app owns and saves its own learning state. This is local Android IPC,
-not a cloud URL. The current call microphone/audio routing is not yet wired to these methods, and
-the connection has not been runtime-tested. See [NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
+signature-protected Messenger interface. The client exposes status, text-teaching, text-generation,
+and audio-frame operations. The main NeuroCore app owns and saves its own learning state. This is
+local Android IPC, not a cloud URL. The live microphone route and teacher/learner audio are wired to
+these methods in source; build and device verification remain pending. See
+[NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
 
 ### Current training path
 
