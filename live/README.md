@@ -8,6 +8,10 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 ## Current implementation
 
 - Separate Android module: `:live`.
+- Intended use: open the main NeuroCore app, start its brain, then use its **Перейти в NeuroCore Live** button (or switch to Live manually).
+- NeuroCore Live owns one app-wide Messenger connection from startup; the same bound brain service is reused across Home, Calls, and Learning tabs.
+- Leaving Live only unbinds its client. It does not stop the main NeuroCore foreground service or delete/reset the brain's saved state.
+- The `LINK_START_BRAIN` attach action preserves the main app's existing microphone/self-speech state instead of resetting it.
 - Modern bottom navigation: Home, Calls, History, Learning, More.
 - Organized landing page with quick access to the main sections.
 - Call-room UI with two animated speaker orbs.
