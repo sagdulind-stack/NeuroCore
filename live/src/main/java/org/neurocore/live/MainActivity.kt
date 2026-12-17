@@ -884,7 +884,7 @@ private fun ProviderCredentialsCard() {
                 Text("Подтверждаю: endpoint учителя бесплатный, без платного fallback", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Switch(checked = teacherFreeConfirmed, onCheckedChange = { teacherFreeConfirmed = it })
             }
-            PlaybackSwitch("Разрешить платный режим главного учителя", teacherPaidMode) { teacherPaidMode = it }
+            PlaybackSwitch("Разрешить платный режим главного учителя", teacherPaidMode) { enabled -> teacherPaidMode = enabled; if (enabled) teacherFreeConfirmed = false }
             if (teacherPaidMode) {
                 OutlinedTextField(teacherPaidBudget, { teacherPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Лимит расходов у провайдера в день (например, 2.00 USD)") }, singleLine = true)
                 Text("Платный режим будет разрешён только после сохранения этого переключателя и лимита. Для реальной защиты от перерасхода такой же жёсткий лимит нужно включить в панели самого провайдера: произвольный API не гарантирует, что приложение сможет остановить уже выполняющийся запрос.", color = Color(0xFFFFC56D), fontSize = 10.sp)
@@ -897,7 +897,7 @@ private fun ProviderCredentialsCard() {
                 Text("Подтверждаю: Gemini API project имеет Free tier, Cloud Billing не включён", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Switch(checked = geminiFreeConfirmed, onCheckedChange = { geminiFreeConfirmed = it })
             }
-            PlaybackSwitch("Разрешить платный режим Gemini", geminiPaidMode) { geminiPaidMode = it }
+            PlaybackSwitch("Разрешить платный режим Gemini", geminiPaidMode) { enabled -> geminiPaidMode = enabled; if (enabled) geminiFreeConfirmed = false }
             if (geminiPaidMode) {
                 OutlinedTextField(geminiPaidBudget, { geminiPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Лимит расходов Gemini у Google в день (например, 2.00 USD)") }, singleLine = true)
                 Text("Для платного Gemini Cloud Billing должен быть включён владельцем проекта. Перед продолжением приложение потребует явного подтверждения. Жёсткий бюджет нужно отдельно установить в Google Cloud; локальное поле само по себе не является биллинговым ограничителем.", color = Color(0xFFFFC56D), fontSize = 10.sp)
