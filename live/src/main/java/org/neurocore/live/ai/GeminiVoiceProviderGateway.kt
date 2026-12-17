@@ -185,7 +185,9 @@ class GeminiVoiceProviderGateway(
                     val responseText = it.body?.string().orEmpty()
                     if (!it.isSuccessful) {
                         val quota = isQuotaFailure(it.code, responseText)
-                        if (quota) {
+                        val modelUnavailable = it.code == 404 || (responseText.contains("model", true) &&
+                            (responseText.contains("not found", true) || responseText.contains("not supported", true)))
+                        if (quota || modelUnavailable) {
                             ttsModelIndex = (ttsModelIndex + 1) % models.size
                             speakWithNextFreeModel(request, listener, attempt + 1)
                         } else {
