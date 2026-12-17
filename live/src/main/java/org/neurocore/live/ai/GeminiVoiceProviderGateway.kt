@@ -193,10 +193,17 @@ class GeminiVoiceProviderGateway(
         }
         val model = models[(ttsModelIndex + attempt) % models.size]
         val endpoint = geminiBaseUrl().trimEnd('/') +
-            "/v1beta/models/$model:generateContent"
+            "/v1beta/models/$model:streamGenerateContent?alt=sse"
         val body = JSONObject()
             .put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", request.textToSpeak)))
+                JSONObject().put("parts", JSONArray().put(
+                    JSONObject()
+                        .put("text", request.textToSpeak)
+                        .put("speech_metadata", JSONObject().put(
+                            "style",
+                            "Speak in Russian with a warm, friendly, clear teacher's voice. Preserve the exact wording and meaning. Do not add or omit any words."
+                        ))
+                ))
             ))
             .put("generationConfig", JSONObject()
                 .put("responseModalities", JSONArray().put("AUDIO"))
@@ -218,17 +225,18 @@ class GeminiVoiceProviderGateway(
             .build()
 
         http.newCall(httpRequest).enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: IOException) {
-                listener.onFailure("Сеть Gemini TTS: ${e.message}", false)
+            override fun onFailure(call: okhttp3.Call, error: IOException) {
+                listener.onFailure("Сеть Gemini TTS: ${error.message}", false)
             }
 
             override fun onResponse(call: okhttp3.Call, response: Response) {
                 response.use {
-                    val responseText = it.body?.string().orEmpty()
                     if (!it.isSuccessful) {
+                        val responseText = it.body?.string().orEmpty()
                         val quota = isQuotaFailure(it.code, responseText)
-                        val modelUnavailable = it.code == 404 || (responseText.contains("model", true) &&
-                            (responseText.contains("not found", true) || responseText.contains("not supported", true)))
+                        val modelUnavailable = it.code == 404 ||
+                            (responseText.contains("model", true) &&
+                                (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
                             speakWithNextFreeModel(request, listener, attempt + 1)
                         } else {
@@ -237,25 +245,34 @@ class GeminiVoiceProviderGateway(
                         return
                     }
                     try {
-                        val root = JSONObject(responseText)
-                        val parts = root.getJSONArray("candidates")
-                            .getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                        val reader = it.body?.charStream()?.buffered()
+                            ?: throw IOException("Gemini TTS вернул пустой поток")
                         var emitted = false
-                        for (index in 0 until parts.length()) {
-                            val inline = parts.getJSONObject(index).optJSONObject("inlineData") ?: continue
-                            val mime = inline.optString("mimeType")
-                            val bytes = Base64.decode(inline.getString("data"), Base64.DEFAULT)
-                            if (bytes.isNotEmpty()) {
-                                val pcm = stripWavHeaderIfPresent(bytes, mime)
-                                listener.onAudioChunk(pcm, 24_000, 1)
-                                emitted = true
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (!line.startsWith("data:")) continue
+                            val payload = line.removePrefix("data:").trim()
+                            if (payload.isBlank() || payload == "[DONE]") continue
+                            val root = JSONObject(payload)
+                            val candidates = root.optJSONArray("candidates") ?: continue
+                            if (candidates.length() == 0) continue
+                            val parts = candidates.getJSONObject(0)
+                                .optJSONObject("content")?.optJSONArray("parts") ?: continue
+                            for (index in 0 until parts.length()) {
+                                val inline = parts.getJSONObject(index).optJSONObject("inlineData") ?: continue
+                                val bytes = Base64.decode(inline.optString("data"), Base64.DEFAULT)
+                                if (bytes.isNotEmpty()) {
+                                    // streamGenerateContent yields raw PCM chunks; no WAV header is expected.
+                                    listener.onAudioChunk(bytes, 24_000, 1)
+                                    emitted = true
+                                }
                             }
                         }
                         if (!emitted) throw IOException("Gemini TTS не вернул аудиоданные")
                         ttsModelIndex = models.indexOf(model).coerceAtLeast(0)
                         listener.onCompleted()
                     } catch (error: Exception) {
-                        listener.onFailure("Не удалось разобрать Gemini TTS: ${error.message}", false)
+                        listener.onFailure("Не удалось обработать поток Gemini TTS: ${error.message}", false)
                     }
                 }
             }
