@@ -911,6 +911,15 @@ private fun ProviderCredentialsCard() {
                         if (teacherPartiallyConfigured && !teacherConfigured) {
                             throw IllegalStateException("Для профиля учителя заполни URL, API-ключ и ID модели.")
                         }
+                        if (teacherConfigured && teacherPaidMode && (teacherPaidBudget.toDoubleOrNull() ?: 0.0) <= 0.0) {
+                            throw IllegalStateException("Для платного учителя укажи положительный дневной лимит расходов у провайдера.")
+                        }
+                        if (geminiPaidMode && (geminiPaidBudget.toDoubleOrNull() ?: 0.0) <= 0.0) {
+                            throw IllegalStateException("Для платного Gemini укажи положительный дневной лимит расходов в Google Cloud.")
+                        }
+                        if (geminiKey.isNotBlank() && !geminiUrl.trim().startsWith("https://")) {
+                            throw IllegalStateException("Gemini API URL должен использовать HTTPS.")
+                        }
                         store.put("gemini_url", geminiUrl.trim())
                         store.put("gemini_key", geminiKey.trim())
                         store.put("gemini_free_confirmed", geminiFreeConfirmed.toString())
