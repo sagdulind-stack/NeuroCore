@@ -72,3 +72,8 @@ See [REGISTRATION_APPROVAL_WORKFLOW.md](docs/REGISTRATION_APPROVAL_WORKFLOW.md) 
 ## Local connection to the main NeuroCore app
 
 NeuroCore Live includes a local NeuroCore Link client. When the Calls screen opens, it looks for the separately installed `org.neurocore.app`, starts its foreground brain service, and binds through a signature-protected Messenger interface. The client exposes status, text-teaching and audio-frame operations. The main NeuroCore app owns and saves its own learning state. This is local Android IPC, not a cloud URL. The current call microphone/audio routing is not yet wired to these methods, and the connection has not been runtime-tested. See [NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
+
+
+### Current training path
+
+The Learning screen now has a manual supervised-training console. Enter a context/question and the expected continuation; NeuroCore Live sends the pair through NeuroCore Link to the main app's native association learner, then the native text generator can be queried with a prompt. This is a genuine learning path using the existing NeuroCore core. It does not imply general language understanding or a connected ChatGPT voice teacher. Real call transport, provider authentication, live teacher transcript/audio ingestion, and microphone routing remain unimplemented and require provider configuration plus device testing.
