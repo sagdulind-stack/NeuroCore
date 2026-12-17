@@ -70,6 +70,10 @@ class LiveLessonSession(
             onStatus("Нужно разрешение на микрофон")
             return false
         }
+        if (!sendMicToTeacher && !sendMicToBrain) {
+            onStatus("Сначала выбери, кому передавать микрофон: ChatGPT, NeuroCore или обоим.")
+            return false
+        }
         val minimum = AudioRecord.getMinBufferSize(INPUT_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minimum <= 0) {
             onStatus("Устройство не поддерживает запись PCM 16 кГц")
@@ -96,6 +100,7 @@ class LiveLessonSession(
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val buffer = ByteArray(FRAME_BYTES)
+            var silentSamples = 0
             try {
                 while (running.get()) {
                     if (paused.get()) {
@@ -109,6 +114,23 @@ class LiveLessonSession(
                             sendToGemini = sendMicToTeacher,
                             sendToNeuroCore = sendMicToBrain
                         )
+                        var peak = 0
+                        var offset = 0
+                        while (offset + 1 < read) {
+                            val sample = ((buffer[offset + 1].toInt() shl 8) or
+                                (buffer[offset].toInt() and 0xff)).toShort().toInt()
+                            peak = maxOf(peak, kotlin.math.abs(sample))
+                            offset += 2
+                        }
+                        if (peak < SILENCE_PEAK_THRESHOLD) {
+                            silentSamples += read / 2
+                            if (silentSamples >= INPUT_RATE / 2) {
+                                coordinator.onUserUtteranceFinished(sendToNeuroCore = sendMicToBrain)
+                                silentSamples = 0
+                            }
+                        } else {
+                            silentSamples = 0
+                        }
                     }
                 }
             } catch (error: Exception) {
@@ -189,6 +211,7 @@ class LiveLessonSession(
     companion object {
         private const val INPUT_RATE = 16_000
         private const val FRAME_BYTES = 640
+        private const val SILENCE_PEAK_THRESHOLD = 350
     }
 }
 
