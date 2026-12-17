@@ -23,7 +23,9 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Only the owner can create/start calls, invite or remove friends, end calls, and change shared
   platform or NeuroCore settings.
 - New registrations require the owner's approval before becoming friend accounts.
-- Registration requests trigger an email notification to the owner's configured address.
+- Every registration request appears in the owner's in-app Requests queue and triggers an email notification for the same backend request.
+- The email's secure review link opens a protected web page where the owner can choose FRIEND, reject, or initiate a separate protected OWNER transfer; the Android app offers the same review choices.
+- Decisions from email review and the app update one shared backend record and synchronize across both surfaces.
 - The app includes a registration-requests management screen foundation for owner review.
 - Normal approval grants `FRIEND`; rejection denies access. `OWNER` is a separate protected ownership-transfer flow and cannot create multiple owners.
 - Approved friends may accept the owner's invitation and participate in the call with NeuroCore.
@@ -35,7 +37,7 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 ## What is not connected yet
 
 The current screens are UI foundations. They do not yet provide real registration, authentication,
-live owner-reviewed registration requests, email delivery, approval/rejection API, server-side owner verification,
+live synchronized request queue, email delivery, protected email review page, approval/rejection API, server-side owner verification,
 invitations, room creation, cloud history, provider catalog
 discovery, live quota verification, secure credential storage, or real-time audio transport.
 
