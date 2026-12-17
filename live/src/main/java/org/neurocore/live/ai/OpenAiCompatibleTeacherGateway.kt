@@ -42,7 +42,10 @@ class OpenAiCompatibleTeacherGateway(
             )))
             return
         }
-        val endpoint = normalizeChatCompletionsUrl(baseUrl)
+        val endpoint = runCatching { normalizeChatCompletionsUrl(baseUrl) }.getOrElse {
+            callback(Result.failure(it))
+            return
+        }
         val system = """
 Ты — единственный главный учитель NeuroCore. Твоя задача — обучать самостоятельный искусственный мозг NeuroCore, а не просто вести обычную беседу.
 Ты единственный принимаешь педагогические решения: определяешь цель урока, объясняешь, задаёшь вопросы, исправляешь ошибки, оцениваешь ответ и выбираешь следующий шаг.
@@ -64,9 +67,7 @@ Gemini — только голосовой посредник: он распоз
 
         val body = JSONObject()
             .put("model", model)
-            .put("temperature", 0.4)
             .put("messages", messages)
-            .put("response_format", JSONObject().put("type", "json_object"))
             .toString()
             .toRequestBody(JSON_MEDIA_TYPE)
         val request = Request.Builder()
