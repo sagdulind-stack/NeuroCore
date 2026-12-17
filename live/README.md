@@ -19,9 +19,19 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Pause/resume and disconnect controls.
 - Camera permission flow and local CameraX preview with explicit on/off controls.
 - Global AI playback mute; playback policy is separate from capture and learning.
-- A provider-neutral `TeacherVoiceCoordinator` coordinates final learner transcripts, ChatGPT-authored
-  teaching decisions, Gemini speech rendering, and transient audio delivery to NeuroCore.
-- Gemini is not allowed to choose lessons, grade the learner, or take over when ChatGPT is unavailable.
+- A connected source-level call pipeline captures microphone PCM, obtains final transcripts from
+  Gemini Live, sends them to the primary teacher endpoint, streams teacher-authored text through
+  Gemini TTS using Fenrir, and plays the returned audio.
+- Teacher decisions contain a separate task for the native NeuroCore brain. Live sends supervised
+  text examples through NeuroCore Link, asks the brain's own generator for an answer, and returns
+  that generated answer to the primary teacher for evaluation.
+- Gemini is not allowed to choose lessons, grade the learner, or take over when the primary teacher is unavailable.
+- Gemini transcription and TTS use a fixed allowlist with automatic fallback on quota/model-unavailable
+  errors. Paid model fallback is blocked; the owner must confirm the Gemini project has Free-tier
+  access and Cloud Billing is disabled.
+- The teacher gateway uses an OpenAI Chat-Completions-compatible endpoint supplied by the user.
+  The official `api.openai.com` endpoint is blocked in strict free mode because OpenAI API usage
+  is billed separately from ChatGPT subscriptions.
 - Owner-only platform control and friend/guest permissions documented under `live/docs/`.
 
 ## Ownership and friends
@@ -50,13 +60,15 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - NeuroCore remains an independent learner and owns its learning mechanism and durable learned state.
 - The role contract is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceArchitecture.kt`.
 - The orchestration pipeline is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceCoordinator.kt`.
-  It forwards transient learner audio to Gemini and NeuroCore, sends final transcripts to the primary
-  teacher, and routes teacher-approved speech audio to NeuroCore and the output mixer.
-- `NeuroCoreLinkAudioAdapter.kt` converts transient interleaved PCM16 to 16 kHz mono frames of at
-  most 320 samples and forwards learner/teacher audio through the existing NeuroCore Link service.
-- The coordinator uses injected provider interfaces. Actual ChatGPT/Gemini provider adapters,
-  credential handling, live transport, audio capture/mixing, and device verification are not yet
-  connected; the presence of the coordinator does not mean a real provider call is operational.
+  It forwards transient learner audio, submits final Gemini transcripts to the teacher, executes only
+  teacher-authored decisions, and sends the brain's native generated response back for evaluation.
+- `OpenAiCompatibleTeacherGateway.kt` calls the configured chat-completions-compatible teacher endpoint.
+- `GeminiVoiceProviderGateway.kt` uses Gemini Live WebSocket transcription and streamed Gemini TTS.
+- `LiveLessonSession.kt` captures PCM through Android AudioRecord and plays streamed TTS through AudioTrack.
+- `NeuroCoreLinkAudioAdapter.kt` converts PCM16 to 16 kHz mono frames of at most 320 samples and
+  uses the main app's existing text-teaching, text-generation, and audio-frame IPC messages.
+- Provider credentials and lesson text history are encrypted locally with Android Keystore.
+- This is source-level integration only; no build or end-to-end device test has been run yet.
 
 ## Camera, video, and sound controls
 
@@ -65,26 +77,29 @@ a remote video call: room signaling, WebRTC media transport, remote participant 
 Gemini JPEG frame forwarding are still outstanding. Gemini Live's documented video input is
 frame-based at approximately 1 FPS, not a full high-frame-rate video stream.
 
-The global AI mute is a playback policy control. The real audio mixer must apply
-`CallAudioPolicy` so muting playback never disables microphone capture, transcription, or
-NeuroCore learning.
+The Gemini teacher-audio playback switch is connected to the current AudioTrack output. The
+separate ChatGPT and NeuroCore playback switches are still UI policy controls; ChatGPT currently
+returns text and NeuroCore's independent speech output is not yet exposed over the local IPC protocol.
 
 ## What is not connected yet
 
-The current screens are UI foundations. They do not yet provide real registration, authentication,
-live synchronized request queue, email delivery, protected email review page, approval/rejection API,
-server-side owner verification, invitations, room creation, cloud history, provider catalog discovery,
-live quota verification, secure credential storage, actual ChatGPT/Gemini adapters, or real-time
-audio transport.
+The current screens do not yet provide production registration/authentication, a live synchronized
+request queue, email delivery, protected email review, approval/rejection API, server-side owner
+verification, invitations, room creation, cloud history sync, or remote room/video transport.
+Gemini model catalog discovery and local encrypted provider storage are implemented in source, but
+free-tier eligibility is not exposed as a reliable API field; the owner must verify the project's
+Free tier and keep Cloud Billing disabled.
 
 The backend must be authoritative for all permissions. A regular user must not be able to create
 calls or invite people by modifying the app or sending a forged client request.
 
 ## Free-only model policy
 
-- Only provider-confirmed free models are eligible.
+- Only the hardcoded allowlisted Gemini Live transcription and Gemini TTS model families are tried.
+- The model catalog is checked before Live transcription; unavailable models are skipped.
+- Gemini TTS models are tried in order and the next allowlisted model is used after quota or model-unavailable errors.
+- The user must confirm the Gemini API project is on the Free tier with Cloud Billing disabled. The API does not expose a reliable billing-tier flag to the app.
 - Trial credits and unknown billing status do not count as free.
-- Only models supporting the required real-time audio transport may be used for a live call.
 - Paid models and paid fallback routes are never allowed.
 - When all configured free real-time voice models report quota exhaustion, stop the call, explain
   the reason to the user and NeuroCore, and preserve the conversation state.
@@ -116,10 +131,9 @@ the connection has not been runtime-tested. See [NEUROCORE_LINK.md](docs/NEUROCO
 
 ### Current training path
 
-The Learning screen has a manual supervised-training console. Enter a context/question and the
-expected continuation; NeuroCore Live sends the pair through NeuroCore Link to the main app's native
-association learner, then the native text generator can be queried with a prompt. This is a genuine
-learning path using the existing NeuroCore core. It does not imply general language understanding
-or a connected ChatGPT voice teacher. Real call transport, provider authentication, live teacher
-transcript/audio ingestion, and microphone routing remain unimplemented and require provider
-configuration plus device testing.
+The Learning screen retains the manual supervised-training console. In addition, the Calls flow
+automatically sends teacher-approved learning examples to the native association learner and asks
+the brain to generate its own response. The teacher then evaluates that response and provides the
+next correction or task. This is a genuine closed-loop source integration using the existing
+NeuroCore core; it does not imply general language understanding. Provider configuration, build,
+quota tests, and device verification are still required.
