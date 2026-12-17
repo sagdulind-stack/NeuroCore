@@ -24,6 +24,8 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
   platform or NeuroCore settings.
 - New registrations require the owner's approval before becoming friend accounts.
 - Registration requests trigger an email notification to the owner's configured address.
+- The app includes a registration-requests management screen foundation for owner review.
+- Normal approval grants `FRIEND`; rejection denies access. `OWNER` is a separate protected ownership-transfer flow and cannot create multiple owners.
 - Approved friends may accept the owner's invitation and participate in the call with NeuroCore.
 - Friends cannot create calls, invite people, manage participants, edit shared state, or administer
   NeuroCore, provider settings, or platform memory.
@@ -33,7 +35,7 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 ## What is not connected yet
 
 The current screens are UI foundations. They do not yet provide real registration, authentication,
-owner-reviewed registration requests and email notifications, server-side owner verification,
+live owner-reviewed registration requests, email delivery, approval/rejection API, server-side owner verification,
 invitations, room creation, cloud history, provider catalog
 discovery, live quota verification, secure credential storage, or real-time audio transport.
 
@@ -61,3 +63,5 @@ or committed to GitHub.
 
 Do not run Gradle, CMake, NDK, APK, AAB, or other compilation/build commands until the project
 owner explicitly authorizes a build.
+
+See [REGISTRATION_APPROVAL_WORKFLOW.md](docs/REGISTRATION_APPROVAL_WORKFLOW.md) for the detailed review and role-assignment rules.
