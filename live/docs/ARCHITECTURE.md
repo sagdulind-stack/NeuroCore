@@ -75,3 +75,29 @@ The Android main app owns the brain process and durable learned state. NeuroCore
 The Learning screen can submit supervised text pairs (context/question -> expected continuation) through NeuroCore Link and query the native association-based text generator. NeuroCore owns the learned state and commits it with BrainStateStore. This is the current usable teaching path once the apps are built, installed, and signed compatibly.
 
 This is not yet a full real-time teacher/student call. The Calls screen has no connected ChatGPT provider, no real room transport, and no active microphone/audio routing into the link. A provider adapter and transcript/audio event stream must be added before claiming ChatGPT is speaking directly to the student. The acoustic pipeline learns sound patterns but is not, by itself, general speech recognition.
+
+
+## Primary teacher and Gemini voice assistant
+
+The intended authority hierarchy is strict:
+- ChatGPT is the sole primary teacher. It chooses lesson goals, explanations, questions,
+  corrections, assessment, and next teaching steps.
+- Gemini Live is a bounded voice assistant. It captures user speech and audio events and
+  renders/speaks text supplied by the primary teacher. It does not independently teach,
+  grade, or decide the curriculum.
+- NeuroCore remains the learner and owns its learning mechanism and durable learned state.
+
+The call coordinator sends the primary teacher's decisions to the voice assistant as bounded
+speech-execution requests. User speech/transcription and permitted audio frames may be relayed
+to the primary teacher and NeuroCore. Gemini's own generated interpretation is evidence for
+the coordinator, not an authoritative teaching decision. The Gemini session must receive the
+role system instruction defined in `ai/GeminiVoiceRolePolicy`.
+
+If ChatGPT is unavailable, the lesson pauses. Gemini must not take over as teacher. The app
+must clearly report the primary-teacher outage and preserve the lesson state.
+
+This is an authority contract and source-level foundation, not a connected provider integration.
+The ChatGPT API adapter, Gemini Live transport, secure credential handling, streaming PCM
+processor, microphone capture, playback, and end-to-end device tests remain to be implemented.
+A ChatGPT API key is separate from a ChatGPT subscription; do not assume subscription access
+provides API usage. Never embed provider secrets in the APK or repository.
