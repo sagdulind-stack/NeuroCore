@@ -2,7 +2,6 @@ package org.neurocore.live.ai
 
 import org.neurocore.live.NeuroCoreLinkClient
 import kotlin.math.floor
-import kotlin.math.roundToInt
 
 /**
  * Bridges provider PCM16 audio to NeuroCore Link's 16 kHz mono FloatArray protocol.
