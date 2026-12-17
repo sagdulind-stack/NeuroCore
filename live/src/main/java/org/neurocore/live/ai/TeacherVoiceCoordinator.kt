@@ -255,6 +255,22 @@ class TeacherVoiceCoordinator(
 
             override fun onFailure(reason: String, quotaExhausted: Boolean) {
                 if (!canProcess()) return
+                // Even if speech synthesis fails, do not discard the teacher's written lesson task.
+                // The native brain still receives the text example and attempts its own continuation.
+                if (!turn.isNeuroCoreResponse &&
+                    decision.type != TeacherDecisionType.WAIT_FOR_LEARNER
+                ) {
+                    neuroCore.onTeacherDecision(
+                        learnerText = turn.text,
+                        teacherText = decision.textForLearner,
+                        neuroCoreTask = decision.neuroCoreTask,
+                        expectedAnswer = decision.expectedAnswer
+                    ) { result ->
+                        if (result.isSuccess && result.getOrNull().isNullOrBlank()) {
+                            output.onStatus("NeuroCore получил задание, но пока не сформировал ответ.")
+                        }
+                    }
+                }
                 output.onStatus(
                     if (quotaExhausted) {
                         paused = true
