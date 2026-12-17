@@ -769,11 +769,15 @@ private fun NeuroCoreLinkPanel(client: NeuroCoreLinkClient, linkStatus: String, 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Связь с основным NeuroCore", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text(
-                "Live подключён к той же службе мозга, которую ты запускаешь в основном приложении NeuroCore. Соединение локальное и не создаёт отдельную память.",
+                "После подтверждения Live запускает и проверяет службу основного NeuroCore. Память и обучение остаются в главном приложении; вторую копию мозга Live не создаёт.",
                 color = MutedText,
                 fontSize = 12.sp
             )
-            Text(linkStatus, color = if (linkStatus.contains("установлено") || linkStatus.contains("работает")) AccentGreen else Color(0xFFFFC56D), fontSize = 12.sp)
+            Text(
+                linkStatus,
+                color = if (linkStatus.contains("установлено", true) || linkStatus.contains("подтверждён", true) || linkStatus.contains("работает", true)) AccentGreen else Color(0xFFFFC56D),
+                fontSize = 12.sp
+            )
             Button(
                 onClick = onConfirmPairing,
                 modifier = Modifier.fillMaxWidth(),
