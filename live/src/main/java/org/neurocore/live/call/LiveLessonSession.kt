@@ -50,7 +50,15 @@ class LiveLessonSession(
             override fun onGeminiAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
                 if (hearTeacher) playAudio(pcm16, sampleRateHz, channels)
             }
-            override fun onStatus(message: String) = onStatus(message)
+            override fun onStatus(message: String) {
+                onStatus(message)
+                if (message.contains("урок приостановлен", ignoreCase = true) ||
+                    message.contains("квота Gemini исчерпана", ignoreCase = true) ||
+                    message.contains("голосовой ввод остановлен", ignoreCase = true)
+                ) {
+                    haltMicrophoneCapture()
+                }
+            }
         }
     )
 
@@ -94,6 +102,7 @@ class LiveLessonSession(
         recorder = audioRecord
         paused.set(false)
         running.set(true)
+        coordinator.setTeacherAvailable(true)
         coordinator.setPaused(false)
         coordinator.startListening()
         audioRecord.startRecording()
@@ -159,6 +168,7 @@ class LiveLessonSession(
             return
         }
         paused.set(false)
+        coordinator.setTeacherAvailable(true)
         coordinator.setPaused(false)
         coordinator.startListening()
         onStatus("Урок продолжен")
@@ -172,6 +182,11 @@ class LiveLessonSession(
         recorder?.let { record -> runCatching { record.stop() } }
         recorder = null
         onStatus("Звонок завершён. Данные мозга остаются в основном NeuroCore.")
+    }
+
+    private fun haltMicrophoneCapture() {
+        running.set(false)
+        recorder?.let { record -> runCatching { record.stop() } }
     }
 
     private fun playAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
