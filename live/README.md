@@ -33,6 +33,7 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
   The app never changes FREE to PAID automatically. Each provider has a separate explicit paid-mode
   switch and requires a positive provider-side daily budget to be recorded before paid requests.
 - Teacher connection profiles can be saved and switched independently; profile metadata and API keys are encrypted through Android Keystore.
+- When the teacher endpoint is OpenRouter, the settings screen can select `openrouter/free`, which delegates each request to an available zero-priced text model from OpenRouter’s free router.
 - The settings screen can request an OpenAI-compatible `/models` catalogue and select a returned model. A zero price is marked as verified only when it comes from the trusted OpenRouter HTTPS catalogue; other endpoints remain price-unverified unless the owner checks them manually.
 - The current generic teacher adapter supports the OpenAI Chat Completions protocol. Other API protocols require a dedicated adapter and are not assumed compatible merely because a URL was entered.
 - The teacher gateway uses an OpenAI Chat-Completions-compatible endpoint supplied by the user.
