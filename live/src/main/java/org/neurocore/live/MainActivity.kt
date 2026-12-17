@@ -551,13 +551,13 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                         ) { geminiAudioMuted = it }
                         Text(
                             if (geminiAudioMuted) "Голос Gemini заглушён. Микрофон, транскрипция и обучение продолжают работать."
-                            else "Голос Gemini включён. Отдельные голосовые выходы ChatGPT и NeuroCore пока не подключены.",
+                            else "Голос Gemini включён. Отдельные голосовые выходы главного учителя и NeuroCore пока не подключены.",
                             color = MutedText,
                             fontSize = 10.sp
                         )
                     }
                 }
-                PlaybackSwitch("Голос ChatGPT (аудиовыход не подключён)", chatPlayback, enabled = false) { chatPlayback = it }
+                PlaybackSwitch("Голос главного учителя (аудиовыход не подключён)", chatPlayback, enabled = false) { chatPlayback = it }
                 PlaybackSwitch("Слышать Gemini", geminiPlayback, enabled = !geminiAudioMuted) { geminiPlayback = it }
                 PlaybackSwitch("Голос NeuroCore (аудиовыход не подключён)", neuroPlayback, enabled = false) { neuroPlayback = it }
 
