@@ -36,6 +36,18 @@ class OpenAiCompatibleTeacherGateway(
         val baseUrl = credentials.get("teacher_url")?.trim().orEmpty()
         val apiKey = credentials.get("teacher_key")?.trim().orEmpty()
         val model = credentials.get("teacher_model")?.trim().orEmpty()
+        if (credentials.get("teacher_free_confirmed") != "true") {
+            callback(Result.failure(IllegalStateException(
+                "Сначала подтверди, что endpoint учителя действительно бесплатный и не имеет платного fallback."
+            )))
+            return
+        }
+        if (baseUrl.contains("api.openai.com", ignoreCase = true)) {
+            callback(Result.failure(IllegalStateException(
+                "Официальный OpenAI API оплачивается отдельно. Он заблокирован в строгом бесплатном режиме."
+            )))
+            return
+        }
         if (baseUrl.isBlank() || apiKey.isBlank() || model.isBlank()) {
             callback(Result.failure(IllegalStateException(
                 "Заполни API URL, ключ и модель главного учителя. Бесплатный endpoint нужно указать самостоятельно."
