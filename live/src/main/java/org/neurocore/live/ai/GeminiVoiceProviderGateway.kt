@@ -439,10 +439,22 @@ class GeminiVoiceProviderGateway(
     }
 
     private fun apiKey(): String {
-        if (credentials.get("gemini_free_confirmed") != "true") {
-            throw IllegalStateException(
-                "Подтверди, что Gemini API project имеет доступ к Free tier и в нём не включён платный биллинг."
-            )
+        val billingMode = credentials.get("gemini_billing_mode")?.uppercase() ?: "FREE"
+        when (billingMode) {
+            "FREE" -> if (credentials.get("gemini_free_confirmed") != "true") {
+                throw IllegalStateException(
+                    "Подтверди, что Gemini API project имеет доступ к Free tier и в нём не включён платный биллинг."
+                )
+            }
+            "PAID" -> {
+                val dailyBudget = credentials.get("gemini_paid_budget")?.toDoubleOrNull()
+                if (credentials.get("gemini_paid_confirmed") != "true" || dailyBudget == null || dailyBudget <= 0.0) {
+                    throw IllegalStateException(
+                        "Платный режим Gemini не подтверждён: включи его вручную и укажи положительный дневной лимит расходов в Google Cloud."
+                    )
+                }
+            }
+            else -> throw IllegalStateException("Неизвестный режим оплаты Gemini: $billingMode")
         }
         return credentials.get("gemini_key")?.trim()
             ?.takeIf { it.isNotBlank() }
