@@ -886,7 +886,7 @@ private fun ProviderCredentialsCard() {
             }
             PlaybackSwitch("Разрешить платный режим главного учителя", teacherPaidMode) { enabled -> teacherPaidMode = enabled; if (enabled) teacherFreeConfirmed = false }
             if (teacherPaidMode) {
-                OutlinedTextField(teacherPaidBudget, { teacherPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Лимит расходов у провайдера в день (например, 2.00 USD)") }, singleLine = true)
+                OutlinedTextField(teacherPaidBudget, { teacherPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Дневной лимит у провайдера (число, например 2.00)") }, singleLine = true)
                 Text("Платный режим будет разрешён только после сохранения этого переключателя и лимита. Для реальной защиты от перерасхода такой же жёсткий лимит нужно включить в панели самого провайдера: произвольный API не гарантирует, что приложение сможет остановить уже выполняющийся запрос.", color = Color(0xFFFFC56D), fontSize = 10.sp)
             }
 
@@ -899,7 +899,7 @@ private fun ProviderCredentialsCard() {
             }
             PlaybackSwitch("Разрешить платный режим Gemini", geminiPaidMode) { enabled -> geminiPaidMode = enabled; if (enabled) geminiFreeConfirmed = false }
             if (geminiPaidMode) {
-                OutlinedTextField(geminiPaidBudget, { geminiPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Лимит расходов Gemini у Google в день (например, 2.00 USD)") }, singleLine = true)
+                OutlinedTextField(geminiPaidBudget, { geminiPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Дневной лимит Gemini в Google Cloud (число, например 2.00)") }, singleLine = true)
                 Text("Для платного Gemini Cloud Billing должен быть включён владельцем проекта. Перед продолжением приложение потребует явного подтверждения. Жёсткий бюджет нужно отдельно установить в Google Cloud; локальное поле само по себе не является биллинговым ограничителем.", color = Color(0xFFFFC56D), fontSize = 10.sp)
             }
             Text("Голос Fenrir выбирается автоматически. Модели транскрипции и TTS подбираются из разрешённого списка.", color = MutedText, fontSize = 11.sp)
