@@ -145,6 +145,8 @@ private fun NeuroCoreLiveApp() {
             ) {
                 when (selectedPage) {
                     AppPage.HOME -> HomePage(
+                        neuroLinkStatus = neuroLinkStatus,
+                        neuroConnected = neuroConnected,
                         onOpenCalls = { selectedPage = AppPage.CALLS },
                         onOpenHistory = { selectedPage = AppPage.HISTORY },
                         onOpenLearning = { selectedPage = AppPage.LEARNING },
