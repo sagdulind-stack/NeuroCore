@@ -137,7 +137,15 @@ class LiveLessonSession(
         coordinator.setTeacherAvailable(true)
         coordinator.setPaused(false)
         coordinator.startListening()
-        audioRecord.startRecording()
+        try {
+            audioRecord.startRecording()
+        } catch (error: Exception) {
+            running.set(false)
+            recorder = null
+            audioRecord.release()
+            onStatus("Не удалось начать запись микрофона: ${error.message}")
+            return false
+        }
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val buffer = ByteArray(FRAME_BYTES)
@@ -261,7 +269,17 @@ class LiveLessonSession(
             audioTrack = track
             track.play()
         }
-        track.write(pcm16, 0, pcm16.size, AudioTrack.WRITE_BLOCKING)
+        try {
+            var offset = 0
+            while (offset < pcm16.size) {
+                val written = track.write(pcm16, offset, pcm16.size - offset, AudioTrack.WRITE_BLOCKING)
+                if (written <= 0) throw IllegalStateException("AudioTrack вернул код $written")
+                offset += written
+            }
+        } catch (error: Exception) {
+            onStatus("Ошибка воспроизведения Gemini: ${error.message}")
+            stopPlayback()
+        }
     }
 
     private fun stopPlayback() {
