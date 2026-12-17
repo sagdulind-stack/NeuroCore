@@ -64,6 +64,8 @@ class GeminiVoiceProviderGateway(
                                 .put("setup", JSONObject()
                                     .put("model", "models/$model")
                                     .put("inputAudioTranscription", JSONObject())
+                                    .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("TEXT")))
+                                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Only transcribe incoming speech. Do not answer, teach, grade, or generate conversational content. The separate primary teacher owns all lesson decisions."))))
                                 )
                             webSocket.send(setup.toString())
                         }
@@ -309,7 +311,7 @@ class GeminiVoiceProviderGateway(
     private companion object {
         const val SELECTED_VOICE = "Fenrir"
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-        val TRANSCRIPTION_MODELS = listOf("gemini-transcribe-live-1", "gemini-3.5-transcribe-live")
+        val TRANSCRIPTION_MODELS = listOf("gemini-3.8-live", "gemini-3.1-flash-live-preview")
         val TTS_MODELS = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     }
 }
