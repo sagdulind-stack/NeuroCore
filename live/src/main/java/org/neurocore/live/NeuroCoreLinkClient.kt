@@ -18,7 +18,8 @@ import android.os.RemoteException
  */
 class NeuroCoreLinkClient(
     context: Context,
-    private val onStatus: (String) -> Unit
+    private val onStatus: (String) -> Unit,
+    private val onGeneratedText: (String) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private var service: Messenger? = null
@@ -27,6 +28,7 @@ class NeuroCoreLinkClient(
     private val replyMessenger = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what == MSG_STATUS) {
             val data = message.data
+            data.getString(KEY_GENERATED_TEXT)?.let(onGeneratedText)
             val status = data.getString(KEY_STATUS)
                 ?: if (data.getBoolean(KEY_BRAIN_RUNNING)) "NeuroCore подключён" else "NeuroCore доступен"
             onStatus(status)
@@ -100,9 +102,18 @@ class NeuroCoreLinkClient(
         })
     }
 
-    /** Sends one short PCM-normalized frame. Call at the NeuroCore core's 16 kHz mono rate. */
+    /** Ask the on-device neural associations to continue a prompt using learned sequences. */
+    fun generateText(prompt: String, maxCharacters: Int = 240) {
+        if (prompt.isBlank()) return
+        send(MSG_GENERATE_TEXT, Bundle().apply {
+            putString(KEY_PROMPT, prompt)
+            putInt(KEY_MAX_CHARACTERS, maxCharacters.coerceIn(1, 2000))
+        })
+    }
+
+    /** Sends one short PCM-normalized frame at the core's 16 kHz mono rate. */
     fun sendAudioFrame(samples: FloatArray, count: Int = samples.size) {
-        if (count <= 0 || count > samples.size) return
+        if (count <= 0 || count > samples.size || count > 320) return
         send(MSG_AUDIO_FRAME, Bundle().apply {
             putFloatArray(KEY_AUDIO, samples.copyOf(count))
             putInt(KEY_AUDIO_COUNT, count)
@@ -144,11 +155,14 @@ class NeuroCoreLinkClient(
         private const val MSG_TEACH_TEXT = 3
         private const val MSG_AUDIO_FRAME = 4
         private const val MSG_AUDIO_UTTERANCE_END = 5
+        private const val MSG_GENERATE_TEXT = 6
         private const val KEY_BRAIN_RUNNING = "brain_running"
         private const val KEY_STATUS = "status"
         private const val KEY_PROMPT = "prompt"
         private const val KEY_TEXT = "text"
         private const val KEY_AUDIO = "audio"
         private const val KEY_AUDIO_COUNT = "audio_count"
+        private const val KEY_GENERATED_TEXT = "generated_text"
+        private const val KEY_MAX_CHARACTERS = "max_characters"
     }
 }
