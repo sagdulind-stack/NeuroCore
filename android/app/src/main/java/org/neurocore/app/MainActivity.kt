@@ -101,7 +101,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        brainRunning = BrainService.currentBrainRunning
+        micEnabled = BrainService.currentMicEnabled
+        selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
         livePaired = getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false)
+        engineStatus = NeuroCoreBridge.status()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
