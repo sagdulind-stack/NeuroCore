@@ -183,9 +183,19 @@ class TeacherVoiceCoordinator(
                     teacherAvailable = false
                     paused = true
                     gemini.stop()
-                    output.onStatus(
-                        "ChatGPT временно недоступен: ${error.message ?: "ошибка соединения"}. Урок приостановлен."
-                    )
+                    val providerError = error as? ProviderHttpException
+                    val errorText = error.message ?: "ошибка соединения"
+                    val quotaExhausted = providerError?.statusCode == 429 ||
+                        (providerError?.statusCode == 403 &&
+                            listOf("quota", "resource_exhausted", "free tier", "billing").any {
+                                errorText.contains(it, ignoreCase = true)
+                            })
+                    val status = if (quotaExhausted) {
+                        "FREE_QUOTA_EXHAUSTED:TEACHER — бесплатная квота главного учителя исчерпана. Платный режим не включён. Выбери платный режим вручную или заверши звонок."
+                    } else {
+                        "Главный учитель временно недоступен: $errorText. Это не считается исчерпанием бесплатной квоты. Урок приостановлен."
+                    }
+                    output.onStatus(status)
                 }
             )
         }
