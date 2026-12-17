@@ -59,10 +59,17 @@ NeuroCore Link is the local, on-device connection between the separately install
 - The current native pipeline can process acoustic frames and observe its learned acoustic
   representation; this does not provide general speech-to-text. Do not claim that raw
   teacher audio has been semantically understood.
-- The current Calls screen still does not have a real ChatGPT provider session, room transport,
-  or microphone/audio routing. The two speaker orbs remain presentation UI.
-- The manual Learning screen can teach and query NeuroCore through the local link, but it is
-  not yet the full teacher-student voice call. To complete that, a real teacher provider and
-  its transcript/audio event stream must be connected, then the explicit routing controls
-  must feed only the selected recipients.
-- No build or runtime test has been performed yet.
+- The Calls source now connects AudioRecord capture, explicit VAD utterance boundaries, Gemini Live
+  transcription, the configured primary-teacher endpoint, Gemini TTS, and the same NeuroCore Link
+  methods. Microphone routing sends raw audio only to the selected recipient(s).
+- Each teacher turn is sent to the main brain as a supervised text example. Live waits for the
+  service's durable-learning acknowledgement before querying the native generator. The generated
+  learner response is shown separately and returned to the teacher for evaluation.
+- The teacher can direct up to three consecutive autonomous attempts before the call waits for
+  another human turn.
+- The acoustic pipeline still does not provide general speech-to-text; semantic text learning uses
+  explicit teacher-authored pairs. The current native generator is association-based, not a
+  pretrained general-purpose language model.
+- The provider/IPC loop is source-integrated but has not been compiled or verified on a device.
+  Remote room transport, remote video, and NeuroCore's own independent speech output remain
+  separate unfinished features.
