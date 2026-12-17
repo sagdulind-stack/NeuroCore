@@ -480,9 +480,10 @@ class GeminiVoiceProviderGateway(
         const val SELECTED_VOICE = "Fenrir"
         const val MAX_PENDING_AUDIO_FRAMES = 75
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-        // The 3.1 preview is currently the first attempt because the newer 3.8 Live model
-        // has recent reports of silent realtimeInput turns; 3.8 remains the next allowlisted fallback.
-        val TRANSCRIPTION_MODELS = listOf("gemini-3.1-flash-live-preview", "gemini-3.8-live")
+        // Dedicated transcription Live models support TEXT response modality.
+        // Conversational Live models such as gemini-3.8-live accept AUDIO only,
+        // so they must not be used by this transcript-only adapter.
+        val TRANSCRIPTION_MODELS = listOf("gemini-transcribe-live-1", "gemini-3.5-transcribe-live")
         val TTS_MODELS = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     }
 }
