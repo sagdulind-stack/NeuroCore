@@ -852,7 +852,7 @@ private fun ProviderCredentialsCard() {
             OutlinedTextField(teacherModel, { value -> if (value != teacherModel) { teacherFreeConfirmed = false; teacherPaidMode = false }; teacherModel = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (обязательно)") }, singleLine = true)
             OutlinedButton(
                 onClick = { teacherModel = "openrouter/free"; teacherFreeConfirmed = true; teacherPaidMode = false },
-                enabled = teacherUrl.contains("openrouter.ai", ignoreCase = true),
+                enabled = teacherKey.isNotBlank() && runCatching { val host = java.net.URI(teacherUrl).host.orEmpty().lowercase(); host == "openrouter.ai" || host.endsWith(".openrouter.ai") }.getOrDefault(false),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Автоматически выбирать бесплатную модель OpenRouter") }
             Button(
