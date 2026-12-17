@@ -24,10 +24,13 @@ platform.
    name, verified email, provider, and request time. Never include passwords, OAuth access tokens,
    refresh tokens, or provider secrets.
 5. The owner reviews the request in an authenticated owner-only approval screen and chooses
-   approve or reject. A notification email may link to this screen, but opening the email alone
-   must not approve the request.
-6. On approval, the account becomes an ordinary `FRIEND` account. On rejection, it remains
-   denied and cannot sign in to protected app features.
+   approve as `FRIEND` or reject. A request must not be able to self-select its role. A separate
+   `OWNER` option, if exposed in the review UI, must start a protected ownership-transfer flow;
+   it must never create a second owner. A notification email may link to the review screen, but
+   opening the email alone must not approve the request.
+6. On normal approval, the account becomes an ordinary `FRIEND` account. On rejection, it remains
+   denied and cannot sign in to protected app features. Transferring `OWNER` is a separate,
+   re-authenticated, audited operation that atomically replaces the single existing owner.
 
 Pending users must not be able to create calls, join calls, access other users' data, or invoke
 platform APIs. Add rate limits and abuse protection to registration and notification delivery.
@@ -111,3 +114,6 @@ Users can read only their own private history by default. Call participants can 
 conversation data explicitly shared within that call. Platform ownership does not automatically
 grant unrestricted access to every user's private history. Friends cannot browse each other's
 private history.
+
+
+See [REGISTRATION_APPROVAL_WORKFLOW.md](REGISTRATION_APPROVAL_WORKFLOW.md) for the request queue, owner email notification, role review, and protected ownership-transfer contract.
