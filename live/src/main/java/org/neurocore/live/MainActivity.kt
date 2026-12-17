@@ -377,6 +377,7 @@ private fun RegistrationRequestsPage() {
             "Выбор роли",
             "При одобрении выбирается FRIEND — обычный приглашённый пользователь. OWNER доступен только как отдельная защищённая передача единственного владения платформой; обычное одобрение не может создать второго владельца."
         )
+        RegistrationRolePreview()
         InfoCard(
             "Защита",
             "Решение сохраняется на сервере. Письмо не одобряет заявку само по себе, а кнопки приложения не заменяют серверную проверку прав. Ожидающие заявки не получают доступ к звонкам."
@@ -387,6 +388,46 @@ private fun RegistrationRequestsPage() {
         )
     }
     Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun RegistrationRolePreview() {
+    var selectedRole by remember { mutableStateOf("FRIEND") }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Предпросмотр выбора роли", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Для заявки после подключения серверной очереди:", color = MutedText, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedRole == "FRIEND",
+                    onClick = { selectedRole = "FRIEND" },
+                    label = { Text("FRIEND") }
+                )
+                FilterChip(
+                    selected = selectedRole == "OWNER",
+                    onClick = { selectedRole = "OWNER" },
+                    label = { Text("OWNER · передача") }
+                )
+            }
+            Text(
+                if (selectedRole == "FRIEND")
+                    "Обычное одобрение: пользователь станет другом и сможет входить только по приглашению."
+                else
+                    "Передача владения: отдельное повторное подтверждение текущего владельца. Второй OWNER создан не будет.",
+                color = MutedText,
+                fontSize = 11.sp
+            )
+            Text(
+                "Это только интерактивный макет выбора. Решение пока не отправляется и не сохраняется: серверная очередь ещё не подключена.",
+                color = Color(0xFFFFC56D),
+                fontSize = 10.sp
+            )
+        }
+    }
 }
 
 @Composable
