@@ -1,6 +1,5 @@
 package org.neurocore.live
 
-import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,8 +11,6 @@ import androidx.camera.view.PreviewView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -77,22 +74,6 @@ private val MutedText = Color(0xFF9CAAC0)
 private val AccentBlue = Color(0xFF3988F5)
 private val AccentGreen = Color(0xFF16A477)
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val pairingRequested = intent?.action == ACTION_PAIR_REQUEST
-        setContent {
-            MaterialTheme {
-                NeuroCoreLiveApp(pairingRequested)
-            }
-        }
-    }
-
-    companion object {
-        const val ACTION_PAIR_REQUEST = "org.neurocore.live.action.PAIR_REQUEST"
-    }
-}
-
 private enum class AppPage(val title: String, val shortTitle: String) {
     HOME("Главная", "Домой"),
     CALLS("Звонки", "Звонки"),
@@ -110,7 +91,8 @@ private enum class MicRoute(val title: String) {
 }
 
 @Composable
-private fun NeuroCoreLiveApp(pairingRequested: Boolean) {
+fun NeuroCoreLiveScreen() {
+    val pairingRequested = false
     var selectedPage by remember { mutableStateOf(AppPage.HOME) }
     val context = LocalContext.current
     var neuroLinkStatus by remember {
