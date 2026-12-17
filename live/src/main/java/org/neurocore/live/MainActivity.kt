@@ -21,14 +21,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,15 +51,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private val PageBackground = Color(0xFF090D16)
+private val PanelBackground = Color(0xFF151D2B)
+private val MutedText = Color(0xFF9CAAC0)
+private val AccentBlue = Color(0xFF3988F5)
+private val AccentGreen = Color(0xFF16A477)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                NeuroCoreLiveScreen()
+                NeuroCoreLiveApp()
             }
         }
     }
+}
+
+private enum class AppPage(val title: String, val shortTitle: String) {
+    HOME("Главная", "Домой"),
+    CALLS("Звонки", "Звонки"),
+    HISTORY("История", "История"),
+    LEARNING("Обучение", "Учёба"),
+    SETTINGS("Настройки", "Ещё")
 }
 
 private enum class MicRoute(val title: String) {
@@ -65,155 +84,268 @@ private enum class MicRoute(val title: String) {
 }
 
 @Composable
-private fun NeuroCoreLiveScreen() {
-    var micRoute by remember { mutableStateOf(MicRoute.MUTED) }
-    var chatGptPlayback by remember { mutableStateOf(true) }
-    var neuroCorePlayback by remember { mutableStateOf(true) }
-    var callPaused by remember { mutableStateOf(false) }
-    var activeSpeaker by remember { mutableStateOf("Никто не говорит") }
+private fun NeuroCoreLiveApp() {
+    var selectedPage by remember { mutableStateOf(AppPage.HOME) }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Color(0xFF090D16)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "NeuroCore Live",
-                color = Color.White,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (callPaused) "Звонок приостановлен" else "Комната совместного обучения",
-                color = Color(0xFF9CAAC0),
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(38.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SpeakerOrb(
-                    title = "ChatGPT",
-                    subtitle = "Голосовой учитель",
-                    color = Color(0xFF3988F5),
-                    speaking = !callPaused && activeSpeaker == "ChatGPT"
-                )
-                SpeakerOrb(
-                    title = "NeuroCore",
-                    subtitle = "Своя нейросеть",
-                    color = Color(0xFF16A477),
-                    speaking = !callPaused && activeSpeaker == "NeuroCore"
-                )
-            }
-
-            Spacer(Modifier.height(22.dp))
-            Text(
-                text = "Демонстрация состояний — голосовое соединение ещё не подключено",
-                color = Color(0xFFFFC56D),
-                fontSize = 11.sp
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { activeSpeaker = "ChatGPT" }) {
-                    Text("Тест: ChatGPT")
-                }
-                OutlinedButton(onClick = { activeSpeaker = "NeuroCore" }) {
-                    Text("Тест: NeuroCore")
-                }
-            }
-            TextButtonLike(
-                text = "Сбросить активного говорящего",
-                onClick = { activeSpeaker = "Никто не говорит" }
-            )
-
-            Spacer(Modifier.weight(1f))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF151D2B))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Панель звонка",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text("Кому передавать звук микрофона", color = Color(0xFFB8C4D6), fontSize = 13.sp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        MicRoute.entries.forEach { route ->
-                            FilterChip(
-                                selected = micRoute == route,
-                                onClick = { micRoute = route },
-                                label = { Text(route.title, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                    PlaybackSwitch(
-                        title = "Слышать ChatGPT",
-                        checked = chatGptPlayback,
-                        onCheckedChange = { chatGptPlayback = it }
-                    )
-                    PlaybackSwitch(
-                        title = "Слышать NeuroCore",
-                        checked = neuroCorePlayback,
-                        onCheckedChange = { neuroCorePlayback = it }
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            modifier = Modifier.weight(1f),
-                            onClick = { callPaused = !callPaused }
-                        ) {
-                            Text(if (callPaused) "Вернуться в звонок" else "Пауза")
-                        }
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                callPaused = true
-                                micRoute = MicRoute.MUTED
-                                activeSpeaker = "Никто не говорит"
-                            }
-                        ) {
-                            Text("Отключиться")
-                        }
+    Surface(modifier = Modifier.fillMaxSize(), color = PageBackground) {
+        Scaffold(
+            containerColor = PageBackground,
+            bottomBar = {
+                NavigationBar(containerColor = Color(0xFF111927)) {
+                    AppPage.entries.forEach { page ->
+                        NavigationBarItem(
+                            selected = selectedPage == page,
+                            onClick = { selectedPage = page },
+                            icon = { Text(page.shortTitle.take(1), fontWeight = FontWeight.Bold) },
+                            label = { Text(page.shortTitle, fontSize = 10.sp) }
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Пока работает только макет управления. Реальные микрофоны, API и фоновый звонок будут подключены отдельными этапами.",
-                color = Color(0xFF8290A5),
-                fontSize = 11.sp
-            )
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                when (selectedPage) {
+                    AppPage.HOME -> HomePage(
+                        onOpenCalls = { selectedPage = AppPage.CALLS },
+                        onOpenHistory = { selectedPage = AppPage.HISTORY },
+                        onOpenLearning = { selectedPage = AppPage.LEARNING },
+                        onOpenSettings = { selectedPage = AppPage.SETTINGS }
+                    )
+                    AppPage.CALLS -> CallsPage()
+                    AppPage.HISTORY -> HistoryPage()
+                    AppPage.LEARNING -> LearningPage()
+                    AppPage.SETTINGS -> SettingsPage()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SpeakerOrb(
-    title: String,
-    subtitle: String,
-    color: Color,
-    speaking: Boolean
+private fun PageHeader(title: String, subtitle: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = MutedText, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun HomePage(
+    onOpenCalls: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenLearning: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
-    val infinite = rememberInfiniteTransition(label = "orb")
+    PageHeader("NeuroCore Live", "Общение и совместное обучение в реальном времени")
+
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF17283D))
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Комната совместного обучения", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "ChatGPT помогает NeuroCore учиться, а ты можешь слушать разговор и вмешиваться в любой момент.",
+                    color = Color(0xFFB8C8DD),
+                    fontSize = 13.sp
+                )
+                Button(onClick = onOpenCalls, modifier = Modifier.fillMaxWidth()) {
+                    Text("Открыть звонки")
+                }
+            }
+        }
+
+        Text("Быстрый доступ", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        MenuTile("История разговоров", "Продолжай прошлые беседы и уроки", "И", onOpenHistory)
+        MenuTile("Обучение NeuroCore", "Учебные сессии, темы и прогресс", "О", onOpenLearning)
+        MenuTile("Аккаунт и подключения", "Профиль, провайдеры и настройки", "А", onOpenSettings)
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = PanelBackground)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Роль в платформе", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Пользователи смогут регистрироваться и присоединяться по приглашению. Создавать звонки и приглашать участников сможет только подтверждённый владелец.",
+                    color = MutedText,
+                    fontSize = 12.sp
+                )
+                Text("Проверка роли будет выполняться сервером после подключения аккаунтов.", color = Color(0xFFFFC56D), fontSize = 11.sp)
+            }
+        }
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun MenuTile(title: String, description: String, symbol: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(Color(0xFF263B55), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(symbol, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(description, color = MutedText, fontSize = 11.sp)
+            }
+            Text("›", color = MutedText, fontSize = 24.sp)
+        }
+    }
+}
+
+@Composable
+private fun CallsPage() {
+    var micRoute by remember { mutableStateOf(MicRoute.MUTED) }
+    var chatPlayback by remember { mutableStateOf(true) }
+    var neuroPlayback by remember { mutableStateOf(true) }
+    var paused by remember { mutableStateOf(false) }
+    var activeSpeaker by remember { mutableStateOf("Никто не говорит") }
+
+    PageHeader("Звонки", "Комнаты, приглашения и голосовое управление")
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = PanelBackground)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Текущая комната", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Голосовое соединение пока не подключено", color = Color(0xFFFFC56D), fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SpeakerOrb("ChatGPT", "Голосовой учитель", AccentBlue, !paused && activeSpeaker == "ChatGPT")
+                    SpeakerOrb("NeuroCore", "Своя нейросеть", AccentGreen, !paused && activeSpeaker == "NeuroCore")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { activeSpeaker = "ChatGPT" }, modifier = Modifier.weight(1f)) {
+                        Text("Тест ChatGPT")
+                    }
+                    OutlinedButton(onClick = { activeSpeaker = "NeuroCore" }, modifier = Modifier.weight(1f)) {
+                        Text("Тест NeuroCore")
+                    }
+                }
+                Text("Кому передавать микрофон", color = MutedText, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MicRoute.entries.forEach { route ->
+                        FilterChip(
+                            selected = micRoute == route,
+                            onClick = { micRoute = route },
+                            label = { Text(route.title, fontSize = 10.sp) }
+                        )
+                    }
+                }
+                PlaybackSwitch("Слышать ChatGPT", chatPlayback) { chatPlayback = it }
+                PlaybackSwitch("Слышать NeuroCore", neuroPlayback) { neuroPlayback = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { paused = !paused }, modifier = Modifier.weight(1f)) {
+                        Text(if (paused) "Вернуться" else "Пауза")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            paused = true
+                            micRoute = MicRoute.MUTED
+                            activeSpeaker = "Никто не говорит"
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Отключиться") }
+                }
+            }
+        }
+        InfoCard(
+            "Приглашения в звонок",
+            "Добавлять участников и создавать комнаты сможет только владелец платформы. Остальные пользователи смогут входить только по приглашению."
+        )
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun HistoryPage() {
+    PageHeader("История", "Твои разговоры и сохранённые занятия")
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        InfoCard("История появится после подключения аккаунта", "Разговоры будут сохраняться в профиле и синхронизироваться между устройствами. Незавершённые уроки можно будет продолжить.")
+        InfoCard("Память NeuroCore", "Сохраняются учебные результаты, исправления и согласованные заметки. Сырые аудиозаписи не сохраняются по умолчанию.")
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun LearningPage() {
+    PageHeader("Обучение", "Учебные сессии и развитие NeuroCore")
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        InfoCard("Совместный урок", "ChatGPT объясняет материал, NeuroCore анализирует примеры и задаёт вопросы. Ты можешь вмешиваться и корректировать обучение.")
+        InfoCard("Прогресс обучения", "Для каждой темы будет отдельный прогресс, история попыток и список того, что NeuroCore уже освоил.")
+        InfoCard("Учебные аудиопримеры", "Маршрутизация примеров будет настраиваться отдельно от микрофона пользователя.")
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun SettingsPage() {
+    PageHeader("Ещё", "Аккаунт, подключения и параметры приложения")
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        InfoCard("Аккаунт NeuroCore Live", "Регистрация и вход будут доступны всем пользователям. Аккаунт хранит историю и настройки.")
+        InfoCard("Бесплатные ИИ-провайдеры", "Приложение будет находить только подтверждённо бесплатные модели с нужной поддержкой голоса. Платные модели и платный резерв запрещены.")
+        InfoCard("Безопасность", "Ключи провайдеров будут храниться защищённо. Постоянные секреты нельзя помещать в APK или GitHub.")
+        InfoCard("Владелец платформы", "Права владельца будут выдаваться и проверяться сервером. Обычный пользователь не сможет назначить себя владельцем.")
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun InfoCard(title: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(description, color = MutedText, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun SpeakerOrb(title: String, subtitle: String, color: Color, speaking: Boolean) {
+    val infinite = rememberInfiniteTransition(label = "speaker-orb")
     val pulse by infinite.animateFloat(
         initialValue = 1f,
         targetValue = 1.07f,
@@ -226,70 +358,47 @@ private fun SpeakerOrb(
     val scale by animateFloatAsState(
         targetValue = if (speaking) pulse else 1f,
         animationSpec = tween(220),
-        label = "orbScale"
+        label = "orb-scale"
     )
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = color, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Spacer(Modifier.height(3.dp))
-        Text(subtitle, color = Color(0xFF8998AD), fontSize = 11.sp)
-        Spacer(Modifier.height(17.dp))
+        Text(title, color = color, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(subtitle, color = MutedText, fontSize = 10.sp)
+        Spacer(Modifier.height(12.dp))
         Box(
             modifier = Modifier
-                .size(118.dp)
+                .size(104.dp)
                 .scale(scale)
                 .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            color.copy(alpha = 0.95f),
-                            color.copy(alpha = 0.58f),
-                            color.copy(alpha = 0.16f)
-                        )
+                    Brush.radialGradient(
+                        listOf(color.copy(alpha = 0.95f), color.copy(alpha = 0.55f), color.copy(alpha = 0.14f))
                     ),
-                    shape = CircleShape
+                    CircleShape
                 ),
             contentAlignment = Alignment.Center
         ) {
             Box(
-                modifier = Modifier
-                    .size(78.dp)
+                Modifier
+                    .size(68.dp)
                     .background(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.42f), color, color.copy(alpha = 0.72f))
-                        ),
-                        shape = CircleShape
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), color, color.copy(alpha = 0.72f))),
+                        CircleShape
                     )
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = if (speaking) "Говорит" else "Ожидает",
-            color = if (speaking) color else Color(0xFF9CAAC0),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Spacer(Modifier.height(8.dp))
+        Text(if (speaking) "Говорит" else "Ожидает", color = if (speaking) color else MutedText, fontSize = 11.sp)
     }
 }
 
 @Composable
-private fun PlaybackSwitch(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
+private fun PlaybackSwitch(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = Color.White, fontSize = 14.sp)
+        Text(title, color = Color.White, fontSize = 13.sp)
         Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun TextButtonLike(text: String, onClick: () -> Unit) {
-    androidx.compose.material3.TextButton(onClick = onClick) {
-        Text(text, color = Color(0xFF9CAAC0), fontSize = 12.sp)
     }
 }
