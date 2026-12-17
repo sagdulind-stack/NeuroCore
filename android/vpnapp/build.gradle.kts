@@ -8,11 +8,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val keystorePath = System.getenv("NEUROCORE_KEYSTORE_PATH")
-val keystorePassword = System.getenv("NEUROCORE_KEYSTORE_PASSWORD")
-val keyAlias = System.getenv("NEUROCORE_KEY_ALIAS")
-val keyPassword = System.getenv("NEUROCORE_KEY_PASSWORD")
-val signingReady = listOf(keystorePath, keystorePassword, keyAlias, keyPassword).all { !it.isNullOrBlank() }
+val releaseStorePath = System.getenv("NEUROCORE_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("NEUROCORE_KEYSTORE_PASSWORD")
+val releaseAlias = System.getenv("NEUROCORE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("NEUROCORE_KEY_PASSWORD")
+val signingReady = listOf(releaseStorePath, releaseStorePassword, releaseAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
 val libXrayVersion = "v26.11.9"
 val libXrayZipSha256 = "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48"
@@ -63,11 +63,11 @@ android {
     }
     signingConfigs {
         if (signingReady) create("release") {
-            storeFile = file(keystorePath!!)
+            storeFile = file(releaseStorePath!!)
             storeType = "PKCS12"
-            storePassword = keystorePassword
-            keyAlias = keyAlias
-            keyPassword = keyPassword
+            storePassword = releaseStorePassword
+            keyAlias = releaseAlias
+            keyPassword = releaseKeyPassword
         }
     }
     buildTypes {
