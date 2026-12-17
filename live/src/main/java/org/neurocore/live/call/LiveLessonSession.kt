@@ -42,6 +42,7 @@ class LiveLessonSession(
     @Volatile private var hearTeacher = true
     @Volatile private var audioTrack: AudioTrack? = null
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var microphoneThread: Thread? = null
 
     private val coordinator = TeacherVoiceCoordinator(
         teacher = OpenAiCompatibleTeacherGateway(credentials),
@@ -79,7 +80,11 @@ class LiveLessonSession(
                 sendToNeuroCore = wasBrainRoute && !sendMicToBrain
             )
         }
-        if (running.get() && !wasTeacherRoute && sendMicToTeacher) {
+        if (running.get() && !sendMicToTeacher && !sendMicToBrain) {
+            coordinator.setPaused(true)
+            haltMicrophoneCapture()
+            onStatus("Микрофон отключён. Звонок приостановлен.")
+        } else if (running.get() && !wasTeacherRoute && sendMicToTeacher) {
             coordinator.startListening()
         } else if (running.get() && wasTeacherRoute && !sendMicToTeacher) {
             onStatus("Микрофон больше не передаётся учителю; NeuroCore продолжает получать только выбранный маршрут.")
@@ -116,6 +121,11 @@ class LiveLessonSession(
 
     fun start(): Boolean {
         if (running.get()) return true
+        haltMicrophoneCapture()
+        if (microphoneThread?.isAlive == true) {
+            onStatus("Предыдущий поток микрофона ещё завершается. Повтори запуск через секунду.")
+            return false
+        }
         if (!neuroCoreLink.isConnected()) {
             onStatus("Сначала открой основное приложение NeuroCore и запусти мозг. Live не создаёт второй мозг.")
             return false
@@ -165,7 +175,7 @@ class LiveLessonSession(
             onStatus("Не удалось начать запись микрофона: ${error.message}")
             return false
         }
-        Thread({
+        val captureThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val buffer = ByteArray(FRAME_BYTES)
             var silentSamples = 0
@@ -223,8 +233,11 @@ class LiveLessonSession(
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
                 if (recorder === audioRecord) recorder = null
+                if (microphoneThread === Thread.currentThread()) microphoneThread = null
             }
-        }, "NeuroCoreLive-Microphone").start()
+        }, "NeuroCoreLive-Microphone")
+        microphoneThread = captureThread
+        captureThread.start()
         onStatus("Урок запущен. Gemini распознаёт речь, главный учитель принимает решения.")
         return true
     }
@@ -233,8 +246,9 @@ class LiveLessonSession(
         if (!running.get()) return
         paused.set(true)
         coordinator.setPaused(true)
+        haltMicrophoneCapture()
         stopPlayback()
-        onStatus("Урок приостановлен")
+        onStatus("Урок приостановлен; микрофон остановлен")
     }
 
     fun resume() {
@@ -250,18 +264,24 @@ class LiveLessonSession(
     }
 
     fun stop() {
-        running.set(false)
         paused.set(true)
         coordinator.setPaused(true)
+        haltMicrophoneCapture()
         stopPlayback()
-        recorder?.let { record -> runCatching { record.stop() } }
-        recorder = null
         onStatus("Звонок завершён. Данные мозга остаются в основном NeuroCore.")
     }
 
+    /** Stops the physical recorder and waits for its worker to release the device before restart. */
     private fun haltMicrophoneCapture() {
         running.set(false)
         recorder?.let { record -> runCatching { record.stop() } }
+        val worker = microphoneThread
+        if (worker != null && worker !== Thread.currentThread()) {
+            try { worker.join(1_000) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        if (microphoneThread === worker && worker?.isAlive != true) microphoneThread = null
     }
 
     private fun playAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
