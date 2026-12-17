@@ -8,8 +8,8 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 ## Current implementation
 
 - Separate Android module: `:live`.
-- Intended use: open the main NeuroCore app, start its brain, then use its **Перейти в NeuroCore Live** button (or switch to Live manually).
-- NeuroCore Live owns one app-wide Messenger connection from startup; the same bound brain service is reused across Home, Calls, and Learning tabs.
+- Intended use: in NeuroCore press **Найти NeuroCore Live и запросить соединение**; in Live press **Подтвердить соединение с NeuroCore**. Live starts the main brain and waits for a verified native-running status before it permits a call.
+- NeuroCore Live establishes one app-wide Messenger connection only after the user confirms pairing; the same bound brain service is reused across Home, Calls, and Learning tabs.
 - Leaving Live only unbinds its client. It does not stop the main NeuroCore foreground service or delete/reset the brain's saved state.
 - The `LINK_START_BRAIN` attach action preserves the main app's existing microphone/self-speech state instead of resetting it.
 - Modern bottom navigation: Home, Calls, History, Learning, More.
@@ -28,8 +28,7 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
   The teacher can direct up to three consecutive autonomous learner attempts before waiting for
   another human turn.
 - Gemini is not allowed to choose lessons, grade the learner, or take over when the primary teacher is unavailable.
-- Gemini transcription uses the dedicated `gemini-3.5-transcribe-live` model first, with a second
-  allowlisted transcription model as fallback. It uses VERBATIM mode and consumes finalized
+- Gemini transcription uses the dedicated `gemini-transcribe-live-1` model first, with `gemini-3.5-transcribe-live` as an allowlisted fallback. It uses VERBATIM mode and consumes finalized
   `inputTranscription` events directly rather than waiting for `turnComplete`; idle WebSocket
   closures are reconnected. Gemini TTS uses its configured allowlist. Fallback is restricted to
   the same configured billing mode.
@@ -136,13 +135,15 @@ See [REGISTRATION_APPROVAL_WORKFLOW.md](docs/REGISTRATION_APPROVAL_WORKFLOW.md) 
 
 ## Local connection to the main NeuroCore app
 
-NeuroCore Live includes a local NeuroCore Link client. When the Calls screen opens, it looks for the
-separately installed `org.neurocore.app`, starts its foreground brain service, and binds through a
-signature-protected Messenger interface. The client exposes status, text-teaching, text-generation,
-and audio-frame operations. The main NeuroCore app owns and saves its own learning state. This is
-local Android IPC, not a cloud URL. The live microphone route and teacher/learner audio are wired to
-these methods in source; build and device verification remain pending. See
-[NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
+NeuroCore Link uses a two-sided local pairing flow. The main NeuroCore app searches for the
+installed `org.neurocore.live` package and launches it with a pairing request. The user must then
+press **Подтвердить соединение** inside Live. Live starts the main `BrainService`, binds through
+the signature-protected Messenger interface, and waits until both the native engine and the brain
+simulation report ready. Only then is the pairing persisted and the call-start control allowed.
+The same app-wide IPC connection is reused across Live tabs. The client exposes status,
+text-teaching, text-generation, and audio-frame operations. The main NeuroCore app owns and saves
+its own learning state. This is local Android IPC, not a cloud URL. Build and device verification
+remain pending. See [NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
 
 ### Current training path
 
