@@ -765,14 +765,6 @@ private fun NeuroCoreLinkPanel(client: NeuroCoreLinkClient, linkStatus: String, 
             ) {
                 Text(if (client.isPaired()) "Соединение подтверждено" else "Подтвердить соединение")
             }
-            OutlinedButton(onClick = { client.ensureBrainRunning { result ->
-                result.fold(
-                    onSuccess = { onStatusFromLinkCheck(client, linkStatus) },
-                    onFailure = { }
-                )
-            } }, modifier = Modifier.fillMaxWidth(), enabled = client.isPaired()) {
-                Text("Проверить запуск мозга")
-            }
         }
     }
 }
