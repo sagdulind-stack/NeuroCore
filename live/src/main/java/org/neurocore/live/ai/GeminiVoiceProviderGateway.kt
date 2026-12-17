@@ -44,12 +44,14 @@ class GeminiVoiceProviderGateway(
     @Volatile private var cachedTtsModels: List<String>? = null
     @Volatile private var socketReady = false
     @Volatile private var lastIdleReconnectAt = 0L
+    @Volatile private var sessionResumptionHandle: String? = null
     private val pendingAudioFrames = java.util.ArrayDeque<String>()
 
     override fun startListening(listener: GeminiVoiceGateway.InputListener) {
         stopSocketOnly()
         inputListener = listener
         transcriptBuffer.setLength(0)
+        sessionResumptionHandle = null
         stopped.set(false)
         synchronized(pendingAudioFrames) { pendingAudioFrames.clear() }
         try {
@@ -120,6 +122,7 @@ class GeminiVoiceProviderGateway(
         val request = Request.Builder().url(wsUrl).header("x-goog-api-key", apiKey()).build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             private val failureHandled = AtomicBoolean(false)
+            private val reconnectScheduled = AtomicBoolean(false)
 
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val setup = JSONObject().put("setup", JSONObject()
@@ -127,6 +130,9 @@ class GeminiVoiceProviderGateway(
                     .put("inputAudioTranscription", JSONObject().put("mode", "VERBATIM"))
                     .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("TEXT")))
                     .put("realtimeInputConfig", JSONObject().put("automaticActivityDetection", JSONObject().put("disabled", true)))
+                    .put("sessionResumption", JSONObject().apply {
+                        sessionResumptionHandle?.let { handle -> put("handle", handle) }
+                    })
                     .put("systemInstruction", JSONObject().put(
                         "parts",
                         JSONArray().put(JSONObject().put(
@@ -142,6 +148,26 @@ class GeminiVoiceProviderGateway(
                 if (stopped.get()) return
                 try {
                     val root = JSONObject(text)
+                    root.optJSONObject("sessionResumptionUpdate")?.let { update ->
+                        val handle = update.optString("newHandle").takeIf { it.isNotBlank() && it != "null" }
+                        if (update.optBoolean("resumable") && handle != null) {
+                            sessionResumptionHandle = handle
+                        }
+                    }
+                    if (root.has("goAway")) {
+                        if (reconnectScheduled.compareAndSet(false, true)) {
+                            socketReady = false
+                            if (socket === webSocket) socket = null
+                            webSocket.close(1000, "Gemini requested session resumption")
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                reconnectScheduled.set(false)
+                                if (!stopped.get()) {
+                                    connectTranscriptionSafely(models, index, listener, allFailuresWereQuota)
+                                }
+                            }, 100L)
+                        }
+                        return
+                    }
                     if (root.has("setupComplete")) {
                         socketReady = true
                         val queued = synchronized(pendingAudioFrames) {
@@ -507,6 +533,7 @@ class GeminiVoiceProviderGateway(
 
     override fun stop() {
         stopped.set(true)
+        sessionResumptionHandle = null
         stopSocketOnly()
     }
 
@@ -585,7 +612,7 @@ class GeminiVoiceProviderGateway(
         // Dedicated transcription Live models support TEXT response modality.
         // Conversational Live models such as gemini-3.8-live accept AUDIO only,
         // so they must not be used by this transcript-only adapter.
-        val TRANSCRIPTION_MODELS = listOf("gemini-3.5-transcribe-live", "gemini-transcribe-live-1")
+        val TRANSCRIPTION_MODELS = listOf("gemini-transcribe-live-1", "gemini-3.5-transcribe-live")
         val TTS_MODELS = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     }
 }
