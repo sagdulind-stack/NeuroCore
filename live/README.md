@@ -1,29 +1,39 @@
 # NeuroCore Live
 
-A separate Android application module for the real-time three-party learning room: the user,
-an AI teacher, and the local NeuroCore brain.
+A separate Android application module for a multi-user, real-time learning platform. Registered
+users can maintain their own profiles and history. Only the verified platform owner can create
+platform call rooms and invite participants.
 
 ## Current implementation
 
 - Separate Android module: `:live`.
-- Initial Compose call-room UI with two animated speaker orbs.
+- Modern bottom navigation: Home, Calls, History, Learning, More.
+- Organized landing page with quick access to the main sections.
+- Call-room UI with two animated speaker orbs.
 - Separate microphone-recipient controls and independent ChatGPT/NeuroCore playback switches.
 - Pause/resume and disconnect controls.
-- A provider-neutral model metadata type and automatic router that accepts only models explicitly
-  marked free and supporting real-time audio.
-- Architecture and privacy rules in `docs/ARCHITECTURE.md`.
+- Provider-neutral model metadata and a router that accepts only models explicitly marked free
+  and supporting real-time audio.
+- Account, ownership, room-permission, and privacy requirements documented under `live/docs/`.
 
-## Important: what is not connected yet
+## What is not connected yet
 
-The current call-room screen is still a UI prototype. It does not yet capture, route, or transmit
-audio. The model router is a source-level foundation; provider catalog discovery, live quota
-verification, provider adapters, account authentication, secure credential storage, conversation
-sync, and the real-time audio transport still need implementation and testing.
+The current screens are UI foundations. They do not yet provide real registration, authentication,
+server-side owner verification, invitations, room creation, cloud history, provider catalog
+discovery, live quota verification, secure credential storage, or real-time audio transport.
 
-Do not display a model as free based only on its name or a temporary trial credit. A provider must
-confirm the current free access tier. Paid models and paid fallback routes are never allowed.
-When all configured free real-time voice models report quota exhaustion, the call must end with
-a clear notice, tell NeuroCore why the teacher disconnected, and preserve the conversation state.
+The backend must be authoritative for all permissions. A regular user must not be able to create
+rooms or invite people by modifying the app or sending a forged client request.
+
+## Free-only model policy
+
+- Only provider-confirmed free models are eligible.
+- Trial credits and unknown billing status do not count as free.
+- Only models supporting the required real-time audio transport may be used for a live call.
+- Paid models and paid fallback routes are never allowed.
+- When all configured free real-time voice models report quota exhaustion, stop the call, explain
+  the reason to the user and NeuroCore, and preserve the conversation state.
+- A temporary network/provider outage must not be mislabeled as exhausted quota.
 
 ## Account and ChatGPT
 
