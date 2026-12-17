@@ -112,8 +112,8 @@ class TeacherVoiceCoordinator(
                 gemini.stop()
                 output.onStatus(
                     if (quotaExhausted) {
-                        "Бесплатная квота Gemini исчерпана. Голосовой ввод остановлен; платная замена запрещена."
-                    } else "Gemini временно недоступен: $reason. Урок приостановлен."
+                        "FREE_QUOTA_EXHAUSTED:GEMINI — бесплатная квота Gemini для распознавания речи исчерпана. Платный режим не включён."
+                    } else "Gemini временно недоступен: $reason. Это не считается исчерпанием квоты. Урок приостановлен."
                 )
             }
         })
@@ -185,11 +185,10 @@ class TeacherVoiceCoordinator(
                     gemini.stop()
                     val providerError = error as? ProviderHttpException
                     val errorText = error.message ?: "ошибка соединения"
-                    val quotaExhausted = providerError?.statusCode == 429 ||
-                        (providerError?.statusCode == 403 &&
-                            listOf("quota", "resource_exhausted", "free tier", "billing").any {
-                                errorText.contains(it, ignoreCase = true)
-                            })
+                    val quotaSignal = listOf("quota", "resource_exhausted", "free tier", "billing", "free-models-per-day", "daily limit", "requests per day").any {
+                        errorText.contains(it, ignoreCase = true)
+                    }
+                    val quotaExhausted = quotaSignal && (providerError?.statusCode == 429 || providerError?.statusCode == 403)
                     val status = if (quotaExhausted) {
                         "FREE_QUOTA_EXHAUSTED:TEACHER — бесплатная квота главного учителя исчерпана. Платный режим не включён. Выбери платный режим вручную или заверши звонок."
                     } else {
@@ -331,8 +330,8 @@ class TeacherVoiceCoordinator(
                 gemini.stop()
                 output.onStatus(
                     if (quotaExhausted) {
-                        "Исчерпана бесплатная квота Gemini. Платная замена не используется; урок приостановлен."
-                    } else "Голосовой помощник Gemini временно недоступен: $reason. Урок приостановлен."
+                        "FREE_QUOTA_EXHAUSTED:GEMINI — бесплатная квота Gemini для синтеза речи исчерпана. Платный режим не включён."
+                    } else "Голосовой помощник Gemini временно недоступен: $reason. Это не считается исчерпанием квоты. Урок приостановлен."
                 )
             }
         })
