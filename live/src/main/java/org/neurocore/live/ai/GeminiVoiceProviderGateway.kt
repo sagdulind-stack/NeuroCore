@@ -74,10 +74,11 @@ class GeminiVoiceProviderGateway(
         if (stopped.get()) return
         if (index >= models.size) {
             listener.onFailure(
-                if (quotaFailureSeen && credentials.get("gemini_billing_mode") != "PAID") "Бесплатная квота всех разрешённых моделей Gemini для распознавания речи исчерпана."
-                else if (quotaFailureSeen) "Квота всех разрешённых моделей Gemini для распознавания речи исчерпана."
-                else "Все разрешённые модели Gemini для распознавания речи недоступны по техническим причинам."
-                else "Все разрешённые модели Gemini для распознавания речи недоступны по техническим причинам.",
+                when {
+                    !quotaFailureSeen -> "Все разрешённые модели Gemini для распознавания речи недоступны по техническим причинам."
+                    credentials.get("gemini_billing_mode") == "PAID" -> "Квота всех разрешённых моделей Gemini для распознавания речи исчерпана."
+                    else -> "Бесплатная квота всех разрешённых моделей Gemini для распознавания речи исчерпана."
+                },
                 quotaFailureSeen
             )
             return
@@ -245,10 +246,11 @@ class GeminiVoiceProviderGateway(
     ) {
         if (attempt >= models.size) {
             listener.onFailure(
-                if (quotaFailureSeen && credentials.get("gemini_billing_mode") != "PAID") "Бесплатная квота всех разрешённых моделей Gemini TTS исчерпана."
-                else if (quotaFailureSeen) "Квота всех разрешённых моделей Gemini TTS исчерпана."
-                else "Все разрешённые модели Gemini TTS недоступны по техническим причинам."
-                else "Все разрешённые модели Gemini TTS недоступны по техническим причинам.",
+                when {
+                    !quotaFailureSeen -> "Все разрешённые модели Gemini TTS недоступны по техническим причинам."
+                    credentials.get("gemini_billing_mode") == "PAID" -> "Квота всех разрешённых моделей Gemini TTS исчерпана."
+                    else -> "Бесплатная квота всех разрешённых моделей Gemini TTS исчерпана."
+                },
                 quotaFailureSeen
             )
             return
