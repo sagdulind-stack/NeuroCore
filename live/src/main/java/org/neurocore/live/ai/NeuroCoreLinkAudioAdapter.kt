@@ -15,7 +15,10 @@ class NeuroCoreLinkAudioAdapter(
     private val targetSampleRateHz: Int = 16_000,
     private val frameSamples: Int = 320
 ) : NeuroCoreLearningGateway {
+    private enum class AudioSource { USER, TEACHER }
+
     private val pending = ArrayList<Float>(frameSamples)
+    private var activeSource: AudioSource? = null
 
     init {
         require(targetSampleRateHz > 0)
@@ -26,28 +29,46 @@ class NeuroCoreLinkAudioAdapter(
 
     @Synchronized
     override fun onUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
-        appendPcm(pcm16, sampleRateHz, channels)
+        appendPcm(AudioSource.USER, pcm16, sampleRateHz, channels)
     }
 
     @Synchronized
     override fun onTeacherAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
-        appendPcm(pcm16, sampleRateHz, channels)
+        appendPcm(AudioSource.TEACHER, pcm16, sampleRateHz, channels)
     }
 
     @Synchronized
     override fun finishUserUtterance() {
-        flushPending()
-        link.finishAudioUtterance()
+        finishUtterance(AudioSource.USER)
     }
 
     @Synchronized
     override fun finishTeacherUtterance() {
+        finishUtterance(AudioSource.TEACHER)
+    }
+
+    /**
+     * NeuroCore currently exposes one acoustic stream, not two concurrent speaker tracks.
+     * End the previous speaker's utterance before appending samples from the other speaker.
+     * This keeps teacher and learner samples from being silently concatenated into one clip.
+     */
+    private fun finishUtterance(source: AudioSource) {
+        if (activeSource != source) return
         flushPending()
         link.finishAudioUtterance()
+        activeSource = null
+    }
+
+    private fun finishActiveUtterance() {
+        val source = activeSource ?: return
+        finishUtterance(source)
     }
 
     @Synchronized
-    private fun appendPcm(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+    private fun appendPcm(source: AudioSource, pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+        if (pcm16.isEmpty() || sampleRateHz <= 0 || channels <= 0) return
+        if (activeSource != null && activeSource != source) finishActiveUtterance()
+        activeSource = source
         if (pcm16.isEmpty() || sampleRateHz <= 0 || channels <= 0) return
         val bytesPerFrame = channels * 2
         val inputFrames = pcm16.size / bytesPerFrame
