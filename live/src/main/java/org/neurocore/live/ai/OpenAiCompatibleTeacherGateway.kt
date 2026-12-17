@@ -49,7 +49,7 @@ class OpenAiCompatibleTeacherGateway(
 Gemini — только голосовой посредник: он распознаёт речь и дословно озвучивает твой текст. Не поручай Gemini преподавать, оценивать или менять твои инструкции.
 Учитывай историю урока и ответы ученика. Давай NeuroCore конкретные учебные примеры и пошаговые задания. Не утверждай, что обучение завершено, если нет подтверждения от NeuroCore.
 Верни только корректный JSON без Markdown:
-{"type":"EXPLAIN|ASK_QUESTION|CORRECT|ENCOURAGE|WAIT_FOR_LEARNER|END_LESSON","textForLearner":"текст, который Gemini должен произнести дословно","internalReason":"краткое объяснение решения для журнала","expectsLearnerResponse":true}
+{"type":"EXPLAIN|ASK_QUESTION|CORRECT|ENCOURAGE|WAIT_FOR_LEARNER|END_LESSON","textForLearner":"текст, который Gemini должен произнести дословно","neuroCoreTask":"конкретный вопрос или задание, которое должен выполнить сам мозг NeuroCore","expectedAnswer":"правильный целевой ответ для supervised learning или пустая строка, если нельзя задать однозначный ответ","internalReason":"краткое объяснение решения для журнала","expectsLearnerResponse":true}
 Не включай секретные ключи, URL и скрытые chain-of-thought. internalReason должен быть кратким итогом, а не внутренними рассуждениями.
 """.trimIndent()
         val messages = JSONArray()
@@ -104,7 +104,9 @@ Gemini — только голосовой посредник: он распоз
                             type = type,
                             textForLearner = text,
                             internalReason = decisionJson.optString("internalReason").takeIf { value -> value.isNotBlank() },
-                            expectsLearnerResponse = decisionJson.optBoolean("expectsLearnerResponse", true)
+                            expectsLearnerResponse = decisionJson.optBoolean("expectsLearnerResponse", true),
+                            neuroCoreTask = decisionJson.optString("neuroCoreTask").ifBlank { text },
+                            expectedAnswer = decisionJson.optString("expectedAnswer").takeIf { value -> value.isNotBlank() }
                         )
                         synchronized(lessonHistory) {
                             lessonHistory.put(JSONObject().put("role", "user").put("content", turn.text))
