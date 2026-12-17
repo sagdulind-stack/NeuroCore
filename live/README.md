@@ -20,8 +20,8 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Camera permission flow and local CameraX preview with explicit on/off controls.
 - Global AI playback mute; playback policy is separate from capture and learning.
 - A connected source-level call pipeline captures microphone PCM, obtains final transcripts from
-  Gemini Live, sends them to the primary teacher endpoint, streams teacher-authored text through
-  Gemini TTS using Fenrir, and plays the returned audio.
+  Gemini Live, sends them to the primary teacher endpoint, synthesizes teacher-authored text through
+  Gemini TTS using Fenrir, and plays the returned PCM audio.
 - Teacher decisions contain a separate task for the native NeuroCore brain. Live sends supervised
   text examples through NeuroCore Link, asks the brain's own generator for an answer, and returns
   that generated answer to the primary teacher for evaluation.
@@ -63,8 +63,8 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
   It forwards transient learner audio, submits final Gemini transcripts to the teacher, executes only
   teacher-authored decisions, and sends the brain's native generated response back for evaluation.
 - `OpenAiCompatibleTeacherGateway.kt` calls the configured chat-completions-compatible teacher endpoint.
-- `GeminiVoiceProviderGateway.kt` uses Gemini Live WebSocket transcription and streamed Gemini TTS.
-- `LiveLessonSession.kt` captures PCM through Android AudioRecord and plays streamed TTS through AudioTrack.
+- `GeminiVoiceProviderGateway.kt` uses Gemini Live WebSocket transcription and Gemini TTS PCM synthesis.
+- `LiveLessonSession.kt` captures PCM through Android AudioRecord and plays Gemini TTS PCM output through AudioTrack.
 - `NeuroCoreLinkAudioAdapter.kt` converts PCM16 to 16 kHz mono frames of at most 320 samples and
   uses the main app's existing text-teaching, text-generation, and audio-frame IPC messages.
 - Provider credentials and lesson text history are encrypted locally with Android Keystore.
