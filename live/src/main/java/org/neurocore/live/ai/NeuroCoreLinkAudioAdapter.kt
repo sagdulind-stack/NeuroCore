@@ -58,6 +58,10 @@ class NeuroCoreLinkAudioAdapter(
             callback(Result.failure(IllegalArgumentException("Учебное задание NeuroCore не должно быть пустым")))
             return
         }
+        if (!link.isConnected()) {
+            callback(Result.failure(IllegalStateException("Основное приложение NeuroCore не подключено")))
+            return
+        }
         // The native brain receives a supervised association example, then generates its own continuation.
         link.teachText(learnerText, teacherText)
         if (!expectedAnswer.isNullOrBlank()) {
