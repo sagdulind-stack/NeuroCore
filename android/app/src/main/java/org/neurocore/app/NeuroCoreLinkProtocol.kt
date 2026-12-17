@@ -10,6 +10,7 @@ object NeuroCoreLinkProtocol {
     const val MSG_TEACH_TEXT = 3
     const val MSG_AUDIO_FRAME = 4
     const val MSG_AUDIO_UTTERANCE_END = 5
+    const val MSG_GENERATE_TEXT = 6
 
     const val KEY_BRAIN_RUNNING = "brain_running"
     const val KEY_NATIVE_READY = "native_ready"
@@ -20,4 +21,6 @@ object NeuroCoreLinkProtocol {
     const val KEY_AUDIO_COUNT = "audio_count"
     const val KEY_ACCEPTED = "accepted"
     const val KEY_LEARNED = "learned"
+    const val KEY_GENERATED_TEXT = "generated_text"
+    const val KEY_MAX_CHARACTERS = "max_characters"
 }
