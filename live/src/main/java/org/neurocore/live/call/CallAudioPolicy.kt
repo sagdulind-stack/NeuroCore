@@ -12,7 +12,7 @@ data class CallAudioPolicy(
 ) {
     fun shouldPlayChatGpt(): Boolean = !muteAllAiPlayback && chatGptPlaybackEnabled
     fun shouldPlayGemini(): Boolean = !muteAllAiPlayback && geminiPlaybackEnabled
-    fun shouldPlayNeuroCore(): Boolean = neuroCorePlaybackEnabled
+    fun shouldPlayNeuroCore(): Boolean = !muteAllAiPlayback && neuroCorePlaybackEnabled
 }
 
 /** Camera state is independent from microphone and speaker mute state. */
