@@ -78,3 +78,8 @@ The C++ core now contains a first source-filter voice generator that can synthes
 A GitHub Actions workflow builds the Android debug APK on pushes to `main` and on manual workflow dispatch. The generated APK and the matching debug signing key are uploaded together as the `neurocore-debug-apk` artifact. Keep that signing key private and backed up; future update APKs must use the same signing identity to install over an existing app without uninstalling it.
 
 <!-- Trigger Android APK workflow after SDK setup fix. -->
+
+
+## NeuroCore Link
+
+The Android app exposes its existing brain foreground service through a local, signature-protected Messenger interface. NeuroCore Live can discover the installed `org.neurocore.app` package, start the brain service, query its status, and submit explicit text teaching pairs or short normalized audio frames. Learning remains in the main NeuroCore app and is saved through its existing state store. See [NeuroCore Link protocol](live/docs/NEUROCORE_LINK.md). The connection has not yet been runtime-tested; no build has been run.
