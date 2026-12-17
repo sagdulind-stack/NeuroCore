@@ -298,8 +298,15 @@ class GeminiVoiceProviderGateway(
                             val bytes = Base64.decode(inline.optString("data"), Base64.DEFAULT)
                             if (bytes.isNotEmpty()) {
                                 val pcm = stripWavHeaderIfPresent(bytes, mime)
-                                listener.onAudioChunk(pcm, 24_000, 1)
-                                emitted = true
+                                val alignedSize = pcm.size - (pcm.size % 2)
+                                if (alignedSize > 0) {
+                                    listener.onAudioChunk(
+                                        if (alignedSize == pcm.size) pcm else pcm.copyOf(alignedSize),
+                                        24_000,
+                                        1
+                                    )
+                                    emitted = true
+                                }
                             }
                         }
                         if (!emitted) throw IOException("Gemini TTS не вернул аудиоданные")
