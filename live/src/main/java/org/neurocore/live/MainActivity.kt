@@ -799,9 +799,13 @@ private fun ProviderCredentialsCard() {
     var teacherKey by remember { mutableStateOf(store.get("teacher_key").orEmpty()) }
     var teacherModel by remember { mutableStateOf(store.get("teacher_model").orEmpty()) }
     var teacherFreeConfirmed by remember { mutableStateOf(store.get("teacher_free_confirmed") == "true") }
+    var teacherPaidMode by remember { mutableStateOf(store.get("teacher_billing_mode") == "PAID") }
+    var teacherPaidBudget by remember { mutableStateOf(store.get("teacher_paid_budget").orEmpty()) }
     var geminiUrl by remember { mutableStateOf(store.get("gemini_url") ?: "https://generativelanguage.googleapis.com") }
     var geminiKey by remember { mutableStateOf(store.get("gemini_key").orEmpty()) }
     var geminiFreeConfirmed by remember { mutableStateOf(store.get("gemini_free_confirmed") == "true") }
+    var geminiPaidMode by remember { mutableStateOf(store.get("gemini_billing_mode") == "PAID") }
+    var geminiPaidBudget by remember { mutableStateOf(store.get("gemini_paid_budget").orEmpty()) }
     var saveMessage by remember { mutableStateOf("Ключи будут храниться в Android Keystore.") }
 
     Card(
@@ -819,6 +823,11 @@ private fun ProviderCredentialsCard() {
                 Text("Подтверждаю: endpoint учителя бесплатный, без платного fallback", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Switch(checked = teacherFreeConfirmed, onCheckedChange = { teacherFreeConfirmed = it })
             }
+            PlaybackSwitch("Разрешить платный режим главного учителя", teacherPaidMode) { teacherPaidMode = it }
+            if (teacherPaidMode) {
+                OutlinedTextField(teacherPaidBudget, { teacherPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Лимит расходов у провайдера в день (например, 2.00 USD)") }, singleLine = true)
+                Text("Платный режим будет разрешён только после сохранения этого переключателя и лимита. Для реальной защиты от перерасхода такой же жёсткий лимит нужно включить в панели самого провайдера: произвольный API не гарантирует, что приложение сможет остановить уже выполняющийся запрос.", color = Color(0xFFFFC56D), fontSize = 10.sp)
+            }
 
             Text("Голосовой помощник Gemini", color = Color.White, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(geminiUrl, { geminiUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API URL") }, singleLine = true)
@@ -826,6 +835,11 @@ private fun ProviderCredentialsCard() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Подтверждаю: Gemini API project имеет Free tier, Cloud Billing не включён", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Switch(checked = geminiFreeConfirmed, onCheckedChange = { geminiFreeConfirmed = it })
+            }
+            PlaybackSwitch("Разрешить платный режим Gemini", geminiPaidMode) { geminiPaidMode = it }
+            if (geminiPaidMode) {
+                OutlinedTextField(geminiPaidBudget, { geminiPaidBudget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Лимит расходов Gemini у Google в день (например, 2.00 USD)") }, singleLine = true)
+                Text("Для платного Gemini Cloud Billing должен быть включён владельцем проекта. Перед продолжением приложение потребует явного подтверждения. Жёсткий бюджет нужно отдельно установить в Google Cloud; локальное поле само по себе не является биллинговым ограничителем.", color = Color(0xFFFFC56D), fontSize = 10.sp)
             }
             Text("Голос Fenrir выбирается автоматически. Модели транскрипции и TTS подбираются из разрешённого списка.", color = MutedText, fontSize = 11.sp)
             Button(
@@ -835,9 +849,15 @@ private fun ProviderCredentialsCard() {
                         store.put("teacher_key", teacherKey.trim())
                         store.put("teacher_model", teacherModel.trim())
                         store.put("teacher_free_confirmed", teacherFreeConfirmed.toString())
+                        store.put("teacher_billing_mode", if (teacherPaidMode) "PAID" else "FREE")
+                        store.put("teacher_paid_confirmed", teacherPaidMode.toString())
+                        store.put("teacher_paid_budget", teacherPaidBudget.trim())
                         store.put("gemini_url", geminiUrl.trim())
                         store.put("gemini_key", geminiKey.trim())
                         store.put("gemini_free_confirmed", geminiFreeConfirmed.toString())
+                        store.put("gemini_billing_mode", if (geminiPaidMode) "PAID" else "FREE")
+                        store.put("gemini_paid_confirmed", geminiPaidMode.toString())
+                        store.put("gemini_paid_budget", geminiPaidBudget.trim())
                         saveMessage = "Настройки сохранены в зашифрованном локальном хранилище."
                     } catch (error: Exception) {
                         saveMessage = "Не удалось сохранить настройки: ${error.message ?: "ошибка Android Keystore"}"
