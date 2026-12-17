@@ -170,7 +170,7 @@ class GeminiVoiceProviderGateway(
                         (reason.contains("not found", true) || reason.contains("no access", true) ||
                             reason.contains("not available", true))
                     if ((quota || modelUnavailable || code == 1011) && index + 1 < models.size) {
-                        connectTranscriptionModel(models, index + 1, listener)
+                        connectTranscriptionModel(models, index + 1, listener, quotaFailureSeen || quota)
                     } else {
                         listener.onFailure(message, quota)
                     }
@@ -361,7 +361,8 @@ class GeminiVoiceProviderGateway(
             override fun onResponse(call: okhttp3.Call, response: Response) {
                 response.use {
                     if (!it.isSuccessful) {
-                        callback(Result.failure(IOException("Gemini TTS model catalog HTTP ${it.code}")))
+                        val responseText = it.body?.string().orEmpty()
+                        callback(Result.failure(IOException("Gemini TTS model catalog HTTP ${it.code}: $responseText")))
                         return
                     }
                     try {
@@ -403,7 +404,8 @@ class GeminiVoiceProviderGateway(
             override fun onResponse(call: okhttp3.Call, response: Response) {
                 response.use {
                     if (!it.isSuccessful) {
-                        callback(Result.failure(IOException("Gemini model catalog HTTP ${it.code}")))
+                        val responseText = it.body?.string().orEmpty()
+                        callback(Result.failure(IOException("Gemini model catalog HTTP ${it.code}: $responseText")))
                         return
                     }
                     try {
