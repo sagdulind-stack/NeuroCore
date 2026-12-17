@@ -168,7 +168,14 @@ class BrainService : Service() {
                 running = false
                 currentBrainRunning = false
                 stopAudioCapture()
-                observationThread?.interrupt()
+                val oldObservation = observationThread
+                oldObservation?.interrupt()
+                if (oldObservation != null && oldObservation !== Thread.currentThread()) {
+                    try { oldObservation.join(500) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+                observationThread = null
                 try { activeSpeechTrack?.stop() } catch (_: IllegalStateException) { }
                 val oldSimulation = simulationThread
                 oldSimulation?.interrupt()
