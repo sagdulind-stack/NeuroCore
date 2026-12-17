@@ -15,7 +15,7 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Modern bottom navigation: Home, Calls, History, Learning, More.
 - Organized landing page with quick access to the main sections.
 - Call-room UI with two animated speaker orbs.
-- Separate microphone-recipient controls and independent ChatGPT, Gemini, and NeuroCore playback switches.
+- Separate microphone-recipient controls; Gemini teacher-audio mute is connected, while ChatGPT and NeuroCore voice controls remain disabled until their independent audio outputs exist.
 - Pause/resume and disconnect controls.
 - Camera permission flow and local CameraX preview with explicit on/off controls.
 - Gemini teacher-audio mute is connected; the other participant playback switches remain UI policy controls. Muting output does not stop capture or learning.
