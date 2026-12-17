@@ -88,6 +88,7 @@ class GeminiVoiceProviderGateway(
                     .put("model", "models/$model")
                     .put("inputAudioTranscription", JSONObject())
                     .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("TEXT")))
+                    .put("realtimeInputConfig", JSONObject().put("automaticActivityDetection", JSONObject().put("disabled", true)))
                     .put("systemInstruction", JSONObject().put(
                         "parts",
                         JSONArray().put(JSONObject().put(
@@ -149,6 +150,14 @@ class GeminiVoiceProviderGateway(
         })
     }
 
+    override fun startUserUtterance() {
+        sendRealtimeControl(JSONObject().put("realtimeInput", JSONObject().put("activityStart", JSONObject())).toString())
+    }
+
+    override fun finishUserUtterance() {
+        sendRealtimeControl(JSONObject().put("realtimeInput", JSONObject().put("activityEnd", JSONObject())).toString())
+    }
+
     override fun sendUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
         if (stopped.get() || pcm16.isEmpty() || sampleRateHz != 16_000 || channels != 1) return
         val encoded = Base64.encodeToString(pcm16, Base64.NO_WRAP)
@@ -161,6 +170,11 @@ class GeminiVoiceProviderGateway(
                     .put("data", encoded)
             )
         ).toString()
+        sendRealtimeControl(message)
+    }
+
+    private fun sendRealtimeControl(message: String) {
+        if (stopped.get()) return
         if (socketReady) {
             socket?.send(message)
         } else {
@@ -379,7 +393,9 @@ class GeminiVoiceProviderGateway(
         const val SELECTED_VOICE = "Fenrir"
         const val MAX_PENDING_AUDIO_FRAMES = 75
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-        val TRANSCRIPTION_MODELS = listOf("gemini-3.8-live", "gemini-3.1-flash-live-preview")
+        // The 3.1 preview is currently the first attempt because the newer 3.8 Live model
+        // has recent reports of silent realtimeInput turns; 3.8 remains the next allowlisted fallback.
+        val TRANSCRIPTION_MODELS = listOf("gemini-3.1-flash-live-preview", "gemini-3.8-live")
         val TTS_MODELS = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     }
 }
