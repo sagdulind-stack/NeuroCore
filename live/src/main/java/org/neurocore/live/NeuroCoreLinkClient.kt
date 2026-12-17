@@ -200,18 +200,19 @@ class NeuroCoreLinkClient(
     fun ensureBrainRunning(callback: (Result<Unit>) -> Unit) {
         finishReadiness(Result.failure(IllegalStateException("Проверка готовности заменена новым запросом")))
         pendingReadyCallback = callback
-        connect()
-        if (service != null) requestStatus()
-        // The main app may have explicitly shut down the brain while this client stayed bound.
-        // Re-send the start action even for an existing binding; the service will safely no-op
-        // when already running and restart its simulation when stopped.
-        if (bound || service != null) {
+        val alreadyBound = bound || service != null
+        if (!alreadyBound) {
+            connect()
+        } else {
+            // The main app may have explicitly shut down the brain while this client stayed bound.
+            // Re-send the start action; the service safely no-ops when already running.
             try {
                 appContext.startForegroundService(brainServiceIntent())
             } catch (error: Exception) {
                 finishReadiness(Result.failure(error))
             }
         }
+        if (service != null) requestStatus()
 
         readinessTimeout = Runnable {
             finishReadiness(Result.failure(IllegalStateException("NeuroCore не подтвердил запуск мозга за 20 секунд")))
