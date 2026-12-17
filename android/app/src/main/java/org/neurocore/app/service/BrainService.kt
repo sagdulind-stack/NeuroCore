@@ -10,11 +10,17 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.Messenger
+import android.os.Message
+import android.os.HandlerThread
+import android.os.Handler
+import android.os.RemoteException
 import android.os.PowerManager
 import android.os.Handler
 import android.os.Looper
 import org.neurocore.app.NeuroCoreBridge
 import org.neurocore.app.BrainStateStore
+import org.neurocore.app.NeuroCoreLinkProtocol as LinkProtocol
 import kotlin.math.max
 
 /** Visible foreground service for user-started on-device perception. */
@@ -30,6 +36,64 @@ class BrainService : Service() {
     @Volatile private var activeSpeechTrack: AudioTrack? = null
     @Volatile private var serviceDestroyed = false
     private var cpuWakeLock: PowerManager.WakeLock? = null
+    private val linkThread = HandlerThread("NeuroCore-Link").apply { start() }
+    private val linkMessenger by lazy {
+        Messenger(Handler(linkThread.looper) { message ->
+            handleLinkMessage(message)
+            true
+        })
+    }
+
+    private fun handleLinkMessage(message: Message) {
+        when (message.what) {
+            LinkProtocol.MSG_GET_STATUS -> {
+                val reply = Message.obtain(null, LinkProtocol.MSG_STATUS)
+                reply.data = android.os.Bundle().apply {
+                    putBoolean(LinkProtocol.KEY_BRAIN_RUNNING, currentBrainRunning)
+                    putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
+                    putString(LinkProtocol.KEY_STATUS, if (currentBrainRunning) "Мозг NeuroCore работает" else "Мозг NeuroCore запускается или остановлен")
+                }
+                reply.replyTo = linkMessenger
+                try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
+            }
+            LinkProtocol.MSG_TEACH_TEXT -> {
+                val prompt = message.data.getString(LinkProtocol.KEY_PROMPT).orEmpty()
+                val text = message.data.getString(LinkProtocol.KEY_TEXT).orEmpty()
+                val learned = if (NeuroCoreBridge.isLoaded() && prompt.isNotBlank() && text.isNotBlank()) {
+                    val count = NeuroCoreBridge.teachTextSequence(prompt, text)
+                    val saved = count > 0 && BrainStateStore.save(this)
+                    count > 0 && saved
+                } else false
+                val reply = Message.obtain(null, LinkProtocol.MSG_STATUS)
+                reply.data = android.os.Bundle().apply {
+                    putBoolean(LinkProtocol.KEY_ACCEPTED, true)
+                    putBoolean(LinkProtocol.KEY_LEARNED, learned)
+                    putBoolean(LinkProtocol.KEY_BRAIN_RUNNING, currentBrainRunning)
+                    putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
+                    putString(LinkProtocol.KEY_STATUS, if (learned) "Учебный текст принят и сохранён" else "Текст получен, но ядро не подтвердило сохранение обучения")
+                }
+                try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
+            }
+            LinkProtocol.MSG_AUDIO_FRAME -> {
+                val samples = message.data.getFloatArray(LinkProtocol.KEY_AUDIO)
+                val count = message.data.getInt(LinkProtocol.KEY_AUDIO_COUNT, samples?.size ?: 0)
+                if (NeuroCoreBridge.isLoaded() && samples != null && count > 0 && count <= samples.size) {
+                    NeuroCoreBridge.processAudioFrame(samples, count)
+                    samples.fill(0f)
+                }
+            }
+            LinkProtocol.MSG_AUDIO_UTTERANCE_END -> {
+                val observed = if (NeuroCoreBridge.isLoaded()) NeuroCoreBridge.observeLatestUtterance() else ""
+                val saved = observed.isNotBlank() && BrainStateStore.save(this)
+                val reply = Message.obtain(null, LinkProtocol.MSG_STATUS)
+                reply.data = android.os.Bundle().apply {
+                    putBoolean(LinkProtocol.KEY_LEARNED, saved)
+                    putString(LinkProtocol.KEY_STATUS, if (saved) "Акустическое наблюдение сохранено" else "Новый обученный акустический образ пока не подтверждён")
+                }
+                try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -359,12 +423,14 @@ class BrainService : Service() {
         simulationThread = null
         if (brainReady) BrainStateStore.save(this)
         releaseCpuWakeLock()
+        linkThread.quitSafely()
         super.onDestroy()
     }
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent?): IBinder? = linkMessenger.binder
 
     companion object {
         const val START_BRAIN = "org.neurocore.START_BRAIN"
+        const val LINK_START_BRAIN = LinkProtocol.ACTION_START_BRAIN
         const val START_WITH_MIC = "org.neurocore.START_WITH_MIC"
         const val STOP_MIC = "org.neurocore.STOP_MIC"
         const val SELF_SPEECH_ON = "org.neurocore.SELF_SPEECH_ON"
