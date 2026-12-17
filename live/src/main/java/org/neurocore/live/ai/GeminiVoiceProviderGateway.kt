@@ -147,7 +147,10 @@ class GeminiVoiceProviderGateway(
 
             override fun onFailure(webSocket: WebSocket, error: Throwable, response: Response?) {
                 if (stopped.get() || !failureHandled.compareAndSet(false, true)) return
-                val message = response?.let { "HTTP ${it.code}: ${it.message}" } ?: error.message.orEmpty()
+                val message = response?.let {
+                    val body = runCatching { it.body?.string().orEmpty() }.getOrDefault("")
+                    "HTTP ${it.code}: ${it.message} $body"
+                } ?: error.message.orEmpty()
                 val quota = isQuotaFailure(response?.code, message)
                 val modelUnavailable = response?.code == 404 || response?.code == 403 ||
                     (message.contains("model", true) &&
