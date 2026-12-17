@@ -1,24 +1,38 @@
 # NeuroCore Live
 
-A separate Android application module for the real-time three-party learning room: the user, an OpenAI voice agent, and the local NeuroCore brain.
+A separate Android application module for the real-time three-party learning room: the user,
+an AI teacher, and the local NeuroCore brain.
 
-## Current state
+## Current implementation
 
-The first commit contains a UI prototype only:
-- separate animated speaker orbs for ChatGPT and NeuroCore;
-- microphone routing choices (both, ChatGPT only, NeuroCore only, muted);
-- independent playback toggles;
-- pause/resume and disconnect controls;
-- visible disclosure that the audio transport is not connected yet.
+- Separate Android module: `:live`.
+- Initial Compose call-room UI with two animated speaker orbs.
+- Separate microphone-recipient controls and independent ChatGPT/NeuroCore playback switches.
+- Pause/resume and disconnect controls.
+- A provider-neutral model metadata type and automatic router that accepts only models explicitly
+  marked free and supporting real-time audio.
+- Architecture and privacy rules in `docs/ARCHITECTURE.md`.
 
-These controls currently change local UI state only. They do not capture, route, or transmit audio.
+## Important: what is not connected yet
 
-## OpenAI connection
+The current call-room screen is still a UI prototype. It does not yet capture, route, or transmit
+audio. The model router is a source-level foundation; provider catalog discovery, live quota
+verification, provider adapters, account authentication, secure credential storage, conversation
+sync, and the real-time audio transport still need implementation and testing.
 
-A normal ChatGPT account sign-in does not expose the active ChatGPT voice call to a third-party Android application. The supported integration path for a custom app is an OpenAI API voice session. The permanent project API key must stay on a trusted backend; the Android app should receive only a short-lived session credential from that backend.
+Do not display a model as free based only on its name or a temporary trial credit. A provider must
+confirm the current free access tier. Paid models and paid fallback routes are never allowed.
+When all configured free real-time voice models report quota exhaustion, the call must end with
+a clear notice, tell NeuroCore why the teacher disconnected, and preserve the conversation state.
 
-The app must not contain a permanent OpenAI API key. No ChatGPT OAuth workaround or account-token extraction will be implemented.
+## Account and ChatGPT
 
-## Build
+A NeuroCore Live account is for this app's own history, settings, and memory synchronization.
+Signing into ChatGPT does not expose the active ChatGPT voice call to this app. A custom AI voice
+connection requires a supported provider API. Provider secrets must never be embedded in the APK
+or committed to GitHub.
 
-The module is included in the repository Gradle settings as `:live`. Build only when the project owner explicitly authorizes it.
+## Build policy
+
+Do not run Gradle, CMake, NDK, APK, AAB, or other compilation/build commands until the project
+owner explicitly authorizes a build.
