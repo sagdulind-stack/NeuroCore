@@ -50,6 +50,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
+import org.neurocore.app.network.aisni.AiSniProxyScreen
+import org.neurocore.live.NeuroCoreLiveScreen
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
@@ -185,11 +187,13 @@ class MainActivity : ComponentActivity() {
                 Triple("◉", "Тело и мир", 7),
                 Triple("▣", "Школьное обучение", 8),
                 Triple("◌", "Ресурсы", 9),
-                Triple("💬", "Чат", 10)
+                Triple("💬", "Чат", 10),
+                Triple("⇄", "AI SNI VPN", 11),
+                Triple("◉", "NeuroCore Live", 12)
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
+            val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат", "AI SNI VPN", "NeuroCore Live")
 
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
@@ -617,23 +621,11 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
                             }
-                            Button(
-                                onClick = {
-                                    val liveIntent = packageManager.getLaunchIntentForPackage("org.neurocore.live")
-                                    if (liveIntent != null) {
-                                        liveIntent.action = "org.neurocore.live.action.PAIR_REQUEST"
-                                        startActivity(liveIntent)
-                                    } else {
-                                        engineStatus = "NeuroCore Live не установлен. Установи отдельное приложение Live."
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (livePaired) "Открыть NeuroCore Live · соединение подтверждено" else "Найти NeuroCore Live и запросить соединение")
+                            Button(onClick = { selectedTab = 12 }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Открыть NeuroCore Live")
                             }
                             Text(
-                                if (livePaired) "NeuroCore Live подтвердил соединение. Мозг запускается и проверяется самим Live перед звонком."
-                                else "После поиска открой NeuroCore Live и отдельно подтверди запрос на соединение.",
+                                "Live теперь встроен в NeuroCore и использует мозг этого приложения.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                             HorizontalDivider()
@@ -1418,6 +1410,12 @@ class MainActivity : ComponentActivity() {
                         }
                         if (selectedTab == 9) {
                             ResourceSettingsScreen()
+                        }
+                        if (selectedTab == 11) {
+                            AiSniProxyScreen()
+                        }
+                        if (selectedTab == 12) {
+                            NeuroCoreLiveScreen()
                         }
                         if (selectedTab == 10) {
                             NeuroChatScreen(
