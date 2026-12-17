@@ -67,7 +67,7 @@ explicitly authorizes a build. Source inspection and static review are allowed.
 
 ## Local NeuroCore Link
 
-The Android main app owns the brain process and durable learned state. NeuroCore Live discovers and starts the main app's foreground service, then communicates through a signature-protected Messenger contract. The first protocol supports status, explicit text teaching pairs and short audio-frame delivery. Live must never access or modify the brain's private files directly. The real call's audio routing still needs to be connected to the client methods and verified on-device.
+The Android main app owns the brain process and durable learned state. NeuroCore Live discovers and starts the main app's foreground service, then communicates through a signature-protected Messenger contract. The protocol supports status, explicit text teaching pairs, native text generation, audio-frame delivery, and utterance-end markers. The live call routes transient audio and teacher-created text through this Messenger contract. Live must never access or modify the brain's private files directly. The connection is source-integrated but still needs device verification.
 
 
 ## Current interactive learning path and remaining call work
@@ -98,13 +98,26 @@ role system instruction defined in `ai/GeminiVoiceRolePolicy`.
 If ChatGPT is unavailable, the lesson pauses. Gemini must not take over as teacher. The app
 must clearly report the primary-teacher outage and preserve the lesson state.
 
-This is an authority contract and source-level foundation, not a connected provider integration.
-The ChatGPT API adapter, Gemini Live transport, streaming PCM processor, microphone capture,
-playback, authenticated provider-session handling, and end-to-end device tests remain to be
-implemented. The Android settings screen and Android Keystore-backed local credential storage
-are present, but saving a key does not yet connect either provider.
-A ChatGPT API key is separate from a ChatGPT subscription; do not assume subscription access
-provides API usage. Never embed provider secrets in the APK or repository.
+The source-level provider integration is present in `OpenAiCompatibleTeacherGateway`,
+`GeminiVoiceProviderGateway`, and `LiveLessonSession`. The user configures a
+Chat-Completions-compatible teacher endpoint, model, and key, plus the Gemini API key. In strict
+free mode, the official `api.openai.com` endpoint is blocked because OpenAI API billing is
+separate from ChatGPT subscriptions. A compatible free provider can fill the primary-teacher role,
+but it must not be misrepresented as the official ChatGPT model.
+
+Gemini Live is used for transcription only. Explicit VAD boundaries are sent with
+`activityStart`/`activityEnd`; the app prefers `gemini-3.1-flash-live-preview` and falls back
+to `gemini-3.8-live` from the allowlist. Gemini TTS uses `generateContent` with raw 24 kHz
+PCM response format, Fenrir, and friendly style. The TTS API returns a completed audio response
+per teacher utterance; it is not a true provider-side streaming TTS endpoint.
+
+Provider credentials and text lesson history are encrypted with Android Keystore. Gemini's model
+catalog is queried to find available allowlisted Live and TTS models. The API does not expose a
+reliable free-tier/billing-status field, so the app requires the user to confirm that the Gemini
+project has Free-tier access and Cloud Billing is disabled. The official OpenAI endpoint is
+blocked and the app never silently uses paid fallback. The code path is integrated but has not
+yet been compiled, API-tested, or verified on a device. Never embed provider secrets in the APK
+or repository.
 
 
 ## Camera and video-call media
@@ -131,25 +144,27 @@ default and must not be stored.
 
 `ai/TeacherVoiceCoordinator.kt` is the call-level orchestration boundary:
 
-1. Transient user PCM frames are forwarded to the Gemini voice adapter and to the NeuroCore
-   acoustic-learning adapter. Audio buffers are copied at the boundary and must not be persisted.
+1. Transient user PCM frames are routed independently according to the user's selection:
+   Gemini/primary teacher, NeuroCore acoustic learner, both, or neither. Audio buffers are copied
+   at the boundary and must not be persisted.
 2. Gemini's final speech transcript is submitted as a learner turn to the ChatGPT primary-teacher
    adapter. Interim transcripts may update the UI but must not trigger lesson decisions.
 3. Only a `TeacherDecision` returned by the primary-teacher adapter is eligible for execution.
    The coordinator displays the teacher text and creates a bounded `VoiceExecutionRequest`.
-4. Gemini receives that exact teacher-authored text and returns audio chunks. Chunks may be sent
-   transiently to NeuroCore as audio examples and separately to the playback mixer.
+4. Gemini receives that exact teacher-authored text and synthesizes one 24 kHz PCM response per
+   utterance. The PCM is sent transiently to NeuroCore as an audio example and to AudioTrack for
+   playback.
 5. The playback mixer applies `CallAudioPolicy`; muting output must not stop microphone capture,
    transcription, or NeuroCore audio learning.
 6. If the primary teacher becomes unavailable, Gemini is stopped and the lesson fails closed.
    A Gemini quota error never promotes Gemini to teacher and never authorizes paid fallback.
 
-The coordinator remains provider-neutral and uses injected interfaces. Its current adapters consume
-the encrypted local credentials and connect the microphone, teacher, Gemini transcription/TTS,
-native NeuroCore text/audio learning, and playback path. The current playback implementation is a
-single Gemini teacher-output track; independent ChatGPT/NeuroCore voice mixers and remote room
-transport are not yet connected. The integrated path still requires compilation, API tests, and
-on-device validation before it can be called operational.
+The coordinator remains provider-neutral and uses injected interfaces. Its adapters consume the
+encrypted local credentials and connect the microphone, teacher, Gemini transcription/TTS, native
+NeuroCore text/audio learning, and playback path. The current playback implementation is a single
+Gemini teacher-output track; independent NeuroCore speech output and remote room transport are not
+yet connected. The integrated path still requires compilation, API tests, and on-device validation
+before it can be called operational.
 
 ## Billing constraint
 
