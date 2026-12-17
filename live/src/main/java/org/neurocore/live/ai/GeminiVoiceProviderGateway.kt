@@ -190,7 +190,6 @@ class GeminiVoiceProviderGateway(
                         val modelUnavailable = it.code == 404 || (responseText.contains("model", true) &&
                             (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
-                            ttsModelIndex = (ttsModelIndex + 1) % models.size
                             speakWithNextFreeModel(request, listener, attempt + 1)
                         } else {
                             listener.onFailure("Gemini TTS HTTP ${it.code}: ${responseText.take(300)}", false)
