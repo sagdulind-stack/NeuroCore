@@ -77,6 +77,29 @@ class LiveLessonSession(
         if (!enabled) stopPlayback()
     }
 
+    fun testTeacherConnection(callback: (Result<String>) -> Unit) {
+        OpenAiCompatibleTeacherGateway(credentials).submitLearnerTurn(
+            org.neurocore.live.ai.LearnerTurn(
+                text = "Это техническая проверка соединения. Ответь одной короткой фразой на русском.",
+                sequence = System.nanoTime()
+            )
+        ) { result ->
+            callback(result.map { it.textForLearner })
+        }
+    }
+
+    fun testNeuroCore(callback: (Result<String>) -> Unit) {
+        if (!neuroCoreLink.isConnected()) {
+            callback(Result.failure(IllegalStateException("Основное приложение NeuroCore не подключено")))
+            return
+        }
+        neuroCoreLink.generateText("Проверка собственного ядра NeuroCore", 300) { generated ->
+            if (generated.isBlank()) callback(Result.failure(
+                IllegalStateException("Ядро NeuroCore пока не сформировало текстовый ответ")
+            )) else callback(Result.success(generated))
+        }
+    }
+
     fun start(): Boolean {
         if (running.get()) return true
         if (!neuroCoreLink.isConnected()) {
