@@ -54,12 +54,20 @@ class NeuroCoreLinkClient(
 
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
+            pendingGeneratedTextCallback?.also { callback ->
+                pendingGeneratedTextCallback = null
+                callback("")
+            }
             onConnectionChanged(false)
             onStatus("Связь с NeuroCore потеряна")
         }
 
         override fun onBindingDied(name: ComponentName?) {
             service = null
+            pendingGeneratedTextCallback?.also { callback ->
+                pendingGeneratedTextCallback = null
+                callback("")
+            }
             onConnectionChanged(false)
             onStatus("Служба NeuroCore перезапущена; требуется переподключение")
             disconnect()
@@ -67,6 +75,10 @@ class NeuroCoreLinkClient(
 
         override fun onNullBinding(name: ComponentName?) {
             service = null
+            pendingGeneratedTextCallback?.also { callback ->
+                pendingGeneratedTextCallback = null
+                callback("")
+            }
             onConnectionChanged(false)
             onStatus("NeuroCore не предоставил интерфейс подключения")
             disconnect()
@@ -136,10 +148,14 @@ class NeuroCoreLinkClient(
             return
         }
         pendingGeneratedTextCallback = callback
-        send(MSG_GENERATE_TEXT, Bundle().apply {
+        val sent = send(MSG_GENERATE_TEXT, Bundle().apply {
             putString(KEY_PROMPT, prompt)
             putInt(KEY_MAX_CHARACTERS, maxCharacters.coerceIn(1, 2000))
         })
+        if (!sent) {
+            pendingGeneratedTextCallback = null
+            callback?.invoke("")
+        }
     }
 
     /** Sends one short PCM-normalized frame at the core's 16 kHz mono rate. */
@@ -155,11 +171,11 @@ class NeuroCoreLinkClient(
         send(MSG_AUDIO_UTTERANCE_END, Bundle())
     }
 
-    private fun send(what: Int, data: Bundle) {
+    private fun send(what: Int, data: Bundle): Boolean {
         val target = service
         if (target == null) {
             onStatus("NeuroCore пока не подключён")
-            return
+            return false
         }
         val message = Message.obtain(null, what).apply {
             this.data = data
@@ -167,13 +183,19 @@ class NeuroCoreLinkClient(
         }
         try {
             target.send(message)
+            return true
         } catch (_: RemoteException) {
             onStatus("Не удалось передать данные в NeuroCore")
+            return false
         }
     }
 
     fun disconnect() {
         service = null
+        pendingGeneratedTextCallback?.also { callback ->
+            pendingGeneratedTextCallback = null
+            callback("")
+        }
         onConnectionChanged(false)
         if (bound) {
             try { appContext.unbindService(connection) } catch (_: IllegalArgumentException) { }
