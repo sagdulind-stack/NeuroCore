@@ -40,6 +40,7 @@ interface NeuroCoreLearningGateway {
     /** Teacher-generated speech can also be presented as an audio learning example. */
     fun onTeacherAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
     fun finishUserUtterance()
+    fun finishTeacherUtterance() = Unit
 }
 
 /** UI/audio mixer callbacks; playback mute never disables capture or NeuroCore processing. */
@@ -148,7 +149,10 @@ class TeacherVoiceCoordinator(
             }
 
             override fun onCompleted() {
-                if (canProcess()) output.onStatus("Ответ учителя озвучен")
+                if (canProcess()) {
+                    neuroCore.finishTeacherUtterance()
+                    output.onStatus("Ответ учителя озвучен")
+                }
             }
 
             override fun onFailure(reason: String, quotaExhausted: Boolean) {
