@@ -151,3 +151,10 @@ ChatGPT API usage is separate from a ChatGPT subscription and may incur charges.
 free-only by default: do not send a billable ChatGPT API request unless the owner explicitly
 changes that policy. A free-tier claim must be confirmed for the exact provider/model/account and
 current quota; trial credits and unknown billing state are not free eligibility.
+
+
+The current PCM bridge is `ai/NeuroCoreLinkAudioAdapter.kt`. It downmixes interleaved PCM16 to
+mono, resamples to the brain service's 16 kHz input rate, emits frames no larger than 320 samples,
+and flushes the short in-memory tail at utterance boundaries. It forwards both learner and
+teacher speech to the existing NeuroCore Link audio message. This bridge is implemented at source
+level but is not yet attached to a live microphone/provider session.
