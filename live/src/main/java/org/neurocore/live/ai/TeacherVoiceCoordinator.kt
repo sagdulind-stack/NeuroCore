@@ -197,11 +197,6 @@ class TeacherVoiceCoordinator(
         }
 
         output.onTeacherText(decision.textForLearner)
-        if (decision.type == TeacherDecisionType.END_LESSON) {
-            output.onStatus("ChatGPT завершил урок")
-            return
-        }
-
         val request = VoiceExecutionRequest(
             teacherDecisionId = "teacher-turn-${turn.sequence}",
             textToSpeak = decision.textForLearner,
@@ -219,6 +214,10 @@ class TeacherVoiceCoordinator(
             override fun onCompleted() {
                 if (canProcess()) {
                     neuroCore.finishTeacherUtterance()
+                    if (decision.type == TeacherDecisionType.END_LESSON) {
+                        output.onStatus("Главный учитель завершил урок")
+                        return
+                    }
                     output.onStatus("Ответ учителя озвучен; NeuroCore выполняет задание…")
                     if (!turn.isNeuroCoreResponse &&
                         decision.type != TeacherDecisionType.WAIT_FOR_LEARNER
@@ -270,7 +269,8 @@ class TeacherVoiceCoordinator(
                 // Even if speech synthesis fails, do not discard the teacher's written lesson task.
                 // The native brain still receives the text example and attempts its own continuation.
                 if (!turn.isNeuroCoreResponse &&
-                    decision.type != TeacherDecisionType.WAIT_FOR_LEARNER
+                    decision.type != TeacherDecisionType.WAIT_FOR_LEARNER &&
+                    decision.type != TeacherDecisionType.END_LESSON
                 ) {
                     neuroCore.onTeacherDecision(
                         learnerText = turn.text,
