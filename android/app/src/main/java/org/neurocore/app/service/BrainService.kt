@@ -57,18 +57,24 @@ class BrainService : Service() {
             LinkProtocol.MSG_TEACH_TEXT -> {
                 val prompt = message.data.getString(LinkProtocol.KEY_PROMPT).orEmpty()
                 val text = message.data.getString(LinkProtocol.KEY_TEXT).orEmpty()
-                val learned = if (NeuroCoreBridge.isLoaded() && prompt.isNotBlank() && text.isNotBlank()) {
-                    val count = NeuroCoreBridge.teachTextSequence(prompt, text)
-                    val saved = count > 0 && BrainStateStore.save(this)
-                    count > 0 && saved
-                } else false
+                val nativeReady = NeuroCoreBridge.isLoaded()
+                val valid = prompt.isNotBlank() && text.isNotBlank() &&
+                    prompt.toByteArray(Charsets.UTF_8).size <= 4096 &&
+                    text.toByteArray(Charsets.UTF_8).size <= 8192
+                val learnedCount = if (nativeReady && valid) NeuroCoreBridge.teachTextSequence(prompt, text) else 0
+                val learned = learnedCount > 0 && BrainStateStore.save(this)
                 val reply = Message.obtain(null, LinkProtocol.MSG_STATUS)
                 reply.data = android.os.Bundle().apply {
-                    putBoolean(LinkProtocol.KEY_ACCEPTED, true)
+                    putBoolean(LinkProtocol.KEY_ACCEPTED, valid && nativeReady)
                     putBoolean(LinkProtocol.KEY_LEARNED, learned)
                     putBoolean(LinkProtocol.KEY_BRAIN_RUNNING, currentBrainRunning)
-                    putBoolean(LinkProtocol.KEY_NATIVE_READY, NeuroCoreBridge.isLoaded())
-                    putString(LinkProtocol.KEY_STATUS, if (learned) "Учебный текст принят и сохранён" else "Текст получен, но ядро не подтвердило сохранение обучения")
+                    putBoolean(LinkProtocol.KEY_NATIVE_READY, nativeReady)
+                    putString(LinkProtocol.KEY_STATUS, when {
+                        !nativeReady -> "Нативное ядро NeuroCore ещё не загружено"
+                        !valid -> "Учебный пример пустой или превышает допустимый размер"
+                        learned -> "Учебный текст принят: $learnedCount символьных связей сохранено"
+                        else -> "Ядро не подтвердило сохранение учебного примера"
+                    })
                 }
                 try { message.replyTo?.send(reply) } catch (_: RemoteException) { }
             }
