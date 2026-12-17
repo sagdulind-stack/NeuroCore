@@ -116,7 +116,7 @@ fun NeuroCoreLiveScreen() {
         onDispose { neuroCoreClient.disconnect() }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = PageBackground) {
+    Surface(modifier = Modifier.fillMaxWidth().height(760.dp), color = PageBackground) {
         Scaffold(
             containerColor = PageBackground,
             bottomBar = {
