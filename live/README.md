@@ -13,6 +13,8 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - Call-room UI with two animated speaker orbs.
 - Separate microphone-recipient controls and independent ChatGPT/NeuroCore playback switches.
 - Pause/resume and disconnect controls.
+- Camera permission flow and local CameraX preview with explicit on/off controls.
+- Global AI playback mute plus separate ChatGPT and NeuroCore playback controls.
 - Provider-neutral model metadata and a router that accepts only models explicitly marked free
   and supporting real-time audio.
 - Owner-only platform control and friend/guest permissions documented under `live/docs/`.
@@ -42,6 +44,17 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 - The source-level role contract is in `live/src/main/java/org/neurocore/live/ai/TeacherVoiceArchitecture.kt`.
 - This is not yet a working provider connection; adapters, secure credentials, live audio transport,
   and device testing remain outstanding.
+
+## Camera, video, and sound controls
+
+The Calls screen can request camera permission and show a local CameraX preview. This is not yet
+a remote video call: room signaling, WebRTC media transport, remote participant rendering, and
+Gemini JPEG frame forwarding are still outstanding. Gemini Live's documented video input is
+frame-based at approximately 1 FPS, not a full high-frame-rate video stream.
+
+The global AI mute is a playback policy control. The real audio mixer must apply
+`CallAudioPolicy` so muting playback never disables microphone capture, transcription, or
+NeuroCore learning.
 
 ## What is not connected yet
 
