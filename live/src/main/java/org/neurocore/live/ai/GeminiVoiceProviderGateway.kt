@@ -115,8 +115,19 @@ class GeminiVoiceProviderGateway(
                     val serverContent = root.optJSONObject("serverContent") ?: return
                     val piece = serverContent.optJSONObject("inputTranscription")?.optString("text").orEmpty()
                     if (piece.isNotBlank()) {
-                        synchronized(transcriptBuffer) { transcriptBuffer.append(piece) }
-                        listener.onTranscript(synchronized(transcriptBuffer) { transcriptBuffer.toString() }, false)
+                        val current = synchronized(transcriptBuffer) {
+                            val existing = transcriptBuffer.toString()
+                            when {
+                                piece.startsWith(existing) -> {
+                                    transcriptBuffer.setLength(0)
+                                    transcriptBuffer.append(piece)
+                                }
+                                existing.startsWith(piece) -> Unit
+                                else -> transcriptBuffer.append(piece)
+                            }
+                            transcriptBuffer.toString()
+                        }
+                        listener.onTranscript(current, false)
                     }
                     if (serverContent.optBoolean("turnComplete")) {
                         val finalText = synchronized(transcriptBuffer) {
