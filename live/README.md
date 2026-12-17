@@ -28,12 +28,13 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
   The teacher can direct up to three consecutive autonomous learner attempts before waiting for
   another human turn.
 - Gemini is not allowed to choose lessons, grade the learner, or take over when the primary teacher is unavailable.
-- Gemini transcription and TTS use a fixed allowlist with automatic fallback on quota/model-unavailable
-  errors. Paid model fallback is blocked; the owner must confirm the Gemini project has Free-tier
-  access and Cloud Billing is disabled.
+- Gemini transcription uses dedicated Live transcription models that support TEXT output; Gemini TTS
+  uses the configured TTS allowlist. Fallback is restricted to the same configured billing mode.
+  The app never changes FREE to PAID automatically. Each provider has a separate explicit paid-mode
+  switch and requires a positive provider-side daily budget to be recorded before paid requests.
 - The teacher gateway uses an OpenAI Chat-Completions-compatible endpoint supplied by the user.
-  The official `api.openai.com` endpoint is blocked in strict free mode because OpenAI API usage
-  is billed separately from ChatGPT subscriptions.
+  The official `api.openai.com` endpoint is blocked in FREE mode because OpenAI API usage is billed
+  separately from ChatGPT subscriptions. It can only be used after the owner explicitly enables PAID mode.
 - Owner-only platform control and friend/guest permissions documented under `live/docs/`.
 
 ## Ownership and friends
@@ -98,17 +99,18 @@ Free tier and keep Cloud Billing disabled.
 The backend must be authoritative for all permissions. A regular user must not be able to create
 calls or invite people by modifying the app or sending a forged client request.
 
-## Free-only model policy
+## Provider billing policy
 
-- Only the hardcoded allowlisted Gemini Live transcription and Gemini TTS model families are tried.
-- The model catalog is checked before Live transcription; unavailable models are skipped.
-- Gemini TTS models are tried in order and the next allowlisted model is used after quota or model-unavailable errors.
-- The user must confirm the Gemini API project is on the Free tier with Cloud Billing disabled. The API does not expose a reliable billing-tier flag to the app.
-- Trial credits and unknown billing status do not count as free.
-- Paid models and paid fallback routes are never allowed.
-- When all configured free real-time voice models report quota exhaustion, stop the call, explain
-  the reason to the user and NeuroCore, and preserve the conversation state.
-- A temporary network/provider outage must not be mislabeled as exhausted quota.
+- FREE and PAID are independent settings for the primary teacher and Gemini; neither provider can change the other provider’s mode.
+- FREE is the default. The app never switches to PAID automatically, including after HTTP 429/403 responses.
+- The owner must explicitly enable and save PAID mode for the affected provider. The app also requires a positive daily budget value to be recorded and instructs the owner to configure the actual hard spending cap in the provider dashboard.
+- The local budget value is a confirmation/configuration guard, not a guaranteed spend limiter. Arbitrary provider APIs do not expose a universal enforceable spending-control API; the provider-side budget is authoritative.
+- In FREE mode, the owner must confirm that the endpoint/project is genuinely free and has no paid fallback. Unknown pricing is not automatically treated as $0.
+- The OpenAI-compatible teacher gateway blocks the official `api.openai.com` endpoint in FREE mode. ChatGPT subscriptions do not include OpenAI API usage.
+- Dedicated Gemini Live transcription models are used for TEXT-only transcription. Conversational Live models that require AUDIO response modality are not used by this transcript-only adapter.
+- If a provider reports an explicit quota-exhaustion signal, stop microphone capture and pause the lesson. Show the owner a choice to open that provider’s paid settings or end the call. If the owner does nothing, remain paused.
+- Temporary network errors, unsupported models, and generic service outages must not be mislabeled as exhausted quota.
+- All retries stay within the provider’s explicitly selected billing mode.
 
 ## Account and ChatGPT
 
