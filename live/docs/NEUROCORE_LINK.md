@@ -5,9 +5,13 @@ NeuroCore Link is the local, on-device connection between the separately install
 
 ## Current implementation
 
-- NeuroCore Live checks for package `org.neurocore.app` and explicitly addresses
-  `org.neurocore.app.service.BrainService`.
-- Live starts the existing brain foreground service, then binds to its Messenger endpoint.
+- The main NeuroCore app checks for the installed `org.neurocore.live` package and opens it
+  with an explicit pairing-request action.
+- The user must confirm the request inside NeuroCore Live. Live then explicitly addresses
+  `org.neurocore.app.service.BrainService`, starts that foreground service, and binds to its Messenger endpoint.
+- Pairing is persisted only after the service reports both `brain_running=true` and
+  `native_ready=true`. The brain reports running only after its simulation completes the first
+  successful native step.
 - NeuroCore exports that service only behind the custom Android signature permission
   `org.neurocore.app.permission.ACCESS_LINK`.
 - The signature permission is intended to ensure that only apps signed with the same
@@ -40,6 +44,7 @@ NeuroCore Link is the local, on-device connection between the separately install
 | AUDIO_FRAME | float samples, count | Feed a short 16 kHz mono normalized frame |
 | AUDIO_UTTERANCE_END | none | Finalize observation and request durable save |
 | GENERATE_TEXT | prompt, max_characters | Generate a continuation from learned associations |
+| CONFIRM_PAIRING | none | Persist Live pairing only when the native brain simulation is confirmed running |
 
 ## Lifecycle and limitations
 
@@ -49,7 +54,9 @@ NeuroCore Link is the local, on-device connection between the separately install
 - This is local IPC, not a network URL and not an internet service.
 - The exported service is protected by a signature permission; do not weaken it to
   `normal` or `dangerous`.
-- Live keeps one link client for the whole app session and reuses it on Home, Calls, and Learning; changing tabs does not disconnect the brain.
+- The user initiates discovery from the main NeuroCore app and explicitly confirms inside Live. Opening Live by itself does not start the brain or create a pairing.
+- Live keeps one link client for the whole app session after confirmation and reuses it on Home, Calls, and Learning; changing tabs does not disconnect the brain.
+- Starting or resuming a call performs a fresh readiness check. The call is not started if the main app is missing, the protected bind fails, the native engine is unavailable, or the simulation does not report running.
 - The PCM adapter keeps speaker source boundaries: when the incoming stream changes between learner and teacher, it ends the previous acoustic utterance before forwarding the next. NeuroCore currently has one acoustic learner stream, so simultaneous independent speaker learning is not claimed.
 - Audio frames must be delivered in order and at the core's expected 16 kHz mono rate.
   The current Messenger transport is an initial implementation, not a high-throughput
