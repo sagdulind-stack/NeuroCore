@@ -18,6 +18,8 @@ data class ProviderModelOption(
 ) {
     fun priceLabel(): String = when {
         isTrustedZeroPrice -> "Бесплатная модель · подтверждённая цена $0"
+        promptPrice?.compareTo(BigDecimal.ZERO) == 0 && completionPrice?.compareTo(BigDecimal.ZERO) == 0 ->
+            "Цена $0, но доступность free-tier не подтверждена; может требоваться пополнение аккаунта"
         promptPrice != null && completionPrice != null ->
             "Цена из каталога: вход $promptPrice / выход $completionPrice"
         else -> "Цена не подтверждена каталогом"
@@ -94,6 +96,7 @@ class ProviderModelCatalogClient(
                                 parsePrice(it.opt("completion") ?: it.opt("output"))
                             }
                             val verifiedFree = trustedOpenRouter &&
+                                (id == "openrouter/free" || id.endsWith(":free")) &&
                                 prompt?.compareTo(BigDecimal.ZERO) == 0 &&
                                 completion?.compareTo(BigDecimal.ZERO) == 0
                             models += ProviderModelOption(id, prompt, completion, verifiedFree)
