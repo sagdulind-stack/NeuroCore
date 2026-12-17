@@ -236,7 +236,7 @@ class GeminiVoiceProviderGateway(
                         .put("text", request.textToSpeak)
                         .put("speechMetadata", JSONObject().put(
                             "style",
-                            "Speak in Russian with a warm, friendly, clear teacher's voice. Preserve the exact wording and meaning. Do not add or omit any words."
+                            "Speak in the same language as the supplied text, with a warm, friendly, clear teacher's voice. Preserve the exact wording and meaning. Do not add or omit any words."
                         ))
                 ))
             ))
