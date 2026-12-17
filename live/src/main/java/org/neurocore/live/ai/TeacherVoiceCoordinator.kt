@@ -1,0 +1,171 @@
+package org.neurocore.live.ai
+
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Coordinates the three participants without allowing the voice provider to become the teacher.
+ *
+ * The concrete provider transports are injected. This keeps policy and lesson flow testable
+ * without embedding credentials or silently selecting a billable model.
+ */
+data class LearnerTurn(
+    val text: String,
+    val languageTag: String = "ru-RU",
+    val sequence: Long
+)
+
+interface PrimaryTeacherGateway {
+    /** Sends learner evidence to ChatGPT and returns a decision authored by the teacher. */
+    fun submitLearnerTurn(turn: LearnerTurn, callback: (Result<TeacherDecision>) -> Unit)
+}
+
+interface GeminiVoiceGateway {
+    interface SpeechListener {
+        /** Provider PCM format is explicit; consumers must not assume a sample rate. */
+        fun onAudioChunk(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
+        fun onCompleted()
+        fun onFailure(reason: String, quotaExhausted: Boolean)
+    }
+
+    /** Captures/transcribes user speech in the real provider adapter. */
+    fun sendUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
+    /** Gemini may only render text that has already been authored by ChatGPT. */
+    fun speak(request: VoiceExecutionRequest, listener: SpeechListener)
+    fun stop()
+}
+
+interface NeuroCoreLearningGateway {
+    /** Raw audio is transient and is delivered to NeuroCore's own acoustic learner. */
+    fun onUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
+    /** Teacher-generated speech can also be presented as an audio learning example. */
+    fun onTeacherAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
+    fun finishUserUtterance()
+}
+
+/** UI/audio mixer callbacks; playback mute never disables capture or NeuroCore processing. */
+interface TeacherVoiceOutput {
+    fun onTeacherText(text: String)
+    fun onGeminiAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
+    fun onStatus(message: String)
+}
+
+/**
+ * Main lesson orchestrator:
+ * 1. User speech/audio is forwarded to Gemini and NeuroCore.
+ * 2. A final transcript is sent to ChatGPT.
+ * 3. Only ChatGPT's TeacherDecision is accepted.
+ * 4. Gemini speaks the exact teacher-authored text.
+ * 5. The same transient teacher audio can be passed to NeuroCore and the playback mixer.
+ */
+class TeacherVoiceCoordinator(
+    private val teacher: PrimaryTeacherGateway,
+    private val gemini: GeminiVoiceGateway,
+    private val neuroCore: NeuroCoreLearningGateway,
+    private val output: TeacherVoiceOutput
+) {
+    private val sequence = AtomicLong(0L)
+    @Volatile private var paused = false
+    @Volatile private var closed = false
+    @Volatile private var teacherAvailable = true
+
+    fun setTeacherAvailable(available: Boolean) {
+        teacherAvailable = available
+        if (!available) {
+            gemini.stop()
+            output.onStatus(TeacherAuthorityPolicy.teacherUnavailableMessage())
+        }
+    }
+
+    fun setPaused(value: Boolean) {
+        paused = value
+        if (value) gemini.stop()
+        output.onStatus(if (value) "Обучение приостановлено" else "Обучение продолжено")
+    }
+
+    fun onUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+        if (!canProcess() || pcm16.isEmpty() || sampleRateHz <= 0 || channels <= 0) return
+        // Copies prevent a provider from retaining a caller-owned mutable audio buffer.
+        val transientFrame = pcm16.copyOf()
+        gemini.sendUserAudio(transientFrame, sampleRateHz, channels)
+        neuroCore.onUserAudio(transientFrame, sampleRateHz, channels)
+    }
+
+    fun onUserUtteranceFinished() {
+        if (!canProcess()) return
+        neuroCore.finishUserUtterance()
+    }
+
+    /** Call only with a final transcript; interim transcripts are UI hints, not lesson turns. */
+    fun onFinalUserTranscript(text: String, languageTag: String = "ru-RU") {
+        if (!canProcess() || text.isBlank()) return
+        if (!teacherAvailable) {
+            output.onStatus(TeacherAuthorityPolicy.teacherUnavailableMessage())
+            return
+        }
+
+        val turn = LearnerTurn(text.trim(), languageTag, sequence.incrementAndGet())
+        output.onStatus("ChatGPT анализирует ответ ученика…")
+        teacher.submitLearnerTurn(turn) { result ->
+            if (!canProcess()) return@submitLearnerTurn
+            result.fold(
+                onSuccess = { decision -> executeTeacherDecision(turn, decision) },
+                onFailure = { error ->
+                    teacherAvailable = false
+                    gemini.stop()
+                    output.onStatus(
+                        "ChatGPT временно недоступен: ${error.message ?: "ошибка соединения"}. Урок приостановлен."
+                    )
+                }
+            )
+        }
+    }
+
+    private fun executeTeacherDecision(turn: LearnerTurn, decision: TeacherDecision) {
+        if (!canProcess() || !teacherAvailable) return
+        if (!TeacherAuthorityPolicy.canMakeTeachingDecision(AiParticipantRole.PRIMARY_TEACHER)) {
+            output.onStatus("Нарушена политика полномочий учителя; ответ не выполнен.")
+            return
+        }
+
+        output.onTeacherText(decision.textForLearner)
+        if (decision.type == TeacherDecisionType.END_LESSON) {
+            output.onStatus("ChatGPT завершил урок")
+            return
+        }
+
+        val request = VoiceExecutionRequest(
+            teacherDecisionId = "teacher-turn-${turn.sequence}",
+            textToSpeak = decision.textForLearner,
+            languageTag = turn.languageTag
+        )
+        output.onStatus("Gemini озвучивает ответ ChatGPT…")
+        gemini.speak(request, object : GeminiVoiceGateway.SpeechListener {
+            override fun onAudioChunk(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+                if (!canProcess() || pcm16.isEmpty()) return
+                val transientAudio = pcm16.copyOf()
+                neuroCore.onTeacherAudio(transientAudio, sampleRateHz, channels)
+                output.onGeminiAudio(transientAudio, sampleRateHz, channels)
+            }
+
+            override fun onCompleted() {
+                if (canProcess()) output.onStatus("Ответ учителя озвучен")
+            }
+
+            override fun onFailure(reason: String, quotaExhausted: Boolean) {
+                if (!canProcess()) return
+                output.onStatus(
+                    if (quotaExhausted) "Исчерпана бесплатная квота Gemini. Платная замена не используется."
+                    else "Голосовой помощник временно недоступен: $reason"
+                )
+            }
+        })
+    }
+
+    fun close() {
+        closed = true
+        paused = true
+        gemini.stop()
+    }
+
+    private fun canProcess(): Boolean = !closed && !paused
+}
