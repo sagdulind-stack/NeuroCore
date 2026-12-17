@@ -35,24 +35,26 @@ Email clients do not reliably support secure interactive forms, so do not put ro
 
 On that page the owner can:
 1. choose **FRIEND** and approve the request;
-2. reject the request; or
-3. initiate a separate **Transfer OWNER** procedure.
+2. choose restricted **ADMIN** and approve with limited administrative permissions;
+3. reject the request; or
+4. initiate a separate **Transfer OWNER** procedure.
 
 The web page must require an authenticated owner session, fresh re-authentication for sensitive decisions, CSRF protection, and server-side authorization. Use a short-lived, single-use, opaque review token bound to the request and owner session; store only its hash server-side. Opening the link must not itself approve or reject anything. Never treat possession of the email address or a forwarded link alone as proof of owner identity.
 
 ## Review inside the Android app
 
-The owner-only Requests screen shows the same pending request records and supports the same choices as the email review page: approve as `FRIEND`, reject, or initiate the separate protected owner-transfer flow. The Android app must call the backend API; it must not make local-only role changes.
+The owner-only Requests screen shows the same pending request records and supports the same choices as the email review page: approve as `FRIEND`, approve as restricted `ADMIN`, reject, or initiate the separate protected owner-transfer flow. The Android app must call the backend API; it must not make local-only role changes.
 
 After a decision from either surface, the backend updates the single request record and records an audit event. The other surface reflects the new status and prevents a second/conflicting decision.
 
 ## Role rules
 
-1. **Approve as FRIEND** — the default and normal approval path. The account becomes an approved friend and may join only calls for which the owner has issued a valid invitation.
-2. **Reject** — the account is denied and receives no protected access.
-3. **Transfer OWNER** — this is not ordinary approval and must never create a second owner. It is a separate, high-risk ownership-transfer flow requiring fresh owner re-authentication, explicit confirmation, an audit record, and an atomic server transaction that replaces the single owner identity. The previous owner loses OWNER permissions after the transfer unless a separate non-administrative state is defined.
+1. **Approve as FRIEND** — the default approval path. The account becomes an approved friend and may join only calls for which the owner has issued a valid invitation.
+2. **Approve as ADMIN** — an explicit owner-only assignment with restricted operational permissions. ADMIN cannot transfer ownership, assign another ADMIN, change global provider credentials, or modify NeuroCore's persistent learning memory.
+3. **Reject** — the account is denied and receives no protected access.
+4. **Transfer OWNER** — this is not ordinary approval and must never create a second owner. It is a separate, high-risk ownership-transfer flow requiring fresh owner re-authentication, explicit confirmation, an audit record, and an atomic server transaction that replaces the single owner identity. The previous owner loses OWNER permissions after the transfer unless a separate non-administrative state is defined.
 
-The request submitter cannot choose their own role. Ordinary approval endpoints must accept only `FRIEND` or `REJECT`; ownership transfer uses a separate protected endpoint. The backend is authoritative even if the UI offers a role selector.
+The request submitter cannot choose their own role. Ordinary approval endpoints may accept `FRIEND`, restricted `ADMIN`, or `REJECT`; ownership transfer uses a separate protected endpoint. The backend is authoritative even if the UI offers a role selector.
 
 ## Required server checks
 
@@ -68,4 +70,4 @@ The request submitter cannot choose their own role. Ordinary approval endpoints 
 
 ## Current app status
 
-The Android app contains the Requests screen foundation and describes the same review process for the app and email. The actual request queue, email delivery, protected web review page, authentication, approval API, and ownership-transfer endpoint are not connected yet. Do not present placeholder content as real requests or claim that approval is operational until those services are implemented and tested.
+The Android app contains the Requests screen foundation, owner notification destination, and client-side role contract. The actual request queue, email delivery, protected web review page, authentication, approval API, and ownership-transfer endpoint are not connected yet. The email value shown by the Android client is display configuration only; the deployed backend must independently configure the notification destination and mail-provider credentials in server-side secret storage. Do not present placeholder content as real requests or claim that approval is operational until those services are implemented and tested.
