@@ -22,7 +22,11 @@ class FreeModelRouter {
         }
 
         val available = candidates
-            .filter { it.availability == ModelAvailability.AVAILABLE }
+            .filter { model ->
+                model.availability == ModelAvailability.AVAILABLE ||
+                    (model.availability == ModelAvailability.RATE_LIMITED &&
+                        (model.retryAfterEpochMillis ?: Long.MAX_VALUE) <= nowEpochMillis)
+            }
             .sortedWith(compareBy<FreeModel> { it.priority }.thenBy { it.providerId }.thenBy { it.modelId })
 
         if (available.isNotEmpty()) {
@@ -30,7 +34,10 @@ class FreeModelRouter {
         }
 
         val allRateLimited = candidates.isNotEmpty() &&
-            candidates.all { it.availability == ModelAvailability.RATE_LIMITED }
+            candidates.all { model ->
+                model.availability == ModelAvailability.RATE_LIMITED &&
+                    (model.retryAfterEpochMillis ?: Long.MAX_VALUE) > nowEpochMillis
+            }
 
         if (allRateLimited) {
             return ModelRoutingDecision.AllFreeRealtimeModelsExhausted(
