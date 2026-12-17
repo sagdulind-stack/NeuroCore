@@ -75,17 +75,17 @@ class GeminiVoiceProviderGateway(
         models: List<String>,
         index: Int,
         listener: GeminiVoiceGateway.InputListener,
-        quotaFailureSeen: Boolean = false
+        allFailuresWereQuota: Boolean = true
     ) {
         if (stopped.get()) return
         if (index >= models.size) {
             listener.onFailure(
                 when {
-                    !quotaFailureSeen -> "Все разрешённые модели Gemini для распознавания речи недоступны по техническим причинам."
+                    !allFailuresWereQuota -> "Все разрешённые модели Gemini для распознавания речи недоступны по техническим причинам."
                     credentials.get("gemini_billing_mode") == "PAID" -> "Квота всех разрешённых моделей Gemini для распознавания речи исчерпана."
                     else -> "Бесплатная квота всех разрешённых моделей Gemini для распознавания речи исчерпана."
                 },
-                quotaFailureSeen
+                allFailuresWereQuota
             )
             return
         }
@@ -166,9 +166,9 @@ class GeminiVoiceProviderGateway(
                     (message.contains("model", true) &&
                         (message.contains("not found", true) || message.contains("not supported", true)))
                 if ((quota || modelUnavailable || response?.code == 503) && index + 1 < models.size) {
-                    connectTranscriptionModel(models, index + 1, listener, quotaFailureSeen || quota)
+                    connectTranscriptionModel(models, index + 1, listener, allFailuresWereQuota && quota)
                 } else {
-                    listener.onFailure(message, quota)
+                    listener.onFailure(message, allFailuresWereQuota && quota)
                 }
             }
 
@@ -185,13 +185,13 @@ class GeminiVoiceProviderGateway(
                         if (now - lastIdleReconnectAt >= 30_000L) {
                             lastIdleReconnectAt = now
                             Handler(Looper.getMainLooper()).postDelayed({
-                                if (!stopped.get()) connectTranscriptionModel(models, index, listener, quotaFailureSeen)
+                                if (!stopped.get()) connectTranscriptionModel(models, index, listener, allFailuresWereQuota)
                             }, 300L)
                         } else {
                             listener.onFailure("$message (повторное подключение слишком частое)", false)
                         }
                     } else if ((quota || modelUnavailable || code == 1011) && index + 1 < models.size) {
-                        connectTranscriptionModel(models, index + 1, listener, quotaFailureSeen || quota)
+                        connectTranscriptionModel(models, index + 1, listener, allFailuresWereQuota || quota)
                     } else {
                         listener.onFailure(message, quota)
                     }
@@ -263,16 +263,16 @@ class GeminiVoiceProviderGateway(
         listener: GeminiVoiceGateway.SpeechListener,
         models: List<String>,
         attempt: Int,
-        quotaFailureSeen: Boolean = false
+        allFailuresWereQuota: Boolean = true
     ) {
         if (attempt >= models.size) {
             listener.onFailure(
                 when {
-                    !quotaFailureSeen -> "Все разрешённые модели Gemini TTS недоступны по техническим причинам."
+                    !allFailuresWereQuota -> "Все разрешённые модели Gemini TTS недоступны по техническим причинам."
                     credentials.get("gemini_billing_mode") == "PAID" -> "Квота всех разрешённых моделей Gemini TTS исчерпана."
                     else -> "Бесплатная квота всех разрешённых моделей Gemini TTS исчерпана."
                 },
-                quotaFailureSeen
+                allFailuresWereQuota
             )
             return
         }
@@ -328,9 +328,9 @@ class GeminiVoiceProviderGateway(
                             (responseText.contains("model", true) &&
                                 (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
-                            speakWithNextAllowedModel(request, listener, models, attempt + 1, quotaFailureSeen || quota)
+                            speakWithNextAllowedModel(request, listener, models, attempt + 1, allFailuresWereQuota && quota)
                         } else {
-                            listener.onFailure("Gemini TTS HTTP ${it.code}: ${responseText.take(300)}", false)
+                            listener.onFailure("Gemini TTS HTTP ${it.code}: ${responseText.take(300)}", allFailuresWereQuota && quota)
                         }
                         return
                     }
