@@ -103,6 +103,7 @@ jobs:
           echo "Unified NeuroCore APK identity and VPN service declarations verified." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload unified debug APK
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: NeuroCore-unified-debug-${{ github.run_number }}
