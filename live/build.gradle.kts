@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val neuroCoreKeystorePath = System.getenv("NEUROCORE_KEYSTORE_PATH")
+val neuroCoreKeystorePassword = System.getenv("NEUROCORE_KEYSTORE_PASSWORD")
+val neuroCoreKeyAlias = System.getenv("NEUROCORE_KEY_ALIAS")
+val neuroCoreKeyPassword = System.getenv("NEUROCORE_KEY_PASSWORD")
+val neuroCoreReleaseSigningReady = listOf(
+    neuroCoreKeystorePath, neuroCoreKeystorePassword, neuroCoreKeyAlias, neuroCoreKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "org.neurocore.live"
     compileSdk = 35
@@ -14,6 +22,24 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-dev"
+    }
+
+    signingConfigs {
+        if (neuroCoreReleaseSigningReady) {
+            create("release") {
+                storeFile = file(neuroCoreKeystorePath!!)
+                storeType = "PKCS12"
+                storePassword = neuroCoreKeystorePassword
+                keyAlias = neuroCoreKeyAlias
+                keyPassword = neuroCoreKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            if (neuroCoreReleaseSigningReady) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures {
