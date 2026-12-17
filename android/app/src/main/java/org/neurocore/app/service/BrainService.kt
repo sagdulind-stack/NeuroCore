@@ -35,6 +35,7 @@ class BrainService : Service() {
     @Volatile private var activeSpeechTrack: AudioTrack? = null
     @Volatile private var serviceDestroyed = false
     @Volatile private var brainStopRequested = false
+    @Volatile private var simulationGeneration = 0L
     private var cpuWakeLock: PowerManager.WakeLock? = null
     private val linkThread = HandlerThread("NeuroCore-Link").apply { start() }
     private val linkMessenger by lazy {
@@ -165,6 +166,7 @@ class BrainService : Service() {
                 selfSpeechRequested = false
                 currentMicEnabled = false
                 currentSelfSpeechEnabled = false
+                simulationGeneration += 1
                 running = false
                 currentBrainRunning = false
                 stopAudioCapture()
@@ -184,9 +186,13 @@ class BrainService : Service() {
                         Thread.currentThread().interrupt()
                     }
                 }
-                simulationThread = null
-                if (brainReady) BrainStateStore.save(this)
-                releaseCpuWakeLock()
+                if (oldSimulation?.isAlive != true) {
+                    simulationThread = null
+                    if (brainReady) BrainStateStore.save(this)
+                    releaseCpuWakeLock()
+                } else {
+                    currentBrainError = "Остановка мозга продолжается: завершается текущий вычислительный шаг."
+                }
                 if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
                 else @Suppress("DEPRECATION") stopForeground(true)
                 stopSelfResult(startId)
@@ -274,6 +280,18 @@ class BrainService : Service() {
 
     private fun startLoop(): Boolean {
         if (running && simulationThread?.isAlive == true) return true
+        val previousSimulation = simulationThread
+        if (previousSimulation?.isAlive == true) {
+            previousSimulation.interrupt()
+            try { previousSimulation.join(1500) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            if (previousSimulation.isAlive) {
+                currentBrainError = "Предыдущий цикл мозга ещё останавливается. Повтори запуск через секунду."
+                return false
+            }
+        }
+        simulationThread = null
         running = false
         currentBrainRunning = false
         when (BrainStateStore.load(this)) {
@@ -288,6 +306,7 @@ class BrainService : Service() {
         currentBrainError = ""
         brainReady = true
         brainStopRequested = false
+        val generation = ++simulationGeneration
         running = true
         acquireCpuWakeLock()
         currentBrainRunning = false
@@ -295,7 +314,7 @@ class BrainService : Service() {
             var last = System.nanoTime()
             var lastSave = last
             try {
-                while (running && !Thread.currentThread().isInterrupted) {
+                while (running && generation == simulationGeneration && !Thread.currentThread().isInterrupted) {
                     val now = System.nanoTime()
                     val dt = ((now - last) / 1_000_000_000.0).coerceIn(0.0001, 0.05)
                     last = now
@@ -310,12 +329,18 @@ class BrainService : Service() {
             } catch (error: Exception) {
                 currentBrainError = "Симуляция остановилась: " + (error.message ?: error.javaClass.simpleName)
             } finally {
-                running = false
-                currentBrainRunning = false
-                if (!serviceDestroyed && !brainStopRequested) {
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        if (!serviceDestroyed && !brainStopRequested && !running) startLoop()
-                    }, 5_000)
+                if (generation == simulationGeneration) {
+                    running = false
+                    currentBrainRunning = false
+                    if (!serviceDestroyed && !brainStopRequested) {
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            if (!serviceDestroyed && !brainStopRequested && !running) startLoop()
+                        }, 5_000)
+                    }
+                } else if (brainStopRequested) {
+                    if (simulationThread === Thread.currentThread()) simulationThread = null
+                    if (brainReady) BrainStateStore.save(this)
+                    releaseCpuWakeLock()
                 }
             }
         }.apply { name = "NeuroCore-Simulation"; start() }
@@ -490,6 +515,7 @@ class BrainService : Service() {
 
     override fun onDestroy() {
         serviceDestroyed = true
+        simulationGeneration += 1
         micRequested = false
         selfSpeechRequested = false
         try { activeSpeechTrack?.stop() } catch (_: IllegalStateException) { }
