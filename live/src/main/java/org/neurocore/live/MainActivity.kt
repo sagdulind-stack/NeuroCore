@@ -98,7 +98,7 @@ private enum class AppPage(val title: String, val shortTitle: String) {
 
 private enum class MicRoute(val title: String) {
     BOTH("Обоим"),
-    CHATGPT("ChatGPT"),
+    CHATGPT("Учителю"),
     NEUROCORE("NeuroCore"),
     MUTED("Выкл.")
 }
@@ -209,7 +209,7 @@ private fun HomePage(
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Комната совместного обучения", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "ChatGPT помогает NeuroCore учиться, а ты можешь слушать разговор и вмешиваться в любой момент.",
+                    "Главный учитель помогает NeuroCore учиться, а ты можешь слушать разговор и вмешиваться в любой момент.",
                     color = Color(0xFFB8C8DD),
                     fontSize = 13.sp
                 )
@@ -342,7 +342,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                     it.contains("голосовой ввод остановлен", ignoreCase = true)
                 ) paused = true
             },
-            onTeacherText = { teacherText = it; activeSpeaker = "ChatGPT" },
+            onTeacherText = { teacherText = it; activeSpeaker = "Главный учитель" },
             onNeuroCoreText = { neuroCoreText = it; activeSpeaker = "NeuroCore" }
         )
     }
@@ -404,7 +404,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Текущая комната", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "ChatGPT — главный учитель; Gemini — голосовой помощник; NeuroCore — самостоятельный ученик.",
+                    "Главный учитель принимает учебные решения; Gemini — голосовой помощник; NeuroCore — самостоятельный ученик.",
                     color = MutedText,
                     fontSize = 11.sp
                 )
@@ -436,7 +436,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SpeakerOrb("ChatGPT", "Главный учитель", AccentBlue, !paused && activeSpeaker == "ChatGPT")
+                    SpeakerOrb("Главный учитель", "Педагог", AccentBlue, !paused && activeSpeaker == "Главный учитель")
                     SpeakerOrb("NeuroCore", "Ученик", AccentGreen, !paused && activeSpeaker == "NeuroCore")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -448,7 +448,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                                 result.fold(
                                     onSuccess = {
                                         teacherText = it
-                                        activeSpeaker = "ChatGPT"
+                                        activeSpeaker = "Главный учитель"
                                         lessonStatus = "Главный учитель ответил. Проверка успешна."
                                     },
                                     onFailure = {
