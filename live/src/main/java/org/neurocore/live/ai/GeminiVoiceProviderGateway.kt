@@ -98,7 +98,7 @@ class GeminiVoiceProviderGateway(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val setup = JSONObject().put("setup", JSONObject()
                     .put("model", "models/$model")
-                    .put("inputAudioTranscription", JSONObject())
+                    .put("inputAudioTranscription", JSONObject().put("mode", "VERBATIM"))
                     .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("TEXT")))
                     .put("realtimeInputConfig", JSONObject().put("automaticActivityDetection", JSONObject().put("disabled", true)))
                     .put("systemInstruction", JSONObject().put(
@@ -124,23 +124,24 @@ class GeminiVoiceProviderGateway(
                         queued.forEach { webSocket.send(it) }
                     }
                     val serverContent = root.optJSONObject("serverContent") ?: return
-                    val piece = serverContent.optJSONObject("inputTranscription")?.optString("text").orEmpty()
-                    if (piece.isNotBlank()) {
-                        val current = synchronized(transcriptBuffer) {
-                            val existing = transcriptBuffer.toString()
-                            when {
-                                piece.startsWith(existing) -> {
-                                    transcriptBuffer.setLength(0)
-                                    transcriptBuffer.append(piece)
-                                }
-                                existing.startsWith(piece) -> Unit
-                                else -> transcriptBuffer.append(piece)
-                            }
-                            transcriptBuffer.toString()
+                    val interimText = serverContent.optJSONObject("interimInputTranscription")
+                        ?.optString("text").orEmpty()
+                    if (interimText.isNotBlank()) {
+                        synchronized(transcriptBuffer) {
+                            transcriptBuffer.setLength(0)
+                            transcriptBuffer.append(interimText)
                         }
-                        listener.onTranscript(current, false)
+                        listener.onTranscript(interimText, false)
                     }
-                    if (serverContent.optBoolean("turnComplete")) {
+                    // Dedicated Transcribe Live models emit finalized inputTranscription events
+                    // and do not guarantee turnComplete. VERBATIM keeps each utterance immutable.
+                    val finalPiece = serverContent.optJSONObject("inputTranscription")
+                        ?.optString("text").orEmpty().trim()
+                    if (finalPiece.isNotBlank()) {
+                        synchronized(transcriptBuffer) { transcriptBuffer.setLength(0) }
+                        listener.onTranscript(finalPiece, true)
+                    } else if (serverContent.optBoolean("turnComplete")) {
+                        // Compatibility fallback for providers that do emit turnComplete.
                         val finalText = synchronized(transcriptBuffer) {
                             transcriptBuffer.toString().trim().also { transcriptBuffer.setLength(0) }
                         }
