@@ -26,6 +26,7 @@ jobs:
           test -f android/app/src/main/java/org/neurocore/app/network/aisni/XrayVpnService.kt
           test -f android/app/src/main/java/org/neurocore/app/network/aisni/LibXrayBridge.kt
           test -f android/app/src/main/java/org/neurocore/app/network/aisni/HttpsSubscriptionRepository.kt
+          grep -q "Сетевое" android/app/src/main/java/org/neurocore/app/network/aisni/AiSniProxyScreen.kt
           grep -q 'VpnService' android/app/src/main/AndroidManifest.xml
           echo "Verified AI SNI VPN, Xray bridge, subscription handling, and Android VPN service sources."
 
