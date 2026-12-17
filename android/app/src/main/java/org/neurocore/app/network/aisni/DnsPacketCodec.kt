@@ -4,7 +4,7 @@ internal object DnsPacketCodec {
     data class Question(val name: String, val type: Int, val clazz: Int, val endOffset: Int)
 
     fun question(packet: ByteArray, length: Int): Question? {
-        if (length < 17) return null
+        if (length < 17 || length > packet.size) return null
         val flags = u16(packet, 2)
         if ((flags and 0x8000) != 0 || ((flags ushr 11) and 0xF) != 0 || u16(packet, 4) != 1) return null
         val parsed = readName(packet, length, 12) ?: return null

@@ -16,11 +16,13 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 class AiSniProxyVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private val active = AtomicBoolean(false)
+    private val sessionId = AtomicLong(0L)
     private var proxyAddress = DomainListRepository.DEFAULT_PROXY_IP
     @Volatile private var domains: Set<String> = emptySet()
 
@@ -58,12 +60,13 @@ class AiSniProxyVpnService : VpnService() {
             return START_NOT_STICKY
         }
         tun = established
+        val currentSession = sessionId.incrementAndGet()
         active.set(true)
         isRunning = true
         thread(name = "NeuroCore-AISNI-list-refresh", isDaemon = true) {
             runCatching { domains = DomainListRepository.refresh(this).domains }
         }
-        thread(name = "NeuroCore-AISNI-DNS", isDaemon = true) { packetLoop(established) }
+        thread(name = "NeuroCore-AISNI-DNS", isDaemon = true) { packetLoop(established, currentSession) }
         return START_STICKY
     }
 
@@ -92,12 +95,12 @@ class AiSniProxyVpnService : VpnService() {
         }
     }
 
-    private fun packetLoop(descriptor: ParcelFileDescriptor) {
+    private fun packetLoop(descriptor: ParcelFileDescriptor, currentSession: Long) {
         val input = FileInputStream(descriptor.fileDescriptor)
         val output = FileOutputStream(descriptor.fileDescriptor)
         val buffer = ByteArray(32767)
         try {
-            while (active.get()) {
+            while (active.get() && sessionId.get() == currentSession) {
                 val count = input.read(buffer)
                 if (count <= 0) continue
                 val packet = buffer.copyOf(count)
@@ -115,13 +118,15 @@ class AiSniProxyVpnService : VpnService() {
         } catch (_: Exception) {
             // Closing the TUN descriptor is the normal way to stop the blocking read.
         } finally {
-            active.set(false)
-            isRunning = false
             runCatching { input.close() }
             runCatching { output.close() }
-            if (tun === descriptor) tun = null
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            if (sessionId.compareAndSet(currentSession, currentSession + 1L)) {
+                active.set(false)
+                isRunning = false
+                if (tun === descriptor) tun = null
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 
@@ -152,11 +157,14 @@ class AiSniProxyVpnService : VpnService() {
                 socket.sendBufferSize = 4096
                 socket.bind(null)
                 val address = InetAddress.getByName(server)
-                socket.send(DatagramPacket(query, query.size, address, 53))
+                socket.connect(address, 53)
+                socket.send(DatagramPacket(query, query.size))
                 val bytes = ByteArray(4096)
                 val response = DatagramPacket(bytes, bytes.size)
                 socket.receive(response)
-                if (response.length >= 12) return bytes.copyOf(response.length)
+                if (response.length >= 12 && bytes[0] == query[0] && bytes[1] == query[1]) {
+                    return bytes.copyOf(response.length)
+                }
             } catch (_: Exception) {
                 // Try the secondary resolver.
             } finally {
@@ -167,6 +175,7 @@ class AiSniProxyVpnService : VpnService() {
     }
 
     private fun stopProxy() {
+        sessionId.incrementAndGet()
         active.set(false)
         isRunning = false
         runCatching { tun?.close() }
