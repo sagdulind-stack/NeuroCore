@@ -137,8 +137,7 @@ class NeuroCoreLinkClient(
             return
         }
 
-        val intent = Intent().setClassName(packageName, "org.neurocore.app.service.BrainService")
-            .setAction(ACTION_START_BRAIN)
+        val intent = brainServiceIntent()
         try {
             // Called from an explicit user action while Live is visible. This starts the
             // main brain without changing its microphone or self-speech preferences.
@@ -161,6 +160,10 @@ class NeuroCoreLinkClient(
             finishReadiness(Result.failure(error))
         }
     }
+
+    private fun brainServiceIntent(): Intent =
+        Intent().setClassName("org.neurocore.app", "org.neurocore.app.service.BrainService")
+            .setAction(ACTION_START_BRAIN)
 
     fun isConnected(): Boolean = service != null
     fun isPaired(): Boolean = preferences.getBoolean(KEY_PAIRED, false)
@@ -199,6 +202,16 @@ class NeuroCoreLinkClient(
         pendingReadyCallback = callback
         connect()
         if (service != null) requestStatus()
+        // The main app may have explicitly shut down the brain while this client stayed bound.
+        // Re-send the start action even for an existing binding; the service will safely no-op
+        // when already running and restart its simulation when stopped.
+        if (bound || service != null) {
+            try {
+                appContext.startForegroundService(brainServiceIntent())
+            } catch (error: Exception) {
+                finishReadiness(Result.failure(error))
+            }
+        }
 
         readinessTimeout = Runnable {
             finishReadiness(Result.failure(IllegalStateException("NeuroCore не подтвердил запуск мозга за 20 секунд")))
