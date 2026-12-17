@@ -298,7 +298,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
     var chatPlayback by remember { mutableStateOf(true) }
     var geminiPlayback by remember { mutableStateOf(true) }
     var neuroPlayback by remember { mutableStateOf(true) }
-    var allAiAudioMuted by remember { mutableStateOf(false) }
+    var geminiAudioMuted by remember { mutableStateOf(false) }
     var cameraEnabled by remember { mutableStateOf(false) }
     var cameraPermissionGranted by remember {
         mutableStateOf(
@@ -356,8 +356,8 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
             }
         )
     }
-    LaunchedEffect(geminiPlayback, allAiAudioMuted, lessonSession) {
-        lessonSession.setTeacherPlaybackEnabled(geminiPlayback && !allAiAudioMuted)
+    LaunchedEffect(geminiPlayback, geminiAudioMuted, lessonSession) {
+        lessonSession.setTeacherPlaybackEnabled(geminiPlayback && !geminiAudioMuted)
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -520,21 +520,21 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PlaybackSwitch(
-                            "Не слышать ИИ (ChatGPT, Gemini и NeuroCore)",
-                            allAiAudioMuted,
+                            "Заглушить голос Gemini",
+                            geminiAudioMuted,
                             enabled = true
-                        ) { allAiAudioMuted = it }
+                        ) { geminiAudioMuted = it }
                         Text(
-                            if (allAiAudioMuted) "Весь звук ИИ заглушён. Микрофон и обучение продолжают работать."
-                            else "Общий звук ИИ включён. Ниже можно отдельно отключить каждого участника.",
+                            if (geminiAudioMuted) "Голос Gemini заглушён. Микрофон, транскрипция и обучение продолжают работать."
+                            else "Голос Gemini включён. Отдельные голосовые выходы ChatGPT и NeuroCore пока не подключены.",
                             color = MutedText,
                             fontSize = 10.sp
                         )
                     }
                 }
-                PlaybackSwitch("Слышать ChatGPT", chatPlayback, enabled = !allAiAudioMuted) { chatPlayback = it }
-                PlaybackSwitch("Слышать Gemini", geminiPlayback, enabled = !allAiAudioMuted) { geminiPlayback = it }
-                PlaybackSwitch("Слышать NeuroCore", neuroPlayback, enabled = !allAiAudioMuted) { neuroPlayback = it }
+                PlaybackSwitch("Голос ChatGPT (аудиовыход не подключён)", chatPlayback, enabled = false) { chatPlayback = it }
+                PlaybackSwitch("Слышать Gemini", geminiPlayback, enabled = !geminiAudioMuted) { geminiPlayback = it }
+                PlaybackSwitch("Голос NeuroCore (аудиовыход не подключён)", neuroPlayback, enabled = false) { neuroPlayback = it }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -569,7 +569,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                             paused = false
                             micRoute = MicRoute.MUTED
                             cameraEnabled = false
-                            allAiAudioMuted = true
+                            geminiAudioMuted = true
                             activeSpeaker = "Никто не говорит"
                             teacherText = ""
                             neuroCoreText = ""
