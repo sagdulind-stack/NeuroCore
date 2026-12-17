@@ -906,25 +906,32 @@ private fun ProviderCredentialsCard() {
             Button(
                 onClick = {
                     try {
-                        val savedProfile = profileStore.save(
-                            name = profileName.trim().ifBlank { "Главный учитель" },
-                            url = teacherUrl.trim(),
-                            apiKey = teacherKey.trim(),
-                            model = teacherModel.trim(),
-                            billingMode = if (teacherPaidMode) "PAID" else "FREE",
-                            freeConfirmed = teacherFreeConfirmed,
-                            paidConfirmed = teacherPaidMode,
-                            paidBudget = teacherPaidBudget.trim(),
-                            id = activeProfileId.takeIf { it.isNotBlank() }
-                        )
-                        activeProfileId = savedProfile.id
-                        profiles = profileStore.list()
+                        val teacherConfigured = teacherUrl.isNotBlank() && teacherKey.isNotBlank() && teacherModel.isNotBlank()
+                        val teacherPartiallyConfigured = teacherUrl.isNotBlank() || teacherKey.isNotBlank() || teacherModel.isNotBlank()
+                        if (teacherPartiallyConfigured && !teacherConfigured) {
+                            throw IllegalStateException("Для профиля учителя заполни URL, API-ключ и ID модели.")
+                        }
                         store.put("gemini_url", geminiUrl.trim())
                         store.put("gemini_key", geminiKey.trim())
                         store.put("gemini_free_confirmed", geminiFreeConfirmed.toString())
                         store.put("gemini_billing_mode", if (geminiPaidMode) "PAID" else "FREE")
                         store.put("gemini_paid_confirmed", geminiPaidMode.toString())
                         store.put("gemini_paid_budget", geminiPaidBudget.trim())
+                        if (teacherConfigured) {
+                            val savedProfile = profileStore.save(
+                                name = profileName.trim().ifBlank { "Главный учитель" },
+                                url = teacherUrl.trim(),
+                                apiKey = teacherKey.trim(),
+                                model = teacherModel.trim(),
+                                billingMode = if (teacherPaidMode) "PAID" else "FREE",
+                                freeConfirmed = teacherFreeConfirmed,
+                                paidConfirmed = teacherPaidMode,
+                                paidBudget = teacherPaidBudget.trim(),
+                                id = activeProfileId.takeIf { it.isNotBlank() }
+                            )
+                            activeProfileId = savedProfile.id
+                            profiles = profileStore.list()
+                        }
                         saveMessage = "Настройки сохранены в зашифрованном локальном хранилище."
                     } catch (error: Exception) {
                         saveMessage = "Не удалось сохранить настройки: ${error.message ?: "ошибка Android Keystore"}"
