@@ -36,7 +36,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -153,7 +156,7 @@ private fun NeuroCoreLiveApp() {
                         onOpenLearning = { selectedPage = AppPage.LEARNING },
                         onOpenSettings = { selectedPage = AppPage.SETTINGS }
                     )
-                    AppPage.CALLS -> CallsPage(neuroCoreClient, neuroLinkStatus)
+                    AppPage.CALLS -> CallsPage(neuroCoreClient, neuroLinkStatus, onOpenSettings = { selectedPage = AppPage.SETTINGS })
                     AppPage.HISTORY -> HistoryPage()
                     AppPage.LEARNING -> LearningPage(
                         neuroCoreClient,
@@ -293,7 +296,7 @@ private fun MenuTile(title: String, description: String, symbol: String, onClick
 }
 
 @Composable
-private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: String) {
+private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: String, onOpenSettings: () -> Unit) {
     var micRoute by remember { mutableStateOf(MicRoute.MUTED) }
     var chatPlayback by remember { mutableStateOf(true) }
     var geminiPlayback by remember { mutableStateOf(true) }
@@ -313,6 +316,8 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
     var activeSpeaker by remember { mutableStateOf("Никто не говорит") }
     val context = LocalContext.current
     var lessonStatus by remember { mutableStateOf("Голосовой урок не запущен") }
+    var quotaPrompt by remember { mutableStateOf(false) }
+    var quotaPromptMessage by remember { mutableStateOf("") }
     var teacherText by remember { mutableStateOf("") }
     var neuroCoreText by remember { mutableStateOf("") }
     var microphonePermissionGranted by remember {
@@ -327,6 +332,11 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
             neuroCoreClient,
             onStatus = {
                 lessonStatus = it
+                if (it.startsWith("FREE_QUOTA_EXHAUSTED:")) {
+                    quotaPromptMessage = it.substringAfter("—").trim().ifBlank { it }
+                    quotaPrompt = true
+                    paused = true
+                }
                 if (it.contains("приостановлен", ignoreCase = true) ||
                     it.contains("квота Gemini исчерпана", ignoreCase = true) ||
                     it.contains("голосовой ввод остановлен", ignoreCase = true)
@@ -368,6 +378,19 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
         cameraMessage = if (granted) "Камера включена — локальный предпросмотр" else "Нет разрешения на камеру"
     }
 
+    if (quotaPrompt) {
+        AlertDialog(
+            onDismissRequest = { quotaPrompt = false },
+            title = { Text("Бесплатная квота исчерпана") },
+            text = { Text("$quotaPromptMessage\n\nПлатный режим не включён. Ты можешь отдельно настроить и подтвердить платный доступ либо завершить звонок. Если ничего не выбирать, звонок останется приостановленным.") },
+            confirmButton = {
+                TextButton(onClick = { quotaPrompt = false; onOpenSettings() }) { Text("Настроить платный режим") }
+            },
+            dismissButton = {
+                TextButton(onClick = { lessonSession.stop(); paused = true; quotaPrompt = false }) { Text("Завершить звонок") }
+            }
+        )
+    }
     PageHeader("Звонки", "Голос, видео и совместное обучение")
     Column(
         modifier = Modifier.padding(horizontal = 16.dp),
