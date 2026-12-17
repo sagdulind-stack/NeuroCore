@@ -103,12 +103,12 @@ class TeacherVoiceCoordinator(
 
             override fun onFailure(reason: String, quotaExhausted: Boolean) {
                 if (!canProcess()) return
+                paused = true
+                gemini.stop()
                 output.onStatus(
                     if (quotaExhausted) {
-                        paused = true
-                        gemini.stop()
-                        "Бесплатная квота Gemini исчерпана. Голосовой ввод остановлен."
-                    } else "Голосовой ввод Gemini временно недоступен: $reason"
+                        "Бесплатная квота Gemini исчерпана. Голосовой ввод остановлен; платная замена запрещена."
+                    } else "Gemini временно недоступен: $reason. Урок приостановлен."
                 )
             }
         })
@@ -283,12 +283,12 @@ class TeacherVoiceCoordinator(
                         }
                     }
                 }
+                paused = true
+                gemini.stop()
                 output.onStatus(
                     if (quotaExhausted) {
-                        paused = true
-                        gemini.stop()
-                        "Исчерпана бесплатная квота Gemini. Платная замена не используется."
-                    } else "Голосовой помощник временно недоступен: $reason"
+                        "Исчерпана бесплатная квота Gemini. Платная замена не используется; урок приостановлен."
+                    } else "Голосовой помощник Gemini временно недоступен: $reason. Урок приостановлен."
                 )
             }
         })
