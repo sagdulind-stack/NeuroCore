@@ -20,6 +20,11 @@ interface PrimaryTeacherGateway {
 }
 
 interface GeminiVoiceGateway {
+    interface InputListener {
+        fun onTranscript(text: String, isFinal: Boolean)
+        fun onFailure(reason: String, quotaExhausted: Boolean)
+    }
+
     interface SpeechListener {
         /** Provider PCM format is explicit; consumers must not assume a sample rate. */
         fun onAudioChunk(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
@@ -27,6 +32,8 @@ interface GeminiVoiceGateway {
         fun onFailure(reason: String, quotaExhausted: Boolean)
     }
 
+    /** Starts the provider speech-input session and reports interim/final transcripts. */
+    fun startListening(listener: InputListener)
     /** Captures/transcribes user speech in the real provider adapter. */
     fun sendUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int)
     /** Gemini may only render text that has already been authored by ChatGPT. */
@@ -68,6 +75,30 @@ class TeacherVoiceCoordinator(
     @Volatile private var paused = false
     @Volatile private var closed = false
     @Volatile private var teacherAvailable = true
+    private val latestSubmittedSequence = AtomicLong(0L)
+
+    /** Starts Gemini input capture; only final transcripts are allowed to reach ChatGPT. */
+    fun startListening() {
+        if (!canProcess() || !teacherAvailable) {
+            output.onStatus(TeacherAuthorityPolicy.teacherUnavailableMessage())
+            return
+        }
+        gemini.startListening(object : GeminiVoiceGateway.InputListener {
+            override fun onTranscript(text: String, isFinal: Boolean) {
+                if (!canProcess() || text.isBlank()) return
+                if (isFinal) onFinalUserTranscript(text)
+            }
+
+            override fun onFailure(reason: String, quotaExhausted: Boolean) {
+                if (!canProcess()) return
+                output.onStatus(
+                    if (quotaExhausted) "Бесплатная квота Gemini исчерпана. Голосовой ввод остановлен."
+                    else "Голосовой ввод Gemini временно недоступен: $reason"
+                )
+            }
+        })
+        output.onStatus("Gemini слушает; ChatGPT остаётся главным учителем")
+    }
 
     fun setTeacherAvailable(available: Boolean) {
         teacherAvailable = available
@@ -105,9 +136,10 @@ class TeacherVoiceCoordinator(
         }
 
         val turn = LearnerTurn(text.trim(), languageTag, sequence.incrementAndGet())
+        latestSubmittedSequence.set(turn.sequence)
         output.onStatus("ChatGPT анализирует ответ ученика…")
         teacher.submitLearnerTurn(turn) { result ->
-            if (!canProcess()) return@submitLearnerTurn
+            if (!canProcess() || turn.sequence != latestSubmittedSequence.get()) return@submitLearnerTurn
             result.fold(
                 onSuccess = { decision -> executeTeacherDecision(turn, decision) },
                 onFailure = { error ->
