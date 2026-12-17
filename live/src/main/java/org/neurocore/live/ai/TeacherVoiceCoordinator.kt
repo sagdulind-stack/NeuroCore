@@ -92,8 +92,11 @@ class TeacherVoiceCoordinator(
             override fun onFailure(reason: String, quotaExhausted: Boolean) {
                 if (!canProcess()) return
                 output.onStatus(
-                    if (quotaExhausted) "Бесплатная квота Gemini исчерпана. Голосовой ввод остановлен."
-                    else "Голосовой ввод Gemini временно недоступен: $reason"
+                    if (quotaExhausted) {
+                        paused = true
+                        gemini.stop()
+                        "Бесплатная квота Gemini исчерпана. Голосовой ввод остановлен."
+                    } else "Голосовой ввод Gemini временно недоступен: $reason"
                 )
             }
         })
@@ -144,6 +147,7 @@ class TeacherVoiceCoordinator(
                 onSuccess = { decision -> executeTeacherDecision(turn, decision) },
                 onFailure = { error ->
                     teacherAvailable = false
+                    paused = true
                     gemini.stop()
                     output.onStatus(
                         "ChatGPT временно недоступен: ${error.message ?: "ошибка соединения"}. Урок приостановлен."
@@ -155,6 +159,10 @@ class TeacherVoiceCoordinator(
 
     private fun executeTeacherDecision(turn: LearnerTurn, decision: TeacherDecision) {
         if (!canProcess() || !teacherAvailable) return
+        if (decision.textForLearner.isBlank()) {
+            output.onStatus("ChatGPT вернул пустой ответ; урок ожидает корректного решения учителя.")
+            return
+        }
         if (!TeacherAuthorityPolicy.canMakeTeachingDecision(AiParticipantRole.PRIMARY_TEACHER)) {
             output.onStatus("Нарушена политика полномочий учителя; ответ не выполнен.")
             return
@@ -190,8 +198,11 @@ class TeacherVoiceCoordinator(
             override fun onFailure(reason: String, quotaExhausted: Boolean) {
                 if (!canProcess()) return
                 output.onStatus(
-                    if (quotaExhausted) "Исчерпана бесплатная квота Gemini. Платная замена не используется."
-                    else "Голосовой помощник временно недоступен: $reason"
+                    if (quotaExhausted) {
+                        paused = true
+                        gemini.stop()
+                        "Исчерпана бесплатная квота Gemini. Платная замена не используется."
+                    } else "Голосовой помощник временно недоступен: $reason"
                 )
             }
         })
