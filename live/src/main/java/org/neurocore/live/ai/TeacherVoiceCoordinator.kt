@@ -179,25 +179,30 @@ class TeacherVoiceCoordinator(
             if (!canProcess() || turn.sequence != latestSubmittedSequence.get()) return@submitLearnerTurn
             result.fold(
                 onSuccess = { decision -> executeTeacherDecision(turn, decision) },
-                onFailure = { error ->
-                    teacherAvailable = false
-                    paused = true
-                    gemini.stop()
-                    val providerError = error as? ProviderHttpException
-                    val errorText = error.message ?: "ошибка соединения"
-                    val quotaSignal = listOf("quota", "resource_exhausted", "free tier", "billing", "free-models-per-day", "daily limit", "requests per day").any {
-                        errorText.contains(it, ignoreCase = true)
-                    }
-                    val quotaExhausted = quotaSignal && (providerError?.statusCode == 429 || providerError?.statusCode == 403)
-                    val status = if (quotaExhausted) {
-                        "FREE_QUOTA_EXHAUSTED:TEACHER — бесплатная квота главного учителя исчерпана. Платный режим не включён. Выбери платный режим вручную или заверши звонок."
-                    } else {
-                        "Главный учитель временно недоступен: $errorText. Это не считается исчерпанием бесплатной квоты. Урок приостановлен."
-                    }
-                    output.onStatus(status)
-                }
+                onFailure = { error -> handleTeacherFailure(error) }
             )
         }
+    }
+
+    private fun handleTeacherFailure(error: Throwable) {
+        teacherAvailable = false
+        paused = true
+        gemini.stop()
+        val providerError = error as? ProviderHttpException
+        val errorText = error.message ?: "ошибка соединения"
+        val quotaSignal = listOf(
+            "quota", "resource_exhausted", "free tier", "billing",
+            "free-models-per-day", "daily limit", "requests per day"
+        ).any { errorText.contains(it, ignoreCase = true) }
+        val quotaExhausted = quotaSignal &&
+            (providerError?.statusCode == 429 || providerError?.statusCode == 403)
+        output.onStatus(
+            if (quotaExhausted) {
+                "FREE_QUOTA_EXHAUSTED:TEACHER — бесплатная квота главного учителя исчерпана. Платный режим не включён. Выбери платный режим вручную или заверши звонок."
+            } else {
+                "Главный учитель временно недоступен: $errorText. Это не считается исчерпанием бесплатной квоты. Урок приостановлен."
+            }
+        )
     }
 
     private fun executeTeacherDecision(turn: LearnerTurn, decision: TeacherDecision) {
@@ -266,9 +271,7 @@ class TeacherVoiceCoordinator(
                                             if (!canProcess() || brainTurn.sequence != latestSubmittedSequence.get()) return@submitLearnerTurn
                                             evaluation.fold(
                                                 onSuccess = { feedback -> executeTeacherDecision(brainTurn, feedback) },
-                                                onFailure = { error ->
-                                                    output.onStatus("Не удалось передать ответ NeuroCore учителю: ${error.message}")
-                                                }
+                                                onFailure = { error -> handleTeacherFailure(error) }
                                             )
                                         }
                                     } else {
