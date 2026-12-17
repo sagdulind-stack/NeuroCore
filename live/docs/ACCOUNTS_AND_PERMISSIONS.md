@@ -2,28 +2,58 @@
 
 ## Product model
 
-NeuroCore Live is a platform fully controlled by one platform owner. Other registered users are
-the owner's friends/guests. They may participate in a call with the owner and NeuroCore only when
-the owner invites them.
+NeuroCore Live is a platform fully controlled by one platform owner. Other users are the owner's
+friends/guests. They may participate in a call with the owner and NeuroCore only when the owner
+invites them.
 
 This is not a collaborative workspace. Friends cannot jointly administer the platform, change
-NeuroCore's configuration or memory, edit shared application data, create rooms, or manage other
+NeuroCore's configuration or memory, edit shared application data, create calls, or manage other
 participants.
 
-## Accounts
+## Registration and owner approval
 
-Users may register and authenticate. An ordinary account may manage its own basic profile and
-personal app preferences, and view only its own private history. Registration does not grant any
-platform-management rights.
+Registration is request-based; creating an account does not immediately grant access to the
+platform.
 
-## Platform owner
+1. A person signs up using a supported identity provider (initially Yandex ID and/or Google).
+2. The backend validates the provider's authentication response and verifies the account's email
+   address. It must not trust an email address typed into a client form.
+3. The new account is created in a `PENDING_APPROVAL` state with no call or platform access.
+4. The backend sends a registration notification to the owner's configured notification email.
+   The notification contains only the information needed to review the request, such as display
+   name, verified email, provider, and request time. Never include passwords, OAuth access tokens,
+   refresh tokens, or provider secrets.
+5. The owner reviews the request in an authenticated owner-only approval screen and chooses
+   approve or reject. A notification email may link to this screen, but opening the email alone
+   must not approve the request.
+6. On approval, the account becomes an ordinary `FRIEND` account. On rejection, it remains
+   denied and cannot sign in to protected app features.
 
-There is exactly one platform owner: the project owner. The owner role is assigned out-of-band by
-a trusted backend administrator during deployment. It must not be granted because an account is
-the first person to register, because a client sends an `isOwner` flag, or because a user edits
-local data.
+Pending users must not be able to create calls, join calls, access other users' data, or invoke
+platform APIs. Add rate limits and abuse protection to registration and notification delivery.
+The owner must be able to revoke a friend's access later.
+
+## Platform owner bootstrap
+
+There is exactly one platform owner. The first owner is provisioned securely during backend
+deployment or through a one-time, protected setup procedure. Do not automatically make the first
+person who registers the owner.
+
+The owner's identity is verified by the identity provider. For Yandex ID, bind the owner record to
+the stable provider account identifier returned by a validated Yandex authentication flow, not
+just a display name or unverified client-supplied email. The configured owner notification email
+is a separate delivery destination and is not, by itself, proof of owner identity.
+
+The owner identity and notification destination are stored in protected backend configuration or
+database records with tightly restricted administrative access. Never put owner identifiers,
+passwords, OAuth client secrets, access tokens, or role-granting tokens in the Android APK or
+public source repository. A normal registration or email notification must never be able to
+change the owner identity.
+
+## Platform owner permissions
 
 Only the verified owner may:
+- approve or reject registration requests;
 - create and start a call with NeuroCore;
 - invite/add friends to that call;
 - revoke invitations and remove participants;
@@ -36,15 +66,17 @@ other users or change the call's shared configuration.
 
 ## Friend/guest permissions
 
-A friend may:
+An approved friend may:
 - sign in to their own account;
 - accept a valid invitation issued by the owner;
 - join the invited call with the owner and NeuroCore;
-- speak and listen according to the call's audio-routing permissions.
+- speak and listen according to the call's audio-routing permissions;
+- manage permitted personal profile and local audio preferences.
 
 A friend may not:
 - create or start calls;
 - invite, add, remove, or manage participants;
+- approve other accounts;
 - change room settings, shared prompts, NeuroCore configuration, or platform memory;
 - edit another user's history or private data;
 - administer provider keys, model routing, or platform settings;
@@ -56,18 +88,16 @@ explicitly changes the room policy.
 
 ## Server-side enforcement
 
-The backend must authenticate every request and check the owner role on every privileged operation.
-Hiding an action in the Android interface is only a usability measure and is not authorization.
-The server must reject forged client requests from ordinary accounts, including requests to create
-rooms, issue invitations, modify shared state, or manage participants.
+The backend must authenticate every request and enforce account state and permissions on every
+privileged operation. Hiding an action in the Android interface is only a usability measure and is
+not authorization. The server must reject forged client requests from pending or ordinary accounts,
+including requests to create calls, issue invitations, modify shared state, or manage participants.
 
-Suggested permission model:
-- `USER`: registered friend/guest account;
-- `OWNER`: the single platform owner;
+Suggested account/role model:
+- `PENDING_APPROVAL`: registered but awaiting the owner's decision; no protected access;
+- `FRIEND`: approved ordinary account;
+- `OWNER`: the single platform owner, provisioned securely out of band;
 - call membership: separately stored per call and granted only by an owner-issued invitation.
-
-Never hardcode the owner's email, password, API key, or role token into the Android APK or public
-source repository. The deployment process should provision the owner account securely.
 
 ## Invitations
 
