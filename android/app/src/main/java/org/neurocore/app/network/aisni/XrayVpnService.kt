@@ -86,11 +86,16 @@ class XrayVpnService : VpnService() {
 
     private fun updateNotification(message: String) {
         val manager = getSystemService(NotificationManager::class.java)
+        val stopIntent = PendingIntent.getService(
+            this, 83, Intent(this, XrayVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("NeuroCore Xray VPN")
             .setContentText(message)
             .setOngoing(isRunning)
+            .addAction(android.R.drawable.ic_media_pause, "Отключить", stopIntent)
             .build()
         manager.notify(NOTIFICATION_ID, notification)
     }
