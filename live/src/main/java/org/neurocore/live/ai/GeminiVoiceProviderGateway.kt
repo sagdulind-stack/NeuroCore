@@ -68,11 +68,16 @@ class GeminiVoiceProviderGateway(
     private fun connectTranscriptionModel(
         models: List<String>,
         index: Int,
-        listener: GeminiVoiceGateway.InputListener
+        listener: GeminiVoiceGateway.InputListener,
+        quotaFailureSeen: Boolean = false
     ) {
         if (stopped.get()) return
         if (index >= models.size) {
-            listener.onFailure("Все разрешённые бесплатные модели Gemini для распознавания речи недоступны.", true)
+            listener.onFailure(
+                if (quotaFailureSeen) "Бесплатная квота всех разрешённых моделей Gemini для распознавания речи исчерпана."
+                else "Все разрешённые модели Gemini для распознавания речи недоступны по техническим причинам.",
+                quotaFailureSeen
+            )
             return
         }
         socketReady = false
@@ -148,7 +153,7 @@ class GeminiVoiceProviderGateway(
                     (message.contains("model", true) &&
                         (message.contains("not found", true) || message.contains("not supported", true)))
                 if ((quota || modelUnavailable || response?.code == 503) && index + 1 < models.size) {
-                    connectTranscriptionModel(models, index + 1, listener)
+                    connectTranscriptionModel(models, index + 1, listener, quotaFailureSeen || quota)
                 } else {
                     listener.onFailure(message, quota)
                 }
@@ -230,10 +235,15 @@ class GeminiVoiceProviderGateway(
         request: VoiceExecutionRequest,
         listener: GeminiVoiceGateway.SpeechListener,
         models: List<String>,
-        attempt: Int
+        attempt: Int,
+        quotaFailureSeen: Boolean = false
     ) {
         if (attempt >= models.size) {
-            listener.onFailure("Все доступные бесплатные модели Gemini TTS исчерпали квоту или недоступны.", true)
+            listener.onFailure(
+                if (quotaFailureSeen) "Бесплатная квота всех разрешённых моделей Gemini TTS исчерпана."
+                else "Все разрешённые модели Gemini TTS недоступны по техническим причинам.",
+                quotaFailureSeen
+            )
             return
         }
         val model = models[(ttsModelIndex + attempt) % models.size]
@@ -288,7 +298,7 @@ class GeminiVoiceProviderGateway(
                             (responseText.contains("model", true) &&
                                 (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
-                            speakWithNextFreeModel(request, listener, models, attempt + 1)
+                            speakWithNextFreeModel(request, listener, models, attempt + 1, quotaFailureSeen || quota)
                         } else {
                             listener.onFailure("Gemini TTS HTTP ${it.code}: ${responseText.take(300)}", false)
                         }
@@ -449,12 +459,13 @@ class GeminiVoiceProviderGateway(
 
     private fun isQuotaFailure(code: Int?, message: String): Boolean {
         val lower = message.lowercase()
-        return code == 429 || "resource has been exhausted" in lower ||
+        val explicitQuotaSignal = "quota" in lower ||
+            "resource has been exhausted" in lower ||
             "exceeded your current quota" in lower ||
-            (code == 403 && (
-                "free tier" in lower || "quota" in lower || "billing" in lower ||
-                    "resource_exhausted" in lower
-            ))
+            "resource_exhausted" in lower ||
+            "free tier is not available" in lower ||
+            "billing account" in lower
+        return explicitQuotaSignal || (code == 403 && "free tier" in lower)
     }
 
     private fun stripWavHeaderIfPresent(bytes: ByteArray, mime: String): ByteArray {
