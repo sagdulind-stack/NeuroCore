@@ -240,7 +240,11 @@ class LiveLessonSession(
         } else {
             onStatus("Микрофон направлен только в NeuroCore. Транскрипция Gemini и запросы учителю отключены.")
         }
-        onStatus("Урок запущен. Gemini распознаёт речь, главный учитель принимает решения.")
+        if (!running.get()) return false
+        onStatus(
+            if (sendMicToTeacher) "Урок запущен. Gemini распознаёт речь, главный учитель принимает решения."
+            else "Урок запущен. Микрофон направлен только в NeuroCore."
+        )
         return true
     }
 
