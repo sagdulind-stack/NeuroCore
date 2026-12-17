@@ -373,11 +373,13 @@ private fun NeuroCoreTrainingPanel() {
     var expectedContinuation by remember { mutableStateOf("") }
     var testPrompt by remember { mutableStateOf("") }
     var generatedAnswer by remember { mutableStateOf("") }
+    var connected by remember { mutableStateOf(false) }
     val client = remember(context) {
         NeuroCoreLinkClient(
             context,
             onStatus = { status = it },
-            onGeneratedText = { generatedAnswer = it }
+            onGeneratedText = { generatedAnswer = it },
+            onConnectionChanged = { connected = it }
         )
     }
     LaunchedEffect(client) { client.connect() }
@@ -391,6 +393,9 @@ private fun NeuroCoreTrainingPanel() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Живое обучение NeuroCore", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text(status, color = MutedText, fontSize = 11.sp)
+            if (!connected) {
+                Text("Дождись подключения NeuroCore, чтобы отправлять примеры.", color = Color(0xFFFFC56D), fontSize = 11.sp)
+            }
             OutlinedTextField(
                 value = teacherContext,
                 onValueChange = { teacherContext = it },
@@ -412,7 +417,7 @@ private fun NeuroCoreTrainingPanel() {
                     client.teachText(teacherContext.trim(), expectedContinuation.trim())
                     status = "Учебный пример отправлен основному NeuroCore"
                 },
-                enabled = teacherContext.isNotBlank() && expectedContinuation.isNotBlank(),
+                enabled = connected && teacherContext.isNotBlank() && expectedContinuation.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Обучить NeuroCore") }
             Text("Проверка усвоенного", color = Color.White, fontWeight = FontWeight.Medium)
@@ -429,7 +434,7 @@ private fun NeuroCoreTrainingPanel() {
                     client.generateText(testPrompt.trim())
                     status = "NeuroCore пытается сформировать ответ из сохранённых связей…"
                 },
-                enabled = testPrompt.isNotBlank(),
+                enabled = connected && testPrompt.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Спросить NeuroCore") }
             if (generatedAnswer.isNotBlank()) {
