@@ -73,7 +73,8 @@ private enum class AppPage(val title: String, val shortTitle: String) {
     CALLS("Звонки", "Звонки"),
     HISTORY("История", "История"),
     LEARNING("Обучение", "Учёба"),
-    SETTINGS("Настройки", "Ещё")
+    SETTINGS("Настройки", "Ещё"),
+    REQUESTS("Заявки", "Заявки")
 }
 
 private enum class MicRoute(val title: String) {
@@ -119,7 +120,8 @@ private fun NeuroCoreLiveApp() {
                     AppPage.CALLS -> CallsPage()
                     AppPage.HISTORY -> HistoryPage()
                     AppPage.LEARNING -> LearningPage()
-                    AppPage.SETTINGS -> SettingsPage()
+                    AppPage.SETTINGS -> SettingsPage(onOpenRequests = { selectedPage = AppPage.REQUESTS })
+                    AppPage.REQUESTS -> RegistrationRequestsPage()
                 }
             }
         }
@@ -318,13 +320,71 @@ private fun LearningPage() {
 }
 
 @Composable
-private fun SettingsPage() {
+private fun SettingsPage(onOpenRequests: () -> Unit) {
     PageHeader("Ещё", "Аккаунт, подключения и параметры приложения")
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         InfoCard("Аккаунт NeuroCore Live", "Регистрация и вход будут доступны всем пользователям. Аккаунт хранит историю и настройки.")
         InfoCard("Бесплатные ИИ-провайдеры", "Приложение будет находить только подтверждённо бесплатные модели с нужной поддержкой голоса. Платные модели и платный резерв запрещены.")
         InfoCard("Безопасность", "Ключи провайдеров будут храниться защищённо. Постоянные секреты нельзя помещать в APK или GitHub.")
         InfoCard("Владелец платформы", "Права владельца будут выдаваться и проверяться сервером. Обычный пользователь не сможет назначить себя владельцем.")
+        Card(
+            onClick = onOpenRequests,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = PanelBackground)
+        ) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Заявки на регистрацию", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Просмотр заявок, одобрение или отклонение, назначение FRIEND либо защищённая передача OWNER.", color = MutedText, fontSize = 12.sp)
+                Text("Открыть управление заявками  ›", color = Color(0xFF80B7FF), fontSize = 12.sp)
+            }
+        }
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun RegistrationRequestsPage() {
+    PageHeader("Заявки", "Регистрации пользователей и управление доступом")
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = PanelBackground)
+        ) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Панель владельца", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Новые регистрации будут поступать сюда после проверки Яндекс ID или Google. Уведомление о каждой заявке будет отправляться на защищённо настроенный адрес владельца.",
+                    color = MutedText,
+                    fontSize = 12.sp
+                )
+                Text(
+                    "Сейчас сервер регистрации и почтовые уведомления ещё не подключены. Реальные заявки пока не загружаются.",
+                    color = Color(0xFFFFC56D),
+                    fontSize = 11.sp
+                )
+            }
+        }
+        InfoCard(
+            "Как рассматривается заявка",
+            "Для каждой заявки владелец увидит подтверждённое имя, адрес электронной почты, провайдера входа и дату регистрации. Можно будет одобрить или отклонить её."
+        )
+        InfoCard(
+            "Выбор роли",
+            "При одобрении выбирается FRIEND — обычный приглашённый пользователь. OWNER доступен только как отдельная защищённая передача единственного владения платформой; обычное одобрение не может создать второго владельца."
+        )
+        InfoCard(
+            "Защита",
+            "Решение сохраняется на сервере. Письмо не одобряет заявку само по себе, а кнопки приложения не заменяют серверную проверку прав. Ожидающие заявки не получают доступ к звонкам."
+        )
+        InfoCard(
+            "Состояние очереди",
+            "Подключение backend API необходимо, чтобы показывать реальные заявки и выполнять одобрение или отклонение. До этого экран является подготовленной частью интерфейса."
+        )
     }
     Spacer(Modifier.height(24.dp))
 }
