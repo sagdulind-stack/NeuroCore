@@ -67,3 +67,8 @@ Do not run Gradle, CMake, NDK, APK, AAB, or other compilation/build commands unt
 owner explicitly authorizes a build.
 
 See [REGISTRATION_APPROVAL_WORKFLOW.md](docs/REGISTRATION_APPROVAL_WORKFLOW.md) for the detailed review and role-assignment rules.
+
+
+## Local connection to the main NeuroCore app
+
+NeuroCore Live includes a local NeuroCore Link client. When the Calls screen opens, it looks for the separately installed `org.neurocore.app`, starts its foreground brain service, and binds through a signature-protected Messenger interface. The client exposes status, text-teaching and audio-frame operations. The main NeuroCore app owns and saves its own learning state. This is local Android IPC, not a cloud URL. The current call microphone/audio routing is not yet wired to these methods, and the connection has not been runtime-tested. See [NEUROCORE_LINK.md](docs/NEUROCORE_LINK.md).
