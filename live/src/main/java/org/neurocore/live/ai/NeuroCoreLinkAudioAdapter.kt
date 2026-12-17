@@ -69,7 +69,6 @@ class NeuroCoreLinkAudioAdapter(
         if (pcm16.isEmpty() || sampleRateHz <= 0 || channels <= 0) return
         if (activeSource != null && activeSource != source) finishActiveUtterance()
         activeSource = source
-        if (pcm16.isEmpty() || sampleRateHz <= 0 || channels <= 0) return
         val bytesPerFrame = channels * 2
         val inputFrames = pcm16.size / bytesPerFrame
         if (inputFrames <= 0) return
