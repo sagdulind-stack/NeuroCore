@@ -176,7 +176,7 @@ class TeacherVoiceCoordinator(
         autonomousLearnerTurns.set(0L)
         val turn = LearnerTurn(text.trim(), languageTag, sequence.incrementAndGet())
         latestSubmittedSequence.set(turn.sequence)
-        output.onStatus("ChatGPT анализирует ответ ученика…")
+        output.onStatus("Главный учитель анализирует ответ ученика…")
         teacher.submitLearnerTurn(turn) { result ->
             if (!canProcess() || turn.sequence != latestSubmittedSequence.get()) return@submitLearnerTurn
             result.fold(
@@ -269,7 +269,7 @@ class TeacherVoiceCoordinator(
                                             isNeuroCoreResponse = true
                                         )
                                         latestSubmittedSequence.set(brainTurn.sequence)
-                                        output.onStatus("ChatGPT проверяет ответ, сформированный собственным ядром NeuroCore…")
+                                        output.onStatus("Главный учитель проверяет ответ, сформированный собственным ядром NeuroCore…")
                                         teacher.submitLearnerTurn(brainTurn) { evaluation ->
                                             if (!canProcess() || brainTurn.sequence != latestSubmittedSequence.get()) return@submitLearnerTurn
                                             evaluation.fold(
