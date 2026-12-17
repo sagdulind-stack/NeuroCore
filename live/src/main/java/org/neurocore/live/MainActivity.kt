@@ -648,6 +648,7 @@ private fun SettingsPage(onOpenRequests: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         InfoCard("Аккаунт NeuroCore Live", "Регистрация и вход будут доступны всем пользователям. Аккаунт хранит историю и настройки.")
         InfoCard("Бесплатные ИИ-провайдеры", "Приложение будет находить только подтверждённо бесплатные модели с нужной поддержкой голоса. Платные модели и платный резерв запрещены.")
+        InfoCard("Голос Gemini", "Выбран голос ${org.neurocore.live.ai.GeminiVoicePreferences.SELECTED_VOICE}, манера речи — ${org.neurocore.live.ai.GeminiVoicePreferences.SPEAKING_STYLE}. Настройка сохраняется при переключении совместимой голосовой модели.")
         InfoCard("Безопасность", "Ключи провайдеров будут храниться защищённо. Постоянные секреты нельзя помещать в APK или GitHub.")
         InfoCard("Владелец платформы", "Почта для заявок: ${org.neurocore.live.auth.OwnerBootstrapConfig.APPROVAL_EMAIL}. Только сервер может подтвердить OWNER и ADMIN; обычный пользователь не сможет назначить себя владельцем.")
         Card(
