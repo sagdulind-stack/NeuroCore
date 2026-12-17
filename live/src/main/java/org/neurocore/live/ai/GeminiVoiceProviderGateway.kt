@@ -147,7 +147,7 @@ class GeminiVoiceProviderGateway(
                 val modelUnavailable = response?.code == 404 || response?.code == 403 ||
                     (message.contains("model", true) &&
                         (message.contains("not found", true) || message.contains("not supported", true)))
-                if ((quota || modelUnavailable) && index + 1 < models.size) {
+                if ((quota || modelUnavailable || response?.code == 503) && index + 1 < models.size) {
                     connectTranscriptionModel(models, index + 1, listener)
                 } else {
                     listener.onFailure(message, quota)
@@ -161,7 +161,7 @@ class GeminiVoiceProviderGateway(
                     val modelUnavailable = code == 1008 &&
                         (reason.contains("not found", true) || reason.contains("no access", true) ||
                             reason.contains("not available", true))
-                    if ((quota || modelUnavailable) && index + 1 < models.size) {
+                    if ((quota || modelUnavailable || code == 1011) && index + 1 < models.size) {
                         connectTranscriptionModel(models, index + 1, listener)
                     } else {
                         listener.onFailure(message, quota)
