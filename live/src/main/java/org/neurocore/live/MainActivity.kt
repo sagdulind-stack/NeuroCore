@@ -80,11 +80,16 @@ private val AccentGreen = Color(0xFF16A477)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val pairingRequested = intent?.action == ACTION_PAIR_REQUEST
         setContent {
             MaterialTheme {
-                NeuroCoreLiveApp()
+                NeuroCoreLiveApp(pairingRequested)
             }
         }
+    }
+
+    companion object {
+        const val ACTION_PAIR_REQUEST = "org.neurocore.live.action.PAIR_REQUEST"
     }
 }
 
@@ -105,11 +110,14 @@ private enum class MicRoute(val title: String) {
 }
 
 @Composable
-private fun NeuroCoreLiveApp() {
+private fun NeuroCoreLiveApp(pairingRequested: Boolean) {
     var selectedPage by remember { mutableStateOf(AppPage.HOME) }
     val context = LocalContext.current
-    var neuroLinkStatus by remember { mutableStateOf("Подключаюсь к основному NeuroCore…") }
+    var neuroLinkStatus by remember {
+        mutableStateOf(if (pairingRequested) "NeuroCore запросил соединение. Подтверди его ниже." else "Ожидаю подключения основного NeuroCore.")
+    }
     var neuroConnected by remember { mutableStateOf(false) }
+    var neuroPaired by remember { mutableStateOf(false) }
     var generatedAnswer by remember { mutableStateOf("") }
     val neuroCoreClient = remember(context) {
         NeuroCoreLinkClient(
@@ -120,8 +128,8 @@ private fun NeuroCoreLiveApp() {
         )
     }
 
-    // One app-wide connection: it stays alive while the user changes Live tabs.
-    LaunchedEffect(neuroCoreClient) { neuroCoreClient.connect() }
+    // Do not start the brain merely by opening Live. The user confirms pairing explicitly.
+    LaunchedEffect(neuroCoreClient) { neuroPaired = neuroCoreClient.isPaired() }
     DisposableEffect(neuroCoreClient) {
         onDispose { neuroCoreClient.disconnect() }
     }
@@ -154,6 +162,15 @@ private fun NeuroCoreLiveApp() {
                 CallsPage(
                     neuroCoreClient = neuroCoreClient,
                     neuroLinkStatus = neuroLinkStatus,
+                    onConfirmPairing = {
+                        neuroLinkStatus = "Проверяю запуск мозга и подтверждаю защищённое соединение…"
+                        neuroCoreClient.confirmPairing { result ->
+                            result.fold(
+                                onSuccess = { neuroPaired = true; neuroConnected = true; neuroLinkStatus = "NeuroCore Live подтверждён и подключён" },
+                                onFailure = { neuroLinkStatus = "Соединение не подтверждено: ${it.message}" }
+                            )
+                        }
+                    },
                     onOpenSettings = { selectedPage = AppPage.SETTINGS },
                     visible = selectedPage == AppPage.CALLS
                 )
@@ -161,6 +178,17 @@ private fun NeuroCoreLiveApp() {
                     AppPage.HOME -> HomePage(
                         neuroLinkStatus = neuroLinkStatus,
                         neuroConnected = neuroConnected,
+                        neuroPaired = neuroPaired,
+                        pairingRequested = pairingRequested,
+                        onConfirmPairing = {
+                            neuroLinkStatus = "Проверяю запуск мозга и подтверждаю защищённое соединение…"
+                            neuroCoreClient.confirmPairing { result ->
+                                result.fold(
+                                    onSuccess = { neuroPaired = true; neuroConnected = true; neuroLinkStatus = "NeuroCore Live подтверждён и подключён" },
+                                    onFailure = { neuroLinkStatus = "Соединение не подтверждено: ${it.message}" }
+                                )
+                            }
+                        },
                         onOpenCalls = { selectedPage = AppPage.CALLS },
                         onOpenHistory = { selectedPage = AppPage.HISTORY },
                         onOpenLearning = { selectedPage = AppPage.LEARNING },
@@ -200,6 +228,9 @@ private fun PageHeader(title: String, subtitle: String) {
 private fun HomePage(
     neuroLinkStatus: String,
     neuroConnected: Boolean,
+    neuroPaired: Boolean,
+    pairingRequested: Boolean,
+    onConfirmPairing: () -> Unit,
     onOpenCalls: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenLearning: () -> Unit,
@@ -243,8 +274,14 @@ private fun HomePage(
                         fontSize = 11.sp)
                 }
                 Text(neuroLinkStatus, color = MutedText, fontSize = 12.sp)
+                if (pairingRequested) {
+                    Text("Запрос получен из NeuroCore. Для разрешения соединения нажми кнопку подтверждения.", color = Color(0xFF9BC5FF), fontSize = 11.sp)
+                }
+                Button(onClick = onConfirmPairing, modifier = Modifier.fillMaxWidth(), enabled = !neuroPaired) {
+                    Text(if (neuroPaired) "Соединение подтверждено" else "Подтвердить соединение с NeuroCore")
+                }
                 Text(
-                    "Мозг работает в отдельном приложении NeuroCore. Live подключается к той же службе и не создаёт собственную копию памяти.",
+                    "После подтверждения Live запускает основной мозг, проверяет его готовность и только затем разрешает звонок.",
                     color = MutedText,
                     fontSize = 11.sp
                 )
@@ -309,6 +346,7 @@ private fun MenuTile(title: String, description: String, symbol: String, onClick
 private fun CallsPage(
     neuroCoreClient: NeuroCoreLinkClient,
     neuroLinkStatus: String,
+    onConfirmPairing: () -> Unit,
     onOpenSettings: () -> Unit,
     visible: Boolean
 ) {
@@ -364,11 +402,32 @@ private fun CallsPage(
     DisposableEffect(lessonSession) {
         onDispose { lessonSession.stop() }
     }
+    fun startLessonAfterBrainReady(resume: Boolean) {
+        if (!neuroCoreClient.isPaired()) {
+            lessonStatus = "Сначала подтверди соединение с NeuroCore в этом приложении."
+            paused = true
+            return
+        }
+        lessonStatus = "Проверяю, что основной мозг NeuroCore запущен…"
+        neuroCoreClient.ensureBrainRunning { result ->
+            result.fold(
+                onSuccess = {
+                    paused = false
+                    if (resume) lessonSession.resume() else lessonSession.start()
+                    lessonStatus = "Мозг NeuroCore готов. Запускаю звонок…"
+                },
+                onFailure = {
+                    paused = true
+                    lessonStatus = "Звонок не начат: мозг NeuroCore не готов. ${it.message}"
+                }
+            )
+        }
+    }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         microphonePermissionGranted = granted
-        if (granted) lessonSession.start()
+        if (granted) startLessonAfterBrainReady(resume = false)
         else lessonStatus = "Для голосового урока необходимо разрешение на микрофон."
     }
     LaunchedEffect(micRoute, lessonSession) {
@@ -586,11 +645,11 @@ private fun CallsPage(
                     Button(
                         onClick = {
                             if (paused) {
-                                paused = false
-                                lessonSession.resume()
+                                if (microphonePermissionGranted) startLessonAfterBrainReady(resume = true)
+                                else microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             } else if (!lessonSession.isRunning()) {
                                 if (microphonePermissionGranted) {
-                                    lessonSession.start()
+                                    startLessonAfterBrainReady(resume = false)
                                 } else {
                                     microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
@@ -625,7 +684,7 @@ private fun CallsPage(
                 }
             }
         }
-        NeuroCoreLinkPanel(neuroCoreClient, neuroLinkStatus)
+        NeuroCoreLinkPanel(neuroCoreClient, neuroLinkStatus, onConfirmPairing)
         InfoCard(
             "Приглашения в звонок",
             "Добавлять участников и создавать комнаты сможет только владелец платформы. Остальные пользователи смогут входить только по приглашению."
@@ -684,7 +743,7 @@ private fun CameraPreview(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NeuroCoreLinkPanel(client: NeuroCoreLinkClient, linkStatus: String) {
+private fun NeuroCoreLinkPanel(client: NeuroCoreLinkClient, linkStatus: String, onConfirmPairing: () -> Unit) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -699,13 +758,20 @@ private fun NeuroCoreLinkPanel(client: NeuroCoreLinkClient, linkStatus: String) 
                 fontSize = 12.sp
             )
             Text(linkStatus, color = if (linkStatus.contains("установлено") || linkStatus.contains("работает")) AccentGreen else Color(0xFFFFC56D), fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { client.connect() }, modifier = Modifier.weight(1f)) {
-                    Text("Найти и подключить")
-                }
-                OutlinedButton(onClick = { client.requestStatus() }, modifier = Modifier.weight(1f)) {
-                    Text("Проверить")
-                }
+            Button(
+                onClick = onConfirmPairing,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !client.isPaired()
+            ) {
+                Text(if (client.isPaired()) "Соединение подтверждено" else "Подтвердить соединение")
+            }
+            OutlinedButton(onClick = { client.ensureBrainRunning { result ->
+                result.fold(
+                    onSuccess = { onStatusFromLinkCheck(client, linkStatus) },
+                    onFailure = { }
+                )
+            } }, modifier = Modifier.fillMaxWidth(), enabled = client.isPaired()) {
+                Text("Проверить запуск мозга")
             }
         }
     }
