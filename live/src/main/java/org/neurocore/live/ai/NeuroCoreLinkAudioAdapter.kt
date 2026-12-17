@@ -47,6 +47,29 @@ class NeuroCoreLinkAudioAdapter(
         finishUtterance(AudioSource.TEACHER)
     }
 
+    override fun onTeacherDecision(
+        learnerText: String,
+        teacherText: String,
+        neuroCoreTask: String,
+        expectedAnswer: String?,
+        callback: (Result<String>) -> Unit
+    ) {
+        if (learnerText.isBlank() || teacherText.isBlank() || neuroCoreTask.isBlank()) {
+            callback(Result.failure(IllegalArgumentException("Учебное задание NeuroCore не должно быть пустым")))
+            return
+        }
+        // The native brain receives a supervised association example, then generates its own continuation.
+        link.teachText(learnerText, teacherText)
+        if (!expectedAnswer.isNullOrBlank()) {
+            link.teachText(neuroCoreTask, expectedAnswer)
+        }
+        link.generateText(neuroCoreTask, 2000) { generated ->
+            if (generated.isBlank()) callback(Result.failure(
+                IllegalStateException("Нативное ядро NeuroCore не сформировало ответ")
+            )) else callback(Result.success(generated))
+        }
+    }
+
     /**
      * NeuroCore currently exposes one acoustic stream, not two concurrent speaker tracks.
      * End the previous speaker's utterance before appending samples from the other speaker.
