@@ -54,6 +54,7 @@ class BrainService : Service() {
                     putString(LinkProtocol.KEY_STATUS, when {
                         !NeuroCoreBridge.isLoaded() -> "Нативное ядро NeuroCore не загружено"
                         currentBrainRunning -> "Мозг NeuroCore работает"
+                        currentBrainError.isNotBlank() -> currentBrainError
                         else -> "Мозг NeuroCore запускается или остановлен"
                     })
                 }
