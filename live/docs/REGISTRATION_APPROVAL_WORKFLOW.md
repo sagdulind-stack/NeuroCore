@@ -1,5 +1,13 @@
 # Registration approval workflow
 
+## One request queue, two owner review surfaces
+
+Every successful sign-up creates exactly one registration request. That same request must appear in:
+- the owner-only **Requests** screen inside the NeuroCore Live Android app; and
+- an email notification delivered to the owner's configured notification mailbox.
+
+Both surfaces must read and update the same backend request record. They must never create separate copies or allow conflicting decisions. Status changes made in either surface must appear in the other after refresh/realtime synchronization.
+
 ## Registration states
 
 - `PENDING_APPROVAL`: identity provider sign-in succeeded, but the owner has not reviewed the request. No protected platform or call access.
@@ -9,9 +17,9 @@
 
 The backend must validate the identity-provider response (Yandex ID or Google) and obtain the provider-verified identity and verified email. Never trust a client-submitted email, display name, provider ID, or requested role.
 
-## Owner notification
+## Owner notification email
 
-For each new registration, the backend sends an email notification to the configured owner notification address. Configure the destination as a backend secret/environment variable:
+For each new pending request, send a notification to the configured owner notification address. Configure the destination as a backend secret/environment variable:
 
 ```text
 OWNER_NOTIFICATION_EMAIL=<owner's verified notification mailbox>
@@ -19,17 +27,32 @@ OWNER_NOTIFICATION_EMAIL=<owner's verified notification mailbox>
 
 The owner notification mailbox supplied for this project is configured operationally as `damir.sagdulin@yandex.ru`; do not commit the real address, SMTP credentials, OAuth secrets, or tokens to source control or package them in the Android app. Set the value in the hosting provider's secret manager.
 
-The email should contain only review information: request ID, display name, verified email, identity provider, and registration timestamp. It must not contain passwords, access tokens, refresh tokens, or provider secrets. The email is a notification, not an approval action. Any review link must require an authenticated owner session and server-side authorization.
+The email contains the request summary (request ID, display name, verified email, identity provider, registration time), current status, and a secure **Review request** link. It must not contain passwords, access tokens, refresh tokens, or provider secrets.
 
-## Owner review screen
+### Review from email
 
-The owner-only screen lists pending requests and supports these decisions:
+Email clients do not reliably support secure interactive forms, so do not put role-changing HTML forms or one-click approval links directly in the email. The email's review link opens a protected, mobile-friendly web review page for that exact request.
+
+On that page the owner can:
+1. choose **FRIEND** and approve the request;
+2. reject the request; or
+3. initiate a separate **Transfer OWNER** procedure.
+
+The web page must require an authenticated owner session, fresh re-authentication for sensitive decisions, CSRF protection, and server-side authorization. Use a short-lived, single-use, opaque review token bound to the request and owner session; store only its hash server-side. Opening the link must not itself approve or reject anything. Never treat possession of the email address or a forwarded link alone as proof of owner identity.
+
+## Review inside the Android app
+
+The owner-only Requests screen shows the same pending request records and supports the same choices as the email review page: approve as `FRIEND`, reject, or initiate the separate protected owner-transfer flow. The Android app must call the backend API; it must not make local-only role changes.
+
+After a decision from either surface, the backend updates the single request record and records an audit event. The other surface reflects the new status and prevents a second/conflicting decision.
+
+## Role rules
 
 1. **Approve as FRIEND** — the default and normal approval path. The account becomes an approved friend and may join only calls for which the owner has issued a valid invitation.
 2. **Reject** — the account is denied and receives no protected access.
-3. **Transfer OWNER** — this is not an ordinary role choice and must never create a second owner. It is a separate, high-risk ownership-transfer flow requiring fresh owner re-authentication, explicit confirmation, an audit record, and an atomic server transaction that changes the single owner identity. The previous owner loses OWNER permissions after the transfer unless the product later defines a separate non-administrative account state.
+3. **Transfer OWNER** — this is not ordinary approval and must never create a second owner. It is a separate, high-risk ownership-transfer flow requiring fresh owner re-authentication, explicit confirmation, an audit record, and an atomic server transaction that replaces the single owner identity. The previous owner loses OWNER permissions after the transfer unless a separate non-administrative state is defined.
 
-The app may display the role choice in each request review card, but the backend is authoritative. A client cannot submit arbitrary `OWNER` role assignments. Ordinary approval endpoints must accept only `FRIEND` or `REJECT`; ownership transfer uses a separate protected endpoint.
+The request submitter cannot choose their own role. Ordinary approval endpoints must accept only `FRIEND` or `REJECT`; ownership transfer uses a separate protected endpoint. The backend is authoritative even if the UI offers a role selector.
 
 ## Required server checks
 
@@ -45,4 +68,4 @@ The app may display the role choice in each request review card, but the backend
 
 ## Current app status
 
-The Android app contains a registration-requests management screen that explains the workflow and the FRIEND/OWNER distinction. The screen is currently a UI foundation: there is no connected registration backend, request queue, email delivery, approval API, or ownership-transfer endpoint yet. Do not present placeholder content as real requests or claim that approval is operational until those services are implemented and tested.
+The Android app contains the Requests screen foundation and describes the same review process for the app and email. The actual request queue, email delivery, protected web review page, authentication, approval API, and ownership-transfer endpoint are not connected yet. Do not present placeholder content as real requests or claim that approval is operational until those services are implemented and tested.
