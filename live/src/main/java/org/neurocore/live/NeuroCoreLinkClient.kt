@@ -26,10 +26,22 @@ class NeuroCoreLinkClient(
     private var service: Messenger? = null
     private var bound = false
     @Volatile private var pendingGeneratedTextCallback: ((String) -> Unit)? = null
+    @Volatile private var pendingTeachTextCallback: ((Result<String>) -> Unit)? = null
 
     private val replyMessenger = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what == MSG_STATUS) {
             val data = message.data
+            if (data.containsKey(KEY_ACCEPTED)) {
+                pendingTeachTextCallback?.also { callback ->
+                    pendingTeachTextCallback = null
+                    val statusText = data.getString(KEY_STATUS).orEmpty()
+                    if (data.getBoolean(KEY_ACCEPTED) && data.getBoolean(KEY_LEARNED)) {
+                        callback(Result.success(statusText))
+                    } else {
+                        callback(Result.failure(IllegalStateException(statusText.ifBlank { "NeuroCore не подтвердил сохранение учебного примера" })))
+                    }
+                }
+            }
             data.getString(KEY_GENERATED_TEXT)?.let { generated ->
                 onGeneratedText(generated)
                 pendingGeneratedTextCallback?.also { callback ->
@@ -57,6 +69,10 @@ class NeuroCoreLinkClient(
             pendingGeneratedTextCallback?.also { callback ->
                 pendingGeneratedTextCallback = null
                 callback("")
+            }
+            pendingTeachTextCallback?.also { callback ->
+                pendingTeachTextCallback = null
+                callback(Result.failure(IllegalStateException("Связь с NeuroCore потеряна")))
             }
             onConnectionChanged(false)
             onStatus("Связь с NeuroCore потеряна")
@@ -127,11 +143,28 @@ class NeuroCoreLinkClient(
 
     /** Sends a text teaching pair into NeuroCore's existing local text-sequence learner. */
     fun teachText(prompt: String, text: String) {
-        if (prompt.isBlank() || text.isBlank()) return
-        send(MSG_TEACH_TEXT, Bundle().apply {
+        teachText(prompt, text, null)
+    }
+
+    /** Sends a supervised pair and waits for the main brain to confirm durable persistence. */
+    fun teachText(prompt: String, text: String, callback: ((Result<String>) -> Unit)?) {
+        if (prompt.isBlank() || text.isBlank()) {
+            callback?.invoke(Result.failure(IllegalArgumentException("Учебный пример пустой")))
+            return
+        }
+        if (service == null) {
+            callback?.invoke(Result.failure(IllegalStateException("NeuroCore не подключён")))
+            return
+        }
+        pendingTeachTextCallback = callback
+        val sent = send(MSG_TEACH_TEXT, Bundle().apply {
             putString(KEY_PROMPT, prompt)
             putString(KEY_TEXT, text)
         })
+        if (!sent) {
+            pendingTeachTextCallback = null
+            callback?.invoke(Result.failure(IllegalStateException("Не удалось передать учебный пример в NeuroCore")))
+        }
     }
 
     /** Ask the on-device neural associations to continue a prompt using learned sequences. */
@@ -196,6 +229,10 @@ class NeuroCoreLinkClient(
             pendingGeneratedTextCallback = null
             callback("")
         }
+        pendingTeachTextCallback?.also { callback ->
+            pendingTeachTextCallback = null
+            callback(Result.failure(IllegalStateException("Связь с NeuroCore закрыта")))
+        }
         onConnectionChanged(false)
         if (bound) {
             try { appContext.unbindService(connection) } catch (_: IllegalArgumentException) { }
@@ -217,6 +254,8 @@ class NeuroCoreLinkClient(
         private const val KEY_AUDIO = "audio"
         private const val KEY_AUDIO_COUNT = "audio_count"
         private const val KEY_GENERATED_TEXT = "generated_text"
+        private const val KEY_ACCEPTED = "accepted"
+        private const val KEY_LEARNED = "learned"
         private const val KEY_MAX_CHARACTERS = "max_characters"
     }
 }
