@@ -133,6 +133,7 @@ class GeminiVoiceProviderGateway(
                     .put("sessionResumption", JSONObject().apply {
                         sessionResumptionHandle?.let { handle -> put("handle", handle) }
                     })
+                    .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
                     .put("systemInstruction", JSONObject().put(
                         "parts",
                         JSONArray().put(JSONObject().put(
@@ -156,15 +157,17 @@ class GeminiVoiceProviderGateway(
                     }
                     if (root.has("goAway")) {
                         if (reconnectScheduled.compareAndSet(false, true)) {
+                            // Keep reading briefly after GoAway: the newest resumable handle may
+                            // arrive just after this notice and must include the last completed turn.
                             socketReady = false
-                            if (socket === webSocket) socket = null
-                            webSocket.close(1000, "Gemini requested session resumption")
                             Handler(Looper.getMainLooper()).postDelayed({
-                                reconnectScheduled.set(false)
                                 if (!stopped.get()) {
+                                    if (socket === webSocket) socket = null
+                                    webSocket.close(1000, "Gemini session resumption")
                                     connectTranscriptionSafely(models, index, listener, allFailuresWereQuota)
                                 }
-                            }, 100L)
+                                reconnectScheduled.set(false)
+                            }, 2_000L)
                         }
                         return
                     }
