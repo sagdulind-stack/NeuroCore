@@ -36,15 +36,15 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
 
 ## Ownership and friends
 
-- There is one platform owner, securely provisioned on the backend.
+- The design allows one platform owner. Secure backend provisioning is not implemented yet.
 - Only the owner can create/start calls, invite or remove friends, end calls, and change shared
   platform or NeuroCore settings.
 - New registrations require the owner's approval before becoming friend accounts.
-- Every registration request appears in the owner's in-app Requests queue and triggers an email notification for the same backend request.
-- The email's secure review link opens a protected web page where the owner can choose FRIEND, reject, or initiate a separate protected OWNER transfer; the Android app offers the same review choices.
-- Decisions from email review and the app update one shared backend record and synchronize across both surfaces.
-- The app includes a registration-requests management screen foundation for owner review.
-- Normal approval grants `FRIEND`; rejection denies access. `OWNER` is a separate protected ownership-transfer flow and cannot create multiple owners.
+- Planned: every registration request appears in the owner's in-app Requests queue and triggers an email notification for the same backend request.
+- Planned: the email's secure review link opens a protected web page where the owner can choose FRIEND, ADMIN, reject, or initiate a separate protected OWNER transfer.
+- Planned: decisions from email review and the app update one shared backend record and synchronize across both surfaces. These flows are not operational until the backend and mail provider are deployed.
+- The app includes a registration-requests management screen foundation for owner review; it does not yet load real requests.
+- The intended approval roles are `FRIEND` and restricted `ADMIN`; rejection denies access. `OWNER` is a separate protected ownership-transfer flow and cannot create multiple owners. Server enforcement is not implemented yet.
 - Approved friends may accept the owner's invitation and participate in the call with NeuroCore.
 - Friends cannot create calls, invite people, manage participants, edit shared state, or administer
   NeuroCore, provider settings, or platform memory.
