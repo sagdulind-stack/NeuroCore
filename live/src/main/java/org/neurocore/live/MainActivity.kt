@@ -887,7 +887,7 @@ private fun ProviderCredentialsCard() {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Подтверждаю: endpoint учителя бесплатный, без платного fallback", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Switch(checked = teacherFreeConfirmed, onCheckedChange = { teacherFreeConfirmed = it })
+                Switch(checked = teacherFreeConfirmed, onCheckedChange = { teacherFreeConfirmed = it }, enabled = !teacherPaidMode)
             }
             PlaybackSwitch("Разрешить платный режим главного учителя", teacherPaidMode) { enabled -> teacherPaidMode = enabled; if (enabled) teacherFreeConfirmed = false }
             if (teacherPaidMode) {
@@ -900,7 +900,7 @@ private fun ProviderCredentialsCard() {
             OutlinedTextField(geminiKey, { value -> if (value != geminiKey) { geminiFreeConfirmed = false; geminiPaidMode = false }; geminiKey = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API-ключ") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Подтверждаю: Gemini API project имеет Free tier, Cloud Billing не включён", color = MutedText, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Switch(checked = geminiFreeConfirmed, onCheckedChange = { geminiFreeConfirmed = it })
+                Switch(checked = geminiFreeConfirmed, onCheckedChange = { geminiFreeConfirmed = it }, enabled = !geminiPaidMode)
             }
             PlaybackSwitch("Разрешить платный режим Gemini", geminiPaidMode) { enabled -> geminiPaidMode = enabled; if (enabled) geminiFreeConfirmed = false }
             if (geminiPaidMode) {
