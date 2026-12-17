@@ -3,6 +3,9 @@ name: Build and publish NeuroCore release
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/unified-neurocore-app
 
 permissions:
   contents: write
@@ -63,6 +66,30 @@ jobs:
           cmake -S tests -B build/neurocore-tests -DCMAKE_BUILD_TYPE=Release
           cmake --build build/neurocore-tests --parallel 2
           ctest --test-dir build/neurocore-tests --output-on-failure
+
+      - name: Run Android unit tests
+        run: gradle --no-daemon :android:app:testDebugUnitTest :live:testDebugUnitTest
+
+      - name: Build unified NeuroCore debug APK
+        run: gradle --no-daemon :android:app:assembleDebug
+
+      - name: Verify unified APK identity and VPN components
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "org.neurocore.app"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$APK" > build/merged-manifest.xml
+          grep -q "AiSniProxyVpnService" build/merged-manifest.xml
+          grep -q "XrayVpnService" build/merged-manifest.xml
+          echo "Unified NeuroCore APK identity and VPN service declarations verified." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unified debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeuroCore-unified-debug-${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Build signed release APK
         if: steps.signing.outputs.ready == 'true'
