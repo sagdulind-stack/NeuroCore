@@ -65,6 +65,11 @@ class TeacherProviderProfileStore(
         require(apiKey.isNotBlank()) { "API-ключ не может быть пустым." }
         require(model.isNotBlank()) { "Укажи модель учителя." }
         require(billingMode == "FREE" || billingMode == "PAID") { "Неизвестный режим оплаты." }
+        if (billingMode == "PAID") {
+            require(paidConfirmed && (paidBudget.toDoubleOrNull() ?: 0.0) > 0.0) {
+                "Для платного профиля нужно явно подтвердить оплату и указать положительный дневной лимит у провайдера."
+            }
+        }
         val profileId = id ?: UUID.randomUUID().toString()
         val profile = TeacherProviderProfile(
             profileId, name.trim(), url.trim(), model.trim(), billingMode,
