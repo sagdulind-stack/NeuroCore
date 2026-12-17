@@ -118,17 +118,23 @@ class TeacherVoiceCoordinator(
         output.onStatus(if (value) "Обучение приостановлено" else "Обучение продолжено")
     }
 
-    fun onUserAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
+    fun onUserAudio(
+        pcm16: ByteArray,
+        sampleRateHz: Int,
+        channels: Int,
+        sendToGemini: Boolean = true,
+        sendToNeuroCore: Boolean = true
+    ) {
         if (!canProcess() || pcm16.isEmpty() || sampleRateHz <= 0 || channels <= 0) return
         // Copies prevent a provider from retaining a caller-owned mutable audio buffer.
         val transientFrame = pcm16.copyOf()
-        gemini.sendUserAudio(transientFrame, sampleRateHz, channels)
-        neuroCore.onUserAudio(transientFrame, sampleRateHz, channels)
+        if (sendToGemini) gemini.sendUserAudio(transientFrame, sampleRateHz, channels)
+        if (sendToNeuroCore) neuroCore.onUserAudio(transientFrame, sampleRateHz, channels)
     }
 
-    fun onUserUtteranceFinished() {
+    fun onUserUtteranceFinished(sendToNeuroCore: Boolean = true) {
         if (!canProcess()) return
-        neuroCore.finishUserUtterance()
+        if (sendToNeuroCore) neuroCore.finishUserUtterance()
     }
 
     /** Call only with a final transcript; interim transcripts are UI hints, not lesson turns. */
