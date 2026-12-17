@@ -106,6 +106,7 @@ class TeacherVoiceCoordinator(
     fun setTeacherAvailable(available: Boolean) {
         teacherAvailable = available
         if (!available) {
+            paused = true
             gemini.stop()
             output.onStatus(TeacherAuthorityPolicy.teacherUnavailableMessage())
         }
