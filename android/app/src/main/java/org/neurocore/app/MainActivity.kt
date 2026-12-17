@@ -55,6 +55,7 @@ import kotlin.concurrent.thread
 class MainActivity : ComponentActivity() {
     private var micEnabled by mutableStateOf(false)
     private var brainRunning by mutableStateOf(false)
+    private var livePaired by mutableStateOf(false)
     private var engineStatus by mutableStateOf("")
     private var backupStatus by mutableStateOf("")
     private var cameraEnabled by mutableStateOf(false)
@@ -98,11 +99,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        livePaired = getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         micEnabled = BrainService.currentMicEnabled
         selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
         brainRunning = BrainService.currentBrainRunning
+        livePaired = getSharedPreferences("neurocore_link", MODE_PRIVATE).getBoolean("live_paired", false)
         engineStatus = NeuroCoreBridge.status()
         setContent {
             var teachingLabel by remember { mutableStateOf("") }
@@ -606,16 +613,21 @@ class MainActivity : ComponentActivity() {
                                 onClick = {
                                     val liveIntent = packageManager.getLaunchIntentForPackage("org.neurocore.live")
                                     if (liveIntent != null) {
+                                        liveIntent.action = "org.neurocore.live.action.PAIR_REQUEST"
                                         startActivity(liveIntent)
                                     } else {
                                         engineStatus = "NeuroCore Live не установлен. Установи отдельное приложение Live."
                                     }
                                 },
-                                enabled = brainRunning,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Перейти в NeuroCore Live")
+                                Text(if (livePaired) "Открыть NeuroCore Live · соединение подтверждено" else "Найти NeuroCore Live и запросить соединение")
                             }
+                            Text(
+                                if (livePaired) "NeuroCore Live подтвердил соединение. Мозг запускается и проверяется самим Live перед звонком."
+                                else "После поиска открой NeuroCore Live и отдельно подтверди запрос на соединение.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             HorizontalDivider()
     
                                 }
