@@ -156,7 +156,16 @@ class GeminiVoiceProviderGateway(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (!stopped.get() && code != 1000 && failureHandled.compareAndSet(false, true)) {
-                    listener.onFailure("Gemini Live отключился ($code): $reason", false)
+                    val message = "Gemini Live отключился ($code): $reason"
+                    val quota = isQuotaFailure(code, reason)
+                    val modelUnavailable = code == 1008 &&
+                        (reason.contains("not found", true) || reason.contains("no access", true) ||
+                            reason.contains("not available", true))
+                    if ((quota || modelUnavailable) && index + 1 < models.size) {
+                        connectTranscriptionModel(models, index + 1, listener)
+                    } else {
+                        listener.onFailure(message, quota)
+                    }
                 }
             }
         })
@@ -440,9 +449,11 @@ class GeminiVoiceProviderGateway(
 
     private fun isQuotaFailure(code: Int?, message: String): Boolean {
         val lower = message.lowercase()
-        return code == 429 || (code == 403 && (
-            "free tier" in lower || "quota" in lower || "billing" in lower ||
-                "resource_exhausted" in lower
+        return code == 429 || "resource has been exhausted" in lower ||
+            "exceeded your current quota" in lower ||
+            (code == 403 && (
+                "free tier" in lower || "quota" in lower || "billing" in lower ||
+                    "resource_exhausted" in lower
             ))
     }
 
