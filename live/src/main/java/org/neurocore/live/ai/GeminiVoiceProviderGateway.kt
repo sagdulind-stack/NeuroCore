@@ -244,11 +244,10 @@ class GeminiVoiceProviderGateway(
                         for (i in 0 until list.length()) {
                             val item = list.getJSONObject(i)
                             val name = item.optString("name").removePrefix("models/")
-                            val methods = item.optJSONArray("supportedGenerationMethods") ?: JSONArray()
-                            val supportsLive = (0 until methods.length()).any { n ->
-                                methods.optString(n).contains("bidiGenerateContent", ignoreCase = true)
-                            }
-                            if (supportsLive) available.add(name)
+                            // Only these explicitly allowlisted Live models are eligible; model catalog
+                            // entries do not expose billing tier, so quota/free-tier errors stop or rotate
+                            // only within this fixed allowlist.
+                            if (name in TRANSCRIPTION_MODELS) available.add(name)
                         }
                         val selected = TRANSCRIPTION_MODELS.firstOrNull { it in available }
                         if (selected == null) callback(Result.failure(IOException(
