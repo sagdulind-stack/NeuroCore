@@ -56,7 +56,7 @@ class GeminiVoiceProviderGateway(
             if (stopped.get()) return@discoverTranscriptionModels
             result.fold(
                 onSuccess = { models ->
-                    connectTranscriptionModel(models, 0, listener)
+                    connectTranscriptionSafely(models, 0, listener, true)
                 },
                 onFailure = { error ->
                     val reason = error.message ?: "Нет доступной модели потоковой транскрипции Gemini"
@@ -68,6 +68,22 @@ class GeminiVoiceProviderGateway(
                     )
                 }
             )
+        }
+    }
+
+    private fun connectTranscriptionSafely(
+        models: List<String>,
+        index: Int,
+        listener: GeminiVoiceGateway.InputListener,
+        allFailuresWereQuota: Boolean
+    ) {
+        try {
+            connectTranscriptionModel(models, index, listener, allFailuresWereQuota)
+        } catch (error: Exception) {
+            val reason = error.message ?: "Не удалось запустить Gemini Live transcription"
+            val quota = allFailuresWereQuota && isQuotaFailure(null, reason)
+            val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
+            listener.onFailure(if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason, quota)
         }
     }
 
@@ -166,7 +182,7 @@ class GeminiVoiceProviderGateway(
                     (message.contains("model", true) &&
                         (message.contains("not found", true) || message.contains("not supported", true)))
                 if ((quota || modelUnavailable || response?.code == 503) && index + 1 < models.size) {
-                    connectTranscriptionModel(models, index + 1, listener, allFailuresWereQuota && quota)
+                    connectTranscriptionSafely(models, index + 1, listener, allFailuresWereQuota && quota)
                 } else {
                     listener.onFailure(message, allFailuresWereQuota && quota)
                 }
@@ -185,7 +201,7 @@ class GeminiVoiceProviderGateway(
                         if (now - lastIdleReconnectAt >= 30_000L) {
                             lastIdleReconnectAt = now
                             Handler(Looper.getMainLooper()).postDelayed({
-                                if (!stopped.get()) connectTranscriptionModel(models, index, listener, allFailuresWereQuota)
+                                if (!stopped.get()) connectTranscriptionSafely(models, index, listener, allFailuresWereQuota)
                             }, 300L)
                         } else {
                             listener.onFailure("$message (повторное подключение слишком частое)", false)
@@ -244,7 +260,7 @@ class GeminiVoiceProviderGateway(
         }
         discoverTtsModels { result ->
             result.fold(
-                onSuccess = { models -> speakWithNextAllowedModel(request, listener, models, 0) },
+                onSuccess = { models -> speakWithNextAllowedModelSafely(request, listener, models, 0, true) },
                 onFailure = { error ->
                     val reason = error.message ?: "Нет доступной разрешённой модели Gemini TTS"
                     val quota = isQuotaFailure(null, reason)
@@ -255,6 +271,23 @@ class GeminiVoiceProviderGateway(
                     )
                 }
             )
+        }
+    }
+
+    private fun speakWithNextAllowedModelSafely(
+        request: VoiceExecutionRequest,
+        listener: GeminiVoiceGateway.SpeechListener,
+        models: List<String>,
+        attempt: Int,
+        allFailuresWereQuota: Boolean
+    ) {
+        try {
+            speakWithNextAllowedModel(request, listener, models, attempt, allFailuresWereQuota)
+        } catch (error: Exception) {
+            val reason = error.message ?: "Не удалось запустить Gemini TTS"
+            val quota = allFailuresWereQuota && isQuotaFailure(null, reason)
+            val freeQuota = quota && credentials.get("gemini_billing_mode") != "PAID"
+            listener.onFailure(if (freeQuota) "Бесплатная квота Gemini исчерпана: $reason" else reason, quota)
         }
     }
 
@@ -328,7 +361,7 @@ class GeminiVoiceProviderGateway(
                             (responseText.contains("model", true) &&
                                 (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
-                            speakWithNextAllowedModel(request, listener, models, attempt + 1, allFailuresWereQuota && quota)
+                            speakWithNextAllowedModelSafely(request, listener, models, attempt + 1, allFailuresWereQuota && quota)
                         } else {
                             listener.onFailure("Gemini TTS HTTP ${it.code}: ${responseText.take(300)}", allFailuresWereQuota && quota)
                         }
