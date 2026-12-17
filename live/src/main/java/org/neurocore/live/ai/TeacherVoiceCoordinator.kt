@@ -293,7 +293,8 @@ class TeacherVoiceCoordinator(
                 // The native brain still receives the text example and attempts its own continuation.
                 if (!turn.isNeuroCoreResponse &&
                     decision.type != TeacherDecisionType.WAIT_FOR_LEARNER &&
-                    decision.type != TeacherDecisionType.END_LESSON
+                    decision.type != TeacherDecisionType.END_LESSON &&
+                    decision.expectsLearnerResponse
                 ) {
                     neuroCore.onTeacherDecision(
                         learnerText = turn.text,
