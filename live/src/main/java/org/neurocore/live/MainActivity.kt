@@ -418,6 +418,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
+                        enabled = !lessonSession.isRunning(),
                         onClick = {
                             lessonStatus = "Проверяем подключение главного учителя…"
                             lessonSession.testTeacherConnection { result ->
@@ -436,6 +437,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                         modifier = Modifier.weight(1f)
                     ) { Text("Проверить учителя") }
                     OutlinedButton(
+                        enabled = !lessonSession.isRunning(),
                         onClick = {
                             lessonStatus = "Проверяем собственное ядро NeuroCore…"
                             lessonSession.testNeuroCore { result ->
