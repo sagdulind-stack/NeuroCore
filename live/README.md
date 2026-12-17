@@ -2,8 +2,8 @@
 
 A separate Android application module for a real-time call platform fully controlled by one
 platform owner. The owner creates calls with NeuroCore and may invite friends to participate.
-Friends can join only through a valid owner-issued invitation; they cannot create calls or
-co-administer the platform.
+New registrations remain pending until the owner approves them. Approved friends can join only
+through a valid owner-issued invitation; they cannot create calls or co-administer the platform.
 
 ## Current implementation
 
@@ -22,7 +22,9 @@ co-administer the platform.
 - There is one platform owner, securely provisioned on the backend.
 - Only the owner can create/start calls, invite or remove friends, end calls, and change shared
   platform or NeuroCore settings.
-- Friends may register, accept the owner's invitation, and participate in the call with NeuroCore.
+- New registrations require the owner's approval before becoming friend accounts.
+- Registration requests trigger an email notification to the owner's configured address.
+- Approved friends may accept the owner's invitation and participate in the call with NeuroCore.
 - Friends cannot create calls, invite people, manage participants, edit shared state, or administer
   NeuroCore, provider settings, or platform memory.
 - Backend authorization is mandatory; client-side button visibility is not a security boundary.
@@ -31,7 +33,8 @@ co-administer the platform.
 ## What is not connected yet
 
 The current screens are UI foundations. They do not yet provide real registration, authentication,
-server-side owner verification, invitations, room creation, cloud history, provider catalog
+owner-reviewed registration requests and email notifications, server-side owner verification,
+invitations, room creation, cloud history, provider catalog
 discovery, live quota verification, secure credential storage, or real-time audio transport.
 
 The backend must be authoritative for all permissions. A regular user must not be able to create
