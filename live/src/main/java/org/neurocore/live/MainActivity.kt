@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -642,9 +643,61 @@ private fun NeuroCoreTrainingPanel(
     }
 }
 
+
+@Composable
+private fun ProviderCredentialsCard() {
+    val context = LocalContext.current
+    val store = remember(context) { org.neurocore.live.settings.ProviderCredentialsStore(context) }
+    var teacherUrl by remember { mutableStateOf(store.get("teacher_url") ?: "https://api.openai.com/v1") }
+    var teacherKey by remember { mutableStateOf(store.get("teacher_key").orEmpty()) }
+    var teacherModel by remember { mutableStateOf(store.get("teacher_model").orEmpty()) }
+    var geminiUrl by remember { mutableStateOf(store.get("gemini_url") ?: "https://generativelanguage.googleapis.com") }
+    var geminiKey by remember { mutableStateOf(store.get("gemini_key").orEmpty()) }
+    var geminiModel by remember { mutableStateOf(store.get("gemini_model").orEmpty()) }
+    var saveMessage by remember { mutableStateOf("Ключи будут храниться в Android Keystore.") }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelBackground)
+    ) {
+        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Подключение учителя", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Укажи совместимый API URL, ключ и модель. Для строгого бесплатного режима адрес должен вести к подтверждённо бесплатному доступу. Официальный OpenAI API может тарифицироваться отдельно.", color = MutedText, fontSize = 11.sp)
+            OutlinedTextField(teacherUrl, { teacherUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API URL учителя") }, singleLine = true)
+            OutlinedTextField(teacherKey, { teacherKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ учителя") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            OutlinedTextField(teacherModel, { teacherModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель учителя (необязательно)") }, singleLine = true)
+
+            Text("Голосовой помощник Gemini", color = Color.White, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(geminiUrl, { geminiUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API URL") }, singleLine = true)
+            OutlinedTextField(geminiKey, { geminiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API-ключ") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            OutlinedTextField(geminiModel, { geminiModel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Голосовая модель (пусто — автоопределение)") }, singleLine = true)
+            Button(
+                onClick = {
+                    try {
+                        store.put("teacher_url", teacherUrl.trim())
+                        store.put("teacher_key", teacherKey.trim())
+                        store.put("teacher_model", teacherModel.trim())
+                        store.put("gemini_url", geminiUrl.trim())
+                        store.put("gemini_key", geminiKey.trim())
+                        store.put("gemini_model", geminiModel.trim())
+                        saveMessage = "Настройки сохранены в зашифрованном локальном хранилище."
+                    } catch (error: Exception) {
+                        saveMessage = "Не удалось сохранить настройки: ${error.message ?: "ошибка Android Keystore"}"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Сохранить подключения") }
+            Text(saveMessage, color = MutedText, fontSize = 10.sp)
+            Text("Пока это защищённое хранилище настроек: реальные сетевые адаптеры ChatGPT/Gemini ещё не подключены. Приложение не отправляет API-запросы из этого экрана.", color = Color(0xFFFFC56D), fontSize = 10.sp)
+        }
+    }
+}
+
 @Composable
 private fun SettingsPage(onOpenRequests: () -> Unit) {
     PageHeader("Ещё", "Аккаунт, подключения и параметры приложения")
+    ProviderCredentialsCard()
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         InfoCard("Аккаунт NeuroCore Live", "Регистрация и вход будут доступны всем пользователям. Аккаунт хранит историю и настройки.")
         InfoCard("Бесплатные ИИ-провайдеры", "Приложение будет находить только подтверждённо бесплатные модели с нужной поддержкой голоса. Платные модели и платный резерв запрещены.")
