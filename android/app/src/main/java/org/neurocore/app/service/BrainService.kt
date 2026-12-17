@@ -294,6 +294,12 @@ class BrainService : Service() {
         simulationThread = null
         running = false
         currentBrainRunning = false
+        if (!NeuroCoreBridge.isLoaded()) {
+            brainReady = false
+            currentBrainError = "Нативное ядро NeuroCore не загружено; симуляция не запускалась."
+            releaseCpuWakeLock()
+            return false
+        }
         when (BrainStateStore.load(this)) {
             BrainStateStore.LoadResult.RECOVERY_REQUIRED -> {
                 brainReady = false
@@ -328,6 +334,8 @@ class BrainService : Service() {
                 }
             } catch (error: Exception) {
                 currentBrainError = "Симуляция остановилась: " + (error.message ?: error.javaClass.simpleName)
+            } catch (error: LinkageError) {
+                currentBrainError = "Ошибка нативного ядра NeuroCore: " + (error.message ?: error.javaClass.simpleName)
             } finally {
                 if (generation == simulationGeneration) {
                     running = false
