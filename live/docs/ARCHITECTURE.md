@@ -2,8 +2,7 @@
 
 ## Product boundary
 
-NeuroCore Live is a separate Android application module in this repository. It must not replace,
-rename, or remove the existing NeuroCore brain app or the `:keygen` module.
+NeuroCore Live is an Android library module embedded in the single `org.neurocore.app` application. It must not replace, rename, or remove the existing NeuroCore brain app or the `:keygen` module.
 
 ## Account and conversation history
 
@@ -67,12 +66,12 @@ explicitly authorizes a build. Source inspection and static review are allowed.
 
 ## Local NeuroCore Link
 
-The Android main app owns the brain process and durable learned state. NeuroCore Live discovers and starts the main app's foreground service, then communicates through a signature-protected Messenger contract. The protocol supports status, explicit text teaching pairs, native text generation, audio-frame delivery, and utterance-end markers. The live call routes transient audio and teacher-created text through this Messenger contract. Live must never access or modify the brain's private files directly. The connection is source-integrated but still needs device verification.
+The unified NeuroCore app owns the brain process and durable learned state. The embedded Live section attaches to the app's foreground service and communicates through the existing signature-protected Messenger contract. The protocol supports status, explicit text teaching pairs, native text generation, audio-frame delivery, and utterance-end markers. The live call routes transient audio and teacher-created text through this Messenger contract. Live must never access or modify the brain's private files directly. The connection is source-integrated but still needs device verification.
 
 
 ## Current interactive learning path and remaining call work
 
-The Learning screen can submit supervised text pairs (context/question -> expected continuation) through NeuroCore Link and query the native association-based text generator. NeuroCore owns the learned state and commits it with BrainStateStore. This is the current usable teaching path once the apps are built, installed, and signed compatibly.
+The Learning screen can submit supervised text pairs (context/question -> expected continuation) through NeuroCore Link and query the native association-based text generator. NeuroCore owns the learned state and commits it with BrainStateStore. This is the current usable teaching path once the unified app is built, installed, and signed.
 
 The source-level local lesson loop is now connected: Android AudioRecord captures transient 16 kHz PCM; Gemini Live WebSocket supplies input transcription only; an OpenAI Chat-Completions-compatible teacher endpoint returns the sole pedagogical decision; Gemini TTS synthesizes the teacher's exact text using Fenrir and returns raw 24 kHz PCM per utterance; AudioTrack plays the returned PCM; and NeuroCore receives teacher/user audio through the existing Messenger link. The Gemini model output is not treated as a teaching decision.
 
