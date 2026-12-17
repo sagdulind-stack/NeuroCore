@@ -131,7 +131,9 @@ class NeuroCoreLinkClient(
             appContext.packageManager.getPackageInfo(packageName, PackageManager.GET_SERVICES)
         } catch (_: PackageManager.NameNotFoundException) {
             onConnectionChanged(false)
-            onStatus("Приложение NeuroCore не установлено")
+            val error = IllegalStateException("Приложение NeuroCore не установлено")
+            onStatus(error.message ?: "Приложение NeuroCore не установлено")
+            finishReadiness(Result.failure(error))
             return
         }
 
@@ -145,7 +147,9 @@ class NeuroCoreLinkClient(
             if (bound) onStatus("Запускаю основной мозг NeuroCore и устанавливаю защищённую связь…")
             else {
                 onConnectionChanged(false)
-                onStatus("Не удалось привязаться к службе NeuroCore")
+                val error = IllegalStateException("Не удалось привязаться к службе NeuroCore")
+                onStatus(error.message ?: "Не удалось привязаться к службе NeuroCore")
+                finishReadiness(Result.failure(error))
             }
         } catch (error: SecurityException) {
             onConnectionChanged(false)
