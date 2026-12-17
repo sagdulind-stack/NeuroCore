@@ -269,9 +269,15 @@ private fun HomePage(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Основной мозг NeuroCore", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text(if (neuroConnected) "Связь есть" else "Нет связи",
-                        color = if (neuroConnected) AccentGreen else Color(0xFFFFC56D),
-                        fontSize = 11.sp)
+                    Text(
+                        when {
+                            neuroPaired -> "Пара подтверждена"
+                            neuroConnected -> "Связь есть"
+                            else -> "Нет связи"
+                        },
+                        color = if (neuroPaired || neuroConnected) AccentGreen else Color(0xFFFFC56D),
+                        fontSize = 11.sp
+                    )
                 }
                 Text(neuroLinkStatus, color = MutedText, fontSize = 12.sp)
                 if (pairingRequested) {
@@ -412,9 +418,19 @@ private fun CallsPage(
         neuroCoreClient.ensureBrainRunning { result ->
             result.fold(
                 onSuccess = {
-                    paused = false
-                    if (resume) lessonSession.resume() else lessonSession.start()
-                    lessonStatus = "Мозг NeuroCore готов. Запускаю звонок…"
+                    val started = if (resume) {
+                        lessonSession.resume()
+                        lessonSession.isRunning()
+                    } else {
+                        lessonSession.start()
+                    }
+                    if (started) {
+                        paused = false
+                        lessonStatus = "Мозг NeuroCore готов. Звонок запущен."
+                    } else {
+                        paused = true
+                        lessonStatus = "Мозг готов, но звонок не запущен. Проверь маршрут микрофона и разрешение на запись."
+                    }
                 },
                 onFailure = {
                     paused = true
