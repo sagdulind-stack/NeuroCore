@@ -602,6 +602,20 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
                             }
+                            Button(
+                                onClick = {
+                                    val liveIntent = packageManager.getLaunchIntentForPackage("org.neurocore.live")
+                                    if (liveIntent != null) {
+                                        startActivity(liveIntent)
+                                    } else {
+                                        engineStatus = "NeuroCore Live не установлен. Установи отдельное приложение Live."
+                                    }
+                                },
+                                enabled = brainRunning,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Перейти в NeuroCore Live")
+                            }
                             HorizontalDivider()
     
                                 }
