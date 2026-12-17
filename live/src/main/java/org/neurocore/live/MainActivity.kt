@@ -965,9 +965,9 @@ private fun SettingsPage(onOpenRequests: () -> Unit) {
     ProviderCredentialsCard()
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         InfoCard("Аккаунт NeuroCore Live", "Регистрация и вход будут доступны всем пользователям. Аккаунт хранит историю и настройки.")
-        InfoCard("Бесплатные ИИ-провайдеры", "Приложение будет находить только подтверждённо бесплатные модели с нужной поддержкой голоса. Платные модели и платный резерв запрещены.")
+        InfoCard("Модели и бесплатный режим", "Каталог учителя загружается через совместимый /models API; для OpenRouter доступен автоматический free-router. Gemini использует отдельные модели транскрипции и синтеза. Переход на платный режим всегда требует ручного подтверждения.")
         InfoCard("Голос Gemini", "Выбран голос ${org.neurocore.live.ai.GeminiVoicePreferences.SELECTED_VOICE}, манера речи — ${org.neurocore.live.ai.GeminiVoicePreferences.SPEAKING_STYLE}. Настройка сохраняется при переключении совместимой голосовой модели.")
-        InfoCard("Безопасность", "Ключи провайдеров будут храниться защищённо. Постоянные секреты нельзя помещать в APK или GitHub.")
+        InfoCard("Безопасность", "Ключи и профили провайдеров хранятся в зашифрованном локальном хранилище с Android Keystore. Секреты не встраиваются в APK и не коммитятся в GitHub.")
         InfoCard("Владелец платформы", "Почта для заявок: ${org.neurocore.live.auth.OwnerBootstrapConfig.APPROVAL_EMAIL}. Только сервер может подтвердить OWNER и ADMIN; обычный пользователь не сможет назначить себя владельцем.")
         Card(
             onClick = onOpenRequests,
