@@ -88,6 +88,10 @@ class TeacherVoiceCoordinator(
     @Volatile private var closed = false
     @Volatile private var teacherAvailable = true
     private val latestSubmittedSequence = AtomicLong(0L)
+    private val autonomousLearnerTurns = AtomicLong(0L)
+    private companion object {
+        const val MAX_AUTONOMOUS_LEARNER_TURNS = 3
+    }
 
     /** Starts Gemini input capture; only final transcripts are allowed to reach ChatGPT. */
     fun startListening() {
@@ -166,6 +170,7 @@ class TeacherVoiceCoordinator(
             return
         }
 
+        autonomousLearnerTurns.set(0L)
         val turn = LearnerTurn(text.trim(), languageTag, sequence.incrementAndGet())
         latestSubmittedSequence.set(turn.sequence)
         output.onStatus("ChatGPT анализирует ответ ученика…")
@@ -219,9 +224,14 @@ class TeacherVoiceCoordinator(
                         return
                     }
                     output.onStatus("Ответ учителя озвучен; NeuroCore выполняет задание…")
-                    if (!turn.isNeuroCoreResponse &&
-                        decision.type != TeacherDecisionType.WAIT_FOR_LEARNER
-                    ) {
+                    val teacherRequestsAnotherLearnerTurn =
+                        decision.type != TeacherDecisionType.WAIT_FOR_LEARNER &&
+                            decision.type != TeacherDecisionType.END_LESSON &&
+                            decision.expectsLearnerResponse
+                    val autonomousLimitReached =
+                        turn.isNeuroCoreResponse &&
+                            autonomousLearnerTurns.get() >= MAX_AUTONOMOUS_LEARNER_TURNS
+                    if (teacherRequestsAnotherLearnerTurn && !autonomousLimitReached) {
                         neuroCore.onTeacherDecision(
                             learnerText = turn.text,
                             teacherText = decision.textForLearner,
@@ -232,6 +242,7 @@ class TeacherVoiceCoordinator(
                             learnerResult.fold(
                                 onSuccess = { brainAnswer ->
                                     if (brainAnswer.isNotBlank()) {
+                                        autonomousLearnerTurns.incrementAndGet()
                                         val brainTurn = LearnerTurn(
                                             text = "Ответ NeuroCore на задание «${decision.neuroCoreTask}»:\n$brainAnswer",
                                             languageTag = turn.languageTag,
@@ -259,7 +270,17 @@ class TeacherVoiceCoordinator(
                             )
                         }
                     } else {
-                        output.onStatus("Ответ учителя озвучен")
+                        output.onStatus(
+                            when {
+                                decision.type == TeacherDecisionType.WAIT_FOR_LEARNER ->
+                                    "Главный учитель ожидает нового ответа пользователя"
+                                autonomousLimitReached ->
+                                    "NeuroCore выполнил ${MAX_AUTONOMOUS_LEARNER_TURNS} учебных шагов. Можно продолжить разговор."
+                                !decision.expectsLearnerResponse ->
+                                    "Главный учитель завершил этот шаг и ожидает пользователя"
+                                else -> "Ответ учителя озвучен"
+                            }
+                        )
                     }
                 }
             }
