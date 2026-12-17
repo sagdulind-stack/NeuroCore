@@ -348,11 +348,12 @@ private fun CallsPage(
     var geminiPlayback by remember { mutableStateOf(true) }
     var neuroPlayback by remember { mutableStateOf(true) }
     var geminiAudioMuted by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var cameraEnabled by remember { mutableStateOf(false) }
     var cameraPermissionGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
-                LocalContext.current,
+                context,
                 Manifest.permission.CAMERA
             ) == PackageManager.PERMISSION_GRANTED
         )
@@ -361,7 +362,6 @@ private fun CallsPage(
     var paused by remember { mutableStateOf(false) }
     var startingCall by remember { mutableStateOf(false) }
     var activeSpeaker by remember { mutableStateOf("Никто не говорит") }
-    val context = LocalContext.current
     var lessonStatus by remember { mutableStateOf("Голосовой урок не запущен") }
     var quotaPrompt by remember { mutableStateOf(false) }
     var quotaPromptMessage by remember { mutableStateOf("") }
