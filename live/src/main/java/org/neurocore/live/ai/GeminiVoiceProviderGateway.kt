@@ -39,6 +39,7 @@ class GeminiVoiceProviderGateway(
     @Volatile private var inputListener: GeminiVoiceGateway.InputListener? = null
     private val transcriptBuffer = StringBuilder()
     @Volatile private var ttsModelIndex = 0
+    @Volatile private var cachedTtsModels: List<String>? = null
     @Volatile private var socketReady = false
     private val pendingAudioFrames = java.util.ArrayDeque<String>()
 
@@ -192,15 +193,25 @@ class GeminiVoiceProviderGateway(
             listener.onFailure("Пустой текст для озвучивания", false)
             return
         }
-        speakWithNextFreeModel(request, listener, 0)
+        discoverTtsModels { result ->
+            result.fold(
+                onSuccess = { models -> speakWithNextFreeModel(request, listener, models, 0) },
+                onFailure = { error ->
+                    listener.onFailure(
+                        error.message ?: "Нет доступной бесплатной модели Gemini TTS",
+                        isQuotaFailure(null, error.message.orEmpty())
+                    )
+                }
+            )
+        }
     }
 
     private fun speakWithNextFreeModel(
         request: VoiceExecutionRequest,
         listener: GeminiVoiceGateway.SpeechListener,
+        models: List<String>,
         attempt: Int
     ) {
-        val models = TTS_MODELS
         if (attempt >= models.size) {
             listener.onFailure("Все доступные бесплатные модели Gemini TTS исчерпали квоту или недоступны.", true)
             return
@@ -252,7 +263,7 @@ class GeminiVoiceProviderGateway(
                             (responseText.contains("model", true) &&
                                 (responseText.contains("not found", true) || responseText.contains("not supported", true)))
                         if (quota || modelUnavailable) {
-                            speakWithNextFreeModel(request, listener, attempt + 1)
+                            speakWithNextFreeModel(request, listener, models, attempt + 1)
                         } else {
                             listener.onFailure("Gemini TTS HTTP ${it.code}: ${responseText.take(300)}", false)
                         }
@@ -287,6 +298,52 @@ class GeminiVoiceProviderGateway(
                         listener.onCompleted()
                     } catch (error: Exception) {
                         listener.onFailure("Не удалось обработать поток Gemini TTS: ${error.message}", false)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun discoverTtsModels(callback: (Result<List<String>>) -> Unit) {
+        cachedTtsModels?.let { cached ->
+            callback(Result.success(cached))
+            return
+        }
+        val key = runCatching { apiKey() }.getOrElse {
+            callback(Result.failure(it))
+            return
+        }
+        val endpoint = geminiBaseUrl().trimEnd('/') + "/v1beta/models"
+        val request = Request.Builder().url(endpoint).header("x-goog-api-key", key).get().build()
+        http.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: IOException) {
+                callback(Result.failure(error))
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use {
+                    if (!it.isSuccessful) {
+                        callback(Result.failure(IOException("Gemini TTS model catalog HTTP ${it.code}")))
+                        return
+                    }
+                    try {
+                        val available = HashSet<String>()
+                        val list = JSONObject(it.body?.string().orEmpty()).optJSONArray("models") ?: JSONArray()
+                        for (index in 0 until list.length()) {
+                            val name = list.getJSONObject(index).optString("name").removePrefix("models/")
+                            if (name in TTS_MODELS) available.add(name)
+                        }
+                        val ordered = TTS_MODELS.filter { model -> model in available }
+                        if (ordered.isEmpty()) {
+                            callback(Result.failure(IOException(
+                                "В Gemini API не обнаружены разрешённые бесплатные модели TTS."
+                            )))
+                        } else {
+                            cachedTtsModels = ordered
+                            callback(Result.success(ordered))
+                        }
+                    } catch (error: Exception) {
+                        callback(Result.failure(error))
                     }
                 }
             }
