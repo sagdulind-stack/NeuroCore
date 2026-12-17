@@ -192,7 +192,9 @@ class TeacherVoiceCoordinator(
         gemini.stop()
         val providerError = error as? ProviderHttpException
         val errorText = error.message ?: "ошибка соединения"
-        val quotaSignal = listOf(
+        val explicitFreeRateLimit = errorText.contains("free model", ignoreCase = true) &&
+            errorText.contains("rate limit", ignoreCase = true)
+        val quotaSignal = explicitFreeRateLimit || listOf(
             "quota", "resource_exhausted", "free tier", "billing",
             "free-models-per-day", "daily limit", "requests per day"
         ).any { errorText.contains(it, ignoreCase = true) }
