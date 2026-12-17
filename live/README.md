@@ -28,8 +28,11 @@ through a valid owner-issued invitation; they cannot create calls or co-administ
   The teacher can direct up to three consecutive autonomous learner attempts before waiting for
   another human turn.
 - Gemini is not allowed to choose lessons, grade the learner, or take over when the primary teacher is unavailable.
-- Gemini transcription uses dedicated Live transcription models that support TEXT output; Gemini TTS
-  uses the configured TTS allowlist. Fallback is restricted to the same configured billing mode.
+- Gemini transcription uses the dedicated `gemini-3.5-transcribe-live` model first, with a second
+  allowlisted transcription model as fallback. It uses VERBATIM mode and consumes finalized
+  `inputTranscription` events directly rather than waiting for `turnComplete`; idle WebSocket
+  closures are reconnected. Gemini TTS uses its configured allowlist. Fallback is restricted to
+  the same configured billing mode.
   The app never changes FREE to PAID automatically. Each provider has a separate explicit paid-mode
   switch and requires a positive provider-side daily budget to be recorded before paid requests.
 - Teacher connection profiles can be saved and switched independently; profile metadata and API keys are encrypted through Android Keystore.
