@@ -263,7 +263,7 @@ class LiveLessonSession(
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setChannelMask(channelMask)
                     .build())
-                .setBufferSizeInBytes(maxOf(min, pcm16.size * 2))
+                .setBufferSizeInBytes(maxOf(min, sampleRateHz * channels * 2 / 5))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             audioTrack = track
