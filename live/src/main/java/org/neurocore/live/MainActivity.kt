@@ -512,9 +512,12 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                             if (paused) {
                                 paused = false
                                 lessonSession.resume()
-                            } else if (lessonStatus == "Голосовой урок не запущен" || lessonStatus.contains("завершён")) {
-                                if (microphonePermissionGranted) lessonSession.start()
-                                else microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else if (!lessonSession.isRunning()) {
+                                if (microphonePermissionGranted) {
+                                    lessonSession.start()
+                                } else {
+                                    microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
                             } else {
                                 paused = true
                                 lessonSession.pause()
@@ -525,7 +528,7 @@ private fun CallsPage(neuroCoreClient: NeuroCoreLinkClient, neuroLinkStatus: Str
                         Text(
                             when {
                                 paused -> "Продолжить"
-                                lessonStatus == "Голосовой урок не запущен" || lessonStatus.contains("завершён") -> "Начать урок"
+                                !lessonSession.isRunning() -> "Начать урок"
                                 else -> "Пауза"
                             }
                         )
