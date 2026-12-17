@@ -62,15 +62,31 @@ class NeuroCoreLinkAudioAdapter(
             callback(Result.failure(IllegalStateException("Основное приложение NeuroCore не подключено")))
             return
         }
-        // The native brain receives a supervised association example, then generates its own continuation.
-        link.teachText(learnerText, teacherText)
-        if (!expectedAnswer.isNullOrBlank()) {
-            link.teachText(neuroCoreTask, expectedAnswer)
+        // Wait for BrainService to confirm that every supervised pair was saved before querying the native generator.
+        fun generateNativeResponse() {
+            link.generateText(neuroCoreTask, 2000) { generated ->
+                if (generated.isBlank()) callback(Result.failure(
+                    IllegalStateException("Нативное ядро NeuroCore не сформировало ответ из сохранённых связей")
+                )) else callback(Result.success(generated))
+            }
         }
-        link.generateText(neuroCoreTask, 2000) { generated ->
-            if (generated.isBlank()) callback(Result.failure(
-                IllegalStateException("Нативное ядро NeuroCore не сформировало ответ")
-            )) else callback(Result.success(generated))
+
+        link.teachText(learnerText, teacherText) { firstPair ->
+            firstPair.fold(
+                onSuccess = {
+                    if (expectedAnswer.isNullOrBlank()) {
+                        generateNativeResponse()
+                    } else {
+                        link.teachText(neuroCoreTask, expectedAnswer) { targetPair ->
+                            targetPair.fold(
+                                onSuccess = { generateNativeResponse() },
+                                onFailure = { error -> callback(Result.failure(error)) }
+                            )
+                        }
+                    }
+                },
+                onFailure = { error -> callback(Result.failure(error)) }
+            )
         }
     }
 
