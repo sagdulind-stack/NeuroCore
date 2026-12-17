@@ -90,6 +90,7 @@ class LiveLessonSession(
         recorder = audioRecord
         paused.set(false)
         running.set(true)
+        coordinator.setPaused(false)
         coordinator.startListening()
         audioRecord.startRecording()
         Thread({
@@ -144,7 +145,7 @@ class LiveLessonSession(
     fun stop() {
         running.set(false)
         paused.set(true)
-        coordinator.close()
+        coordinator.setPaused(true)
         stopPlayback()
         recorder?.let { record -> runCatching { record.stop() } }
         recorder = null
