@@ -577,12 +577,16 @@ class GeminiVoiceProviderGateway(
 
     private fun isQuotaFailure(code: Int?, message: String): Boolean {
         val lower = message.lowercase()
+        // Do not classify a generic billing-account or permission error as exhausted quota.
+        // Only explicit quota/rate-limit signals (or an explicit Free-tier rejection) may
+        // offer the user a paid-mode decision.
         val explicitQuotaSignal = "quota" in lower ||
+            "rate limit" in lower ||
+            "rate_limit" in lower ||
             "resource has been exhausted" in lower ||
             "exceeded your current quota" in lower ||
             "resource_exhausted" in lower ||
-            "free tier is not available" in lower ||
-            "billing account" in lower
+            "free tier is not available" in lower
         return explicitQuotaSignal || (code == 403 && "free tier" in lower)
     }
 
