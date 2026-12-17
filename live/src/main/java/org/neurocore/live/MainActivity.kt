@@ -440,7 +440,11 @@ private fun CallsPage(
                         lessonStatus = "Мозг NeuroCore готов. Звонок запущен."
                     } else {
                         paused = true
-                        lessonStatus = "Мозг готов, но звонок не запущен. Проверь маршрут микрофона и разрешение на запись."
+                        if (!lessonStatus.contains("Gemini", ignoreCase = true) &&
+                            !lessonStatus.contains("учитель", ignoreCase = true)
+                        ) {
+                            lessonStatus = "Мозг готов, но звонок не запущен. Проверь маршрут микрофона и разрешение на запись."
+                        }
                     }
                 },
                 onFailure = {
