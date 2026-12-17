@@ -107,6 +107,8 @@ class NeuroCoreLinkClient(
         }
     }
 
+    fun isConnected(): Boolean = service != null
+
     fun requestStatus() {
         send(MSG_GET_STATUS, Bundle())
     }
@@ -128,6 +130,11 @@ class NeuroCoreLinkClient(
     /** Requests a native NeuroCore continuation and delivers the result to one pending callback. */
     fun generateText(prompt: String, maxCharacters: Int = 240, callback: ((String) -> Unit)?) {
         if (prompt.isBlank()) return
+        if (service == null) {
+            callback?.invoke("")
+            onStatus("NeuroCore не подключён: ответ мозга получить невозможно")
+            return
+        }
         pendingGeneratedTextCallback = callback
         send(MSG_GENERATE_TEXT, Bundle().apply {
             putString(KEY_PROMPT, prompt)
