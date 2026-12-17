@@ -27,7 +27,8 @@ class LiveLessonSession(
     context: Context,
     neuroCoreClient: NeuroCoreLinkClient,
     private val onStatus: (String) -> Unit,
-    private val onTeacherText: (String) -> Unit
+    private val onTeacherText: (String) -> Unit,
+    private val onNeuroCoreText: (String) -> Unit
 ) {
     private val appContext = context.applicationContext
     private val neuroCoreLink = neuroCoreClient
@@ -48,6 +49,7 @@ class LiveLessonSession(
         neuroCore = neuroCore,
         output = object : TeacherVoiceOutput {
             override fun onTeacherText(text: String) = onTeacherText(text)
+            override fun onNeuroCoreText(text: String) = onNeuroCoreText(text)
             override fun onGeminiAudio(pcm16: ByteArray, sampleRateHz: Int, channels: Int) {
                 if (hearTeacher) playAudio(pcm16, sampleRateHz, channels)
             }
