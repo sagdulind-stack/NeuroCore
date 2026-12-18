@@ -325,7 +325,7 @@ class MainActivity : ComponentActivity() {
                                 audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
                                 if (archived == null) teachingMessage = "Запись получена, но не удалось записать её в постоянный архив. Проверь свободное место."
                             }
-                            teachingMessage = if (trainingAudioPreview.isNotEmpty()) "Запись сохранена. Сейчас покажу распознанный текст." else "Не удалось сохранить звуковой фрагмент. Повтори запись."
+                            teachingMessage = if (trainingAudioPreview.isNotEmpty() && archived != null) "Аудиозапись сохранена в архив. Сейчас покажу распознанный текст." else if (trainingAudioPreview.isNotEmpty()) "Звук получен, но архив не подтвердил сохранение. Повтори запись после проверки хранилища." else "Не удалось получить звуковой фрагмент. Проверь разрешение микрофона и повтори запись."
                             if (trainingAudioPreview.isNotEmpty()) {
                                 recognizedSpeechText = "Распознаю произнесённое слово…"
                                 recognitionStatus = "Локальная модель GigaAM-v3 обрабатывает сохранённую запись."
@@ -624,35 +624,46 @@ class MainActivity : ComponentActivity() {
                                 },
                                 style = MaterialTheme.typography.labelMedium
                             )
-                            Button(
-                                onClick = {},
-                                modifier = Modifier.fillMaxWidth().pointerInput(selectedTab) {
-                                    detectTapGestures(onPress = {
-                                        if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                            permissionRequestedForTraining = true
-                                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                            recognitionStatus = "Разреши доступ к микрофону, затем снова нажми и удерживай кнопку."
-                                            return@detectTapGestures
-                                        }
-                                        trainingAudioRevision = NeuroCoreBridge.latestUtteranceRevision()
-                                        trainingCapturePending = true
-                                        trainingRecordingHeld = true
-                                        recognizedSpeechText = "Запись ещё не завершена."
-                                        recognitionStatus = "Записываю только пока кнопка удерживается."
-                                        NeuroCoreBridge.setPushToTalkCapture(true)
-                                        if (!brainRunning) startBrain()
-                                        startWithMicrophone()
-                                        try {
-                                            tryAwaitRelease()
-                                        } finally {
-                                            trainingRecordingHeld = false
-                                            NeuroCoreBridge.setPushToTalkCapture(false)
-                                            stopMic()
-                                            recognitionStatus = "Кнопка отпущена. Запись сохранена; микрофон остановлен."
-                                        }
-                                    })
-                                }
-                            ) { Text(if (trainingRecordingHeld) "Отпусти кнопку, чтобы сохранить" else "Удерживай, чтобы записать") }
+                            Box(
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(ButtonDefaults.shape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .pointerInput(selectedTab) {
+                                        detectTapGestures(onPress = {
+                                            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                                permissionRequestedForTraining = true
+                                                micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                                recognitionStatus = "Разреши доступ к микрофону, затем снова нажми и удерживай кнопку."
+                                                return@detectTapGestures
+                                            }
+                                            trainingAudioRevision = NeuroCoreBridge.latestUtteranceRevision()
+                                            trainingCapturePending = true
+                                            trainingRecordingHeld = true
+                                            recognizedSpeechText = "Запись ещё не завершена."
+                                            recognitionStatus = "Запускаю микрофон…"
+                                            teachingMessage = "Удерживай кнопку и произнеси звук или букву."
+                                            NeuroCoreBridge.setPushToTalkCapture(true)
+                                            startWithMicrophone()
+                                            try {
+                                                tryAwaitRelease()
+                                            } finally {
+                                                trainingRecordingHeld = false
+                                                NeuroCoreBridge.setPushToTalkCapture(false)
+                                                stopMic()
+                                                recognitionStatus = "Кнопка отпущена. Проверяю и сохраняю полученный звук…"
+                                            }
+                                        })
+                                    }
+                                    .padding(vertical = 16.dp, horizontal = 12.dp)
+                            ) {
+                                Text(
+                                    if (trainingRecordingHeld) "Отпусти кнопку, чтобы сохранить" else "Удерживай, чтобы записать",
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                             val hasTrainingRecording = trainingAudioPreview.isNotEmpty()
                             val recordingDurationMs = trainingAudioPreview.size * 1000L / 16000L
 
