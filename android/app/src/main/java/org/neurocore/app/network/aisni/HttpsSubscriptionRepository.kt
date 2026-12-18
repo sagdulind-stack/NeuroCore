@@ -24,20 +24,33 @@ object HttpsSubscriptionRepository {
     data class Subscription(val id: String, val url: String, val name: String, val updatedAt: Long, val profiles: List<Profile>)
 
     fun all(context: Context): List<Subscription> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ITEMS, "[]") ?: "[]"
-        val array = JSONArray(raw)
-        return (0 until array.length()).mapNotNull { i ->
-            runCatching {
-                val item = array.getJSONObject(i)
-                val nodes = item.getJSONArray("profiles")
-                val profiles = (0 until nodes.length()).map { n ->
-                    val node = nodes.getJSONObject(n)
-                    Profile(node.getString("id"), node.getString("name"), node.getString("uri"), node.getString("protocol"))
-                }
-                Subscription(item.getString("id"), item.getString("url"), item.optString("name", "Подписка"),
-                    item.optLong("updatedAt"), profiles)
-            }.getOrNull()
-        }
+        return runCatching {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_ITEMS, "[]") ?: "[]"
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                runCatching {
+                    val item = array.getJSONObject(i)
+                    val nodes = item.getJSONArray("profiles")
+                    val profiles = (0 until nodes.length()).map { n ->
+                        val node = nodes.getJSONObject(n)
+                        Profile(
+                            node.getString("id"),
+                            node.getString("name"),
+                            node.getString("uri"),
+                            node.getString("protocol")
+                        )
+                    }
+                    Subscription(
+                        item.getString("id"),
+                        item.getString("url"),
+                        item.optString("name", "Подписка"),
+                        item.optLong("updatedAt"),
+                        profiles
+                    )
+                }.getOrNull()
+            }
+        }.getOrElse { emptyList() }
     }
 
     fun import(context: Context, rawUrl: String): Subscription {
