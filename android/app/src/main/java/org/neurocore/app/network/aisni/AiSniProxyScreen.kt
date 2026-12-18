@@ -73,10 +73,19 @@ fun AiSniProxyScreen() {
     }
 
     LaunchedEffect(Unit) {
-        val snapshot = withContext(Dispatchers.IO) { DomainListRepository.snapshot(context) }
-        domainCount = snapshot.domains.size
-        listSource = snapshot.source
-        updatedAt = if (snapshot.updatedAt > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(snapshot.updatedAt)) else "неизвестно"
+        try {
+            val snapshot = withContext(Dispatchers.IO) { DomainListRepository.snapshot(context) }
+            domainCount = snapshot.domains.size
+            listSource = snapshot.source
+            updatedAt = if (snapshot.updatedAt > 0) {
+                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(snapshot.updatedAt))
+            } else "неизвестно"
+        } catch (error: Exception) {
+            domainCount = 0
+            listSource = "Список временно недоступен"
+            updatedAt = "неизвестно"
+            message = "Не удалось загрузить список доменов: ${error.message ?: "ошибка чтения данных"}"
+        }
         while (true) {
             status = if (AiSniProxyVpnService.isRunning) "Подключено" else "Прокси выключен"
             delay(700)
