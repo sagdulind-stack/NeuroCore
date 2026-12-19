@@ -464,10 +464,28 @@ class MainActivity : ComponentActivity() {
                     }
                 ) {
                 Surface(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    Column(Modifier.fillMaxSize().padding(24.dp)) {
+                        if (activeModel.id != ModelProfileStore.DEFAULT_ID) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                IconButton(onClick = {
+                                    ModelProfileStore.profiles(this@MainActivity)
+                                        .firstOrNull { it.id == ModelProfileStore.DEFAULT_ID }?.let(switchModel)
+                                }) { Text("←", style = MaterialTheme.typography.headlineSmall) }
+                                Column {
+                                    Text(activeModel.name, style = MaterialTheme.typography.titleLarge)
+                                    Text("Рабочее пространство модели", style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -1527,6 +1545,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                    }
+                        }
                     }
                 }
                 }
