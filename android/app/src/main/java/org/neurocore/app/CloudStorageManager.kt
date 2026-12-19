@@ -117,7 +117,7 @@ object CloudStorageManager {
         ZipOutputStream(BufferedOutputStream(raw, 256 * 1024)).use { zip ->
             val buffer = ByteArray(256 * 1024)
             for (file in files) {
-                val relative = file.relativeTo(root).invariantSeparatorsPath
+                val relative = file.relativeTo(root).path.replace(File.separatorChar, '/')
                 require(!relative.startsWith("/") && !relative.split('/').any { it == ".." }) {
                     "Недопустимый путь внутри профиля."
                 }
