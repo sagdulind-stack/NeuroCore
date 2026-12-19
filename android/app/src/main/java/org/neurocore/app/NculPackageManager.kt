@@ -49,7 +49,12 @@ object NculPackageManager {
             val input = context.contentResolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Не удалось открыть выбранный файл.")
             input.use { source ->
-                ZipInputStream(source.buffered()).use { zip ->
+                val buffered = source.buffered()
+                val magic = ByteArray(8)
+                require(buffered.read(magic) == magic.size && magic.contentEquals("NCULPKG1".toByteArray(Charsets.US_ASCII))) {
+                    "Это не файл NCUL. Выбери обучающий пакет с расширением .ncul."
+                }
+                ZipInputStream(buffered).use { zip ->
                     var entryCount = 0
                     while (true) {
                         val entry = zip.nextEntry ?: break
