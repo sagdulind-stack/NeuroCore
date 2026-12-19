@@ -165,6 +165,10 @@ class MainActivity : ComponentActivity() {
             var chatVoiceActive by remember { mutableStateOf(false) }
             var selectedTab by remember { mutableIntStateOf(0) }
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+            var modelProfiles by remember { mutableStateOf(ModelProfileStore.profiles(this@MainActivity)) }
+            var modelGroups by remember { mutableStateOf(ModelProfileStore.groups(this@MainActivity)) }
+            var activeModel by remember { mutableStateOf(ModelProfileStore.active(this@MainActivity)) }
+            var otherToolsExpanded by remember { mutableStateOf(false) }
             val navItems = listOf(
                 Triple("⌂", "Обзор", 0),
                 Triple("⚙", "Настройки", 1),
@@ -181,6 +185,51 @@ class MainActivity : ComponentActivity() {
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
             val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
+            val switchModel: (ModelProfileStore.Profile) -> Unit = { profile ->
+                if (profile.id == activeModel.id) {
+                    uiScope.launch { drawerState.close() }
+                } else {
+                    uiScope.launch {
+                        val wasRunning = brainRunning
+                        val wasMic = micEnabled
+                        val wasSelfSpeech = selfSpeechEnabled
+                        val saved = if (wasRunning) withContext(Dispatchers.IO) {
+                            BrainStateStore.save(this@MainActivity, archiveSnapshots = true)
+                        } else true
+                        if (!saved) {
+                            engineStatus = "Не удалось безопасно сохранить текущую модель. Переключение отменено."
+                        } else {
+                            stopCamera()
+                            stopService(Intent(this@MainActivity, BrainService::class.java))
+                            brainRunning = false
+                            micEnabled = false
+                            selfSpeechEnabled = false
+                            val loaded = withContext(Dispatchers.IO) {
+                                if (!ModelProfileStore.setActive(this@MainActivity, profile.id))
+                                    BrainStateStore.LoadResult.RECOVERY_REQUIRED
+                                else BrainStateStore.load(this@MainActivity)
+                            }
+                            activeModel = ModelProfileStore.active(this@MainActivity)
+                            modelProfiles = ModelProfileStore.profiles(this@MainActivity)
+                            modelGroups = ModelProfileStore.groups(this@MainActivity)
+                            storageMessage = BrainStateStore.status(this@MainActivity)
+                            selectedTab = 0
+                            if (loaded == BrainStateStore.LoadResult.RECOVERY_REQUIRED) {
+                                engineStatus = "Память модели «${profile.name}» требует восстановления. Её данные не перезаписаны."
+                            } else {
+                                engineStatus = NeuroCoreBridge.status()
+                                if (wasRunning) {
+                                    if (wasMic && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                                        startWithMicrophone()
+                                    else startBrain()
+                                    if (wasSelfSpeech) startService(Intent(this@MainActivity, BrainService::class.java).setAction(BrainService.SELF_SPEECH_ON))
+                                }
+                            }
+                        }
+                        drawerState.close()
+                    }
+                }
+            }
 
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
@@ -375,29 +424,39 @@ class MainActivity : ComponentActivity() {
                     drawerState = drawerState,
                     drawerContent = {
                         ModalDrawerSheet(modifier = Modifier.fillMaxHeight().width(320.dp)) {
-                            Column(
-                                Modifier.fillMaxSize().padding(vertical = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    "Разделы NeuroCore",
-                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                                    style = MaterialTheme.typography.titleLarge
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ModelProfileDrawerContent(
+                                    profiles = modelProfiles,
+                                    groups = modelGroups,
+                                    activeId = activeModel.id,
+                                    modifier = Modifier.weight(1f),
+                                    onSelect = switchModel,
+                                    onProfilesChanged = {
+                                        modelProfiles = ModelProfileStore.profiles(this@MainActivity)
+                                        modelGroups = ModelProfileStore.groups(this@MainActivity)
+                                    }
                                 )
-                                Column(
-                                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                                HorizontalDivider()
+                                TextButton(
+                                    onClick = { otherToolsExpanded = !otherToolsExpanded },
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    navItems.forEach { item ->
-                                        NavigationDrawerItem(
-                                            icon = { Text(item.first) },
-                                            label = { Text(item.second) },
-                                            selected = selectedTab == item.third,
-                                            onClick = {
-                                                selectedTab = item.third
-                                                uiScope.launch { drawerState.close() }
-                                            },
-                                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                                        )
+                                    Text(if (otherToolsExpanded) "▾ Остальные инструменты" else "▸ Остальные инструменты")
+                                }
+                                if (otherToolsExpanded) {
+                                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                        navItems.forEach { item ->
+                                            NavigationDrawerItem(
+                                                icon = { Text(item.first) },
+                                                label = { Text(item.second) },
+                                                selected = selectedTab == item.third,
+                                                onClick = {
+                                                    selectedTab = item.third
+                                                    uiScope.launch { drawerState.close() }
+                                                },
+                                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -433,7 +492,7 @@ class MainActivity : ComponentActivity() {
                                 contentScale = ContentScale.Fit
                             )
                             Column(Modifier.weight(1f)) {
-                                Text("NeuroCore", style = MaterialTheme.typography.headlineMedium,
+                                Text(if (activeModel.id == ModelProfileStore.DEFAULT_ID) "NeuroCore" else activeModel.name, style = MaterialTheme.typography.headlineMedium,
                                     color = MaterialTheme.colorScheme.onBackground)
                                 Text("Твой виртуальный мозг", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
