@@ -86,7 +86,7 @@ fun BodyWorldScreen() {
     var showManualCreate by remember { mutableStateOf(false) }
     var agentActions by remember { mutableIntStateOf(0) }
     val governor = remember { ResourceGovernor(context.applicationContext) }
-    val brainStateFile = remember { File(context.filesDir, "neurocore_brain/brain_state.bin").apply { parentFile?.mkdirs() } }
+    val brainStateFile = remember { File(ModelProfileStore.storageRoot(context), "neurocore_brain/brain_state.bin").apply { parentFile?.mkdirs() } }
     var brainReady by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
