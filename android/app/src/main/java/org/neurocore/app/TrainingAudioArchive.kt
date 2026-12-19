@@ -24,7 +24,7 @@ data class TrainingAudioRecord(
 
 object TrainingAudioArchive {
     private fun directory(context: Context) =
-        File(context.filesDir, "training_audio_archive").apply { mkdirs() }
+        File(ModelProfileStore.storageRoot(context), "training_audio_archive").apply { mkdirs() }
 
     @Synchronized
     fun save(context: Context, samples: ShortArray): TrainingAudioRecord {
