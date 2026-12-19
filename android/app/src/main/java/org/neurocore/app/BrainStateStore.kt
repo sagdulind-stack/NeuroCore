@@ -122,7 +122,7 @@ object BrainStateStore {
                 }
                 val current = learning(context)
                 if (current.exists()) {
-                    val preserved = File(context.filesDir,
+                    val preserved = File(profileRoot(context),
                         "learning-cortex.corrupt-" + System.currentTimeMillis() + ".bin")
                     if (!copyAtomically(current, preserved)) {
                         temp.delete()
@@ -226,7 +226,7 @@ object BrainStateStore {
 
     private fun metadataIndicatesLearning(context: Context): Boolean {
         return try {
-            val metadata = File(context.filesDir, STATE_FILE + ".meta")
+            val metadata = File(profileRoot(context), STATE_FILE + ".meta")
             metadata.isFile && metadata.readLines().any { it.startsWith("learning_sha256=") && it.substringAfter('=').isNotBlank() }
         } catch (_: Exception) {
             true
@@ -422,7 +422,7 @@ object BrainStateStore {
 
     /** Import either a legacy raw neural checkpoint or a complete NeuroCore ZIP backup. */
     fun importFrom(context: Context, uri: Uri): Boolean {
-        val stagingRoot = File(context.filesDir, "$STATE_FILE.import").apply { deleteRecursively(); mkdirs() }
+        val stagingRoot = File(profileRoot(context), "$STATE_FILE.import").apply { deleteRecursively(); mkdirs() }
         val stagedBrain = File(stagingRoot, "state.bin")
         val stagedLearning = File(stagingRoot, "learning-cortex.bin")
         val source = try { context.contentResolver.openInputStream(uri) } catch (_: Exception) { null } ?: return false
@@ -579,7 +579,7 @@ object BrainStateStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(STATUS_KEY, "").orEmpty()
 
     private fun writeMetadata(context: Context) {
-        val metadata = File(context.filesDir, STATE_FILE + ".meta")
+        val metadata = File(profileRoot(context), STATE_FILE + ".meta")
         val temp = File(profileRoot(context), STATE_FILE + ".meta.tmp")
         val brainHash = if (primary(context).isFile) sha256(primary(context)) else ""
         val learningFile = learning(context)
