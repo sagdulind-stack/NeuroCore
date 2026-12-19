@@ -78,3 +78,9 @@ The C++ core now contains a first source-filter voice generator that can synthes
 A GitHub Actions workflow builds the Android debug APK on pushes to `main` and on manual workflow dispatch. The generated APK and the matching debug signing key are uploaded together as the `neurocore-debug-apk` artifact. Keep that signing key private and backed up; future update APKs must use the same signing identity to install over an existing app without uninstalling it.
 
 <!-- Trigger Android APK workflow after SDK setup fix. -->
+
+## Cloud profile backups
+
+The Android Resources screen can connect folders exposed by Android's Storage Access Framework for Google Drive, Yandex Disk, and Microsoft OneDrive. Multiple providers can be selected and the active model profile can be streamed into a separate archive on each connected provider. The archive contains a SHA-256 manifest for every included file. Local model data is never removed by cloud backup.
+
+This is currently a cloud backup/replication feature, not a mounted system disk or transparent remote shard store. Providers must expose a writable document-tree picker on the device; native OAuth integrations, automatic tiered offloading, remote random-access reads, and cloud restore are not yet implemented. Provider transfer speed and limits apply.
