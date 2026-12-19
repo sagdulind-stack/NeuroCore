@@ -128,6 +128,9 @@ fun LearningWorkbenchScreen() {
     val availableSubjects = (listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Программирование", "Высшая математика", "Углублённая физика", "Алгоритмы и структуры данных", "Нейробиология", "Лингвистика", "Машинное обучение", "Обработка сигналов", "Робототехника", "Научный метод", "Тело и мир", "Искусство и изображения") +
         nculDomains.flatMap { it.tracks }).distinct()
     var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
+    var selectedStrengthSubject by remember { mutableStateOf("Математика") }
+    var strengthLevel by remember { mutableStateOf(LearningStrengthStore.get(appContext, "Математика")) }
+    var strengthMenuExpanded by remember { mutableStateOf(false) }
     var customSubject by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
@@ -185,6 +188,13 @@ fun LearningWorkbenchScreen() {
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {
+        val learningStrength = LearningStrengthStore.get(appContext, card.subject)
+        suspend fun teachAtStrength(prompt: String, response: String): Boolean {
+            repeat(learningStrength) {
+                if (!teachSequence(prompt, response)) return false
+            }
+            return true
+        }
         val startingIndex = cards.indexOfFirst { it.id == card.id }
         if (startingIndex >= 0) {
             cards[startingIndex] = cards[startingIndex].copy(teacherMastered = false)
@@ -210,13 +220,13 @@ fun LearningWorkbenchScreen() {
             }
             if (card.lesson.isNotBlank()) {
                 teacherProgress = "Qwen объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"; teacherManager.setTrainingProgress(teacherProgress)
-                if (!teachSequence("Урок по теме: " + card.topic + "\\nВопрос: " + card.question, card.lesson)) {
+                if (!teachAtStrength("Урок по теме: " + card.topic + "\\nВопрос: " + card.question, card.lesson)) {
                     teacherProgress = "Не удалось записать объяснение в общий мозг. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
                     delay(15_000)
                     continue
                 }
             }
-            if (!teachSequence(card.question, card.answer)) {
+            if (!teachAtStrength(card.question, card.answer)) {
                 teacherProgress = "Не удалось записать карточку в общий мозг. Она не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
                 delay(15_000)
                 continue
@@ -260,12 +270,12 @@ fun LearningWorkbenchScreen() {
                 if (!passed) {
                     explanation = followUpCheck.explanation
                     corrected = followUpCheck.improvedAnswer.ifBlank { evaluation.followUpAnswer }
-                    teachSequence(
+                    teachAtStrength(
                         evaluation.followUpQuestion + "\nОбъяснение учителя: " +
                             explanation.ifBlank { "Разберём эту тему ещё раз на примере." },
                         corrected
                     )
-                    teachSequence(evaluation.followUpQuestion, evaluation.followUpAnswer)
+                    teachAtStrength(evaluation.followUpQuestion, evaluation.followUpAnswer)
                 }
             } else if (passed) {
                 passed = false
@@ -284,11 +294,11 @@ fun LearningWorkbenchScreen() {
 
             teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
             val teachingExplanation = explanation.ifBlank { "Разберём проще. Правильный ответ: " + card.answer }
-            val reinforced = teachSequence(
+            val reinforced = teachAtStrength(
                 card.question + "\nОбъяснение учителя: " + teachingExplanation,
                 corrected
             )
-            val directReinforcement = teachSequence(card.question, card.answer)
+            val directReinforcement = teachAtStrength(card.question, card.answer)
             if (!reinforced || !directReinforcement) {
                 teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
                 delay(15_000)
@@ -712,6 +722,59 @@ fun LearningWorkbenchScreen() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (teacherBusy || teacherState.trainingActive) "Остановить обучение" else "Обучить всеми карточками") }
             if (teacherProgress.isNotBlank()) Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Сила обучения модели", style = MaterialTheme.typography.titleMedium)
+                Text("Настройка сохраняется отдельно для каждой модели и каждого предмета. Она задаёт число повторных закреплений материала.", style = MaterialTheme.typography.bodySmall)
+                val strengthSubjects = (availableSubjects + courseUnits.map { it.subject } +
+                    customSubject.split(",").map { it.trim() } + selectedSubjects + listOf(selectedStrengthSubject))
+                    .filter { it.isNotBlank() }.distinct().sorted()
+                Box {
+                    OutlinedButton(onClick = { strengthMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Предмет: $selectedStrengthSubject")
+                    }
+                    DropdownMenu(expanded = strengthMenuExpanded, onDismissRequest = { strengthMenuExpanded = false }) {
+                        strengthSubjects.forEach { subjectName ->
+                            DropdownMenuItem(
+                                text = { Text(subjectName) },
+                                onClick = {
+                                    selectedStrengthSubject = subjectName
+                                    strengthLevel = LearningStrengthStore.get(appContext, subjectName)
+                                    strengthMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Уровень $strengthLevel из 5")
+                    Text(LearningStrengthStore.label(strengthLevel), color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = strengthLevel.toFloat(),
+                    onValueChange = { strengthLevel = it.toInt().coerceIn(1, 5) },
+                    onValueChangeFinished = {
+                        if (!LearningStrengthStore.set(appContext, selectedStrengthSubject, strengthLevel)) {
+                            teacherStatus = "Не удалось сохранить силу обучения."
+                        }
+                    },
+                    valueRange = 1f..5f,
+                    steps = 3
+                )
+                Text(
+                    when (strengthLevel) {
+                        1 -> "Одно закрепление материала. Меньше затрат времени и ресурсов."
+                        2 -> "Два закрепления. Начальная глубина практики."
+                        3 -> "Три закрепления. Сбалансированный режим по умолчанию."
+                        4 -> "Четыре закрепления. Более интенсивная практика."
+                        else -> "Пять закреплений. Максимальная интенсивность; обучение займёт больше времени и ресурсов."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text("Сила обучения не подменяет проверку знаний: предмет засчитывается только после самостоятельного ответа и дополнительной проверки.", style = MaterialTheme.typography.bodySmall)
+            }
         }
         Text("Выбери несколько предметов для параллельного обучения:")
         availableSubjects.chunked(3).forEach { group ->
