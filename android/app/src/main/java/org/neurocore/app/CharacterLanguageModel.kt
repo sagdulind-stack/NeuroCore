@@ -159,7 +159,15 @@ class CharacterLanguageModel(context: Context) {
 
 object CharacterLanguageModelProvider {
     @Volatile private var shared: CharacterLanguageModel? = null
-    fun get(context: Context): CharacterLanguageModel = shared ?: synchronized(this) {
-        shared ?: CharacterLanguageModel(context.applicationContext).also { shared = it }
+    @Volatile private var sharedProfileId: String = ""
+    fun get(context: Context): CharacterLanguageModel {
+        val profileId = ModelProfileStore.activeId(context)
+        return shared?.takeIf { sharedProfileId == profileId } ?: synchronized(this) {
+            if (sharedProfileId != profileId || shared == null) {
+                shared = CharacterLanguageModel(context.applicationContext)
+                sharedProfileId = profileId
+            }
+            shared!!
+        }
     }
 }
