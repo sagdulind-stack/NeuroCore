@@ -123,7 +123,10 @@ fun LearningWorkbenchScreen() {
         teacherManager.refresh()
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
-    val availableSubjects = listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Программирование", "Тело и мир", "Искусство и изображения")
+    val nculDomains = remember { NculPackageManager.installedDomains(appContext) }
+    val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
+    val availableSubjects = (listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Программирование", "Высшая математика", "Углублённая физика", "Алгоритмы и структуры данных", "Нейробиология", "Лингвистика", "Машинное обучение", "Обработка сигналов", "Робототехника", "Научный метод", "Тело и мир", "Искусство и изображения") +
+        nculDomains.flatMap { it.tracks }).distinct()
     var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
     var customSubject by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
@@ -298,6 +301,20 @@ fun LearningWorkbenchScreen() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("NeuroCore Universal Learning", style = MaterialTheme.typography.titleMedium)
+                Text("NCUL ${nculVersion ?: "не установлена"} · единая программа слуха, зрения, языка, памяти, мышления, школы, университета и исследований.")
+                if (nculDomains.isNotEmpty()) {
+                    nculDomains.forEach { domain ->
+                        Text(domain.title + ": " + domain.tracks.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    Text("Установи NCUL в разделе «Ресурсы», чтобы добавить расширенные направления и предметы.", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Уроки и карточки засчитываются только после проверки NeuroCore на новых примерах; установка программы сама по себе не означает освоение предметов.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Интернет-доступ NeuroCore", style = MaterialTheme.typography.titleMedium)
