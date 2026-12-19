@@ -250,6 +250,8 @@ object BrainStateStore {
             learningCandidates(context).any { it.exists() } || LearningShardStore.hasAnyShardFiles(context)
 
     fun load(context: Context): LoadResult = synchronized(NeuroCoreBridge.stateLock) {
+        // Clear the previously active in-memory model before loading this profile.
+        NeuroCoreBridge.resetModel()
         val main = primary(context)
         val candidates = listOf(main) + (1..BACKUP_COUNT).map { backup(context, it) }
         val sidecars = learningCandidates(context)
