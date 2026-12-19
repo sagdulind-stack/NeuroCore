@@ -20,7 +20,7 @@ data class CourseUnit(
 )
 
 class CoursePlanStore(context: Context) {
-    private val file = File(context.filesDir, "study_workbench/course_plan.properties")
+    private val file = File(ModelProfileStore.storageRoot(context), "study_workbench/course_plan.properties")
 
     @Synchronized
     fun load(): List<CourseUnit> = runCatching {
@@ -108,13 +108,13 @@ object LanguageFoundationCurriculum {
  * Text-only Qwen cards cannot satisfy this acoustic prerequisite.
  */
 object LanguageAudioProgress {
-    private const val PREFS = "neurocore_language_foundation"
+    private fun prefsName(context: Context) = "neurocore_language_foundation_" + ModelProfileStore.activeId(context)
     private const val KEY_LABELS = "trained_cyrillic_letter_labels"
 
     fun record(context: Context, label: String): Int {
         val normalized = label.trim().lowercase()
         if (!normalized.matches(Regex("[а-яё]"))) return count(context)
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE)
         val labels = prefs.getStringSet(KEY_LABELS, emptySet()).orEmpty().toMutableSet()
         labels.add(normalized)
         prefs.edit().putStringSet(KEY_LABELS, labels).commit()
