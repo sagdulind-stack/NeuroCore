@@ -42,7 +42,7 @@ private data class NeuroChatMessage(
 )
 
 private class NeuroChatHistory(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("neurocore_chat_" + ModelProfileStore.activeId(context), Context.MODE_PRIVATE)
+    private val preferences = context.applicationContext.getSharedPreferences(if (ModelProfileStore.activeId(context) == ModelProfileStore.DEFAULT_ID) "neurocore_chat" else "neurocore_chat_" + ModelProfileStore.activeId(context), Context.MODE_PRIVATE)
 
     fun load(): List<NeuroChatMessage> = runCatching {
         val array = JSONArray(preferences.getString("messages", "[]"))
