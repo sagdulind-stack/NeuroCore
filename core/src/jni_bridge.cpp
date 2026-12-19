@@ -812,6 +812,42 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeResetVisual(JNIEnv*, jobject) {
     gLastObservedVisualFrameRevision=gVisualFrameRevision;
     gRecentVisualFrames.clear();
 }
+extern "C" JNIEXPORT void JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeResetModel(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gBrain = std::make_unique<neurocore::Brain>(512);
+    gAuditory.reset();
+    gVisual.reset();
+    gLearning = neurocore::LearningCortex{};
+    gSubwordSegmenter.reset();
+    gCurrentVisualDescriptor.clear();
+    gVisualCue.clear();
+    gRecentVisualFrames.clear();
+    gRecentUtterances.clear();
+    gRecentAcousticSegments.clear();
+    gCurrentUtteranceSegments.clear();
+    gRecentUtteranceSegments.clear();
+    for (auto& cue : gUtteranceCue) cue.clear();
+    gLastUtteranceCue.clear();
+    gCurrentUtterancePcm.clear();
+    gPushToTalkRawPcm.clear();
+    gLastUtterancePcm.clear();
+    gUtteranceSamples = 0;
+    gSilenceSamples = 0;
+    gSpeechStartStreak = 0;
+    gSpeechActive = false;
+    gUtteranceRevision = 0;
+    gPushToTalkCapture = false;
+    gDialogueContextId = 0;
+    gCurrentVisualMemoryId = 0;
+    gCurrentVisualSequenceId = 0;
+    gCurrentVisualSequenceConfidence = 0.0F;
+    gVisualSequenceObservationCount = 0;
+    gLastVisualObservationMs = 0;
+    gVisualFrameRevision = 0;
+    gLastObservedVisualFrameRevision = 0;
+}
+
 extern "C" JNIEXPORT jintArray JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeRecentCue(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(gMutex);
