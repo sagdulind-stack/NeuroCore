@@ -200,14 +200,19 @@ class MainActivity : ComponentActivity() {
                             engineStatus = "Не удалось безопасно сохранить текущую модель. Переключение отменено."
                         } else {
                             stopCamera()
+                            BrainService.suppressFinalSave = true
                             stopService(Intent(this@MainActivity, BrainService::class.java))
                             brainRunning = false
                             micEnabled = false
                             selfSpeechEnabled = false
-                            val loaded = withContext(Dispatchers.IO) {
-                                if (!ModelProfileStore.setActive(this@MainActivity, profile.id))
-                                    BrainStateStore.LoadResult.RECOVERY_REQUIRED
-                                else BrainStateStore.load(this@MainActivity)
+                            val loaded = try {
+                                withContext(Dispatchers.IO) {
+                                    if (!ModelProfileStore.setActive(this@MainActivity, profile.id))
+                                        BrainStateStore.LoadResult.RECOVERY_REQUIRED
+                                    else BrainStateStore.load(this@MainActivity)
+                                }
+                            } finally {
+                                BrainService.suppressFinalSave = false
                             }
                             activeModel = ModelProfileStore.active(this@MainActivity)
                             modelProfiles = ModelProfileStore.profiles(this@MainActivity)
