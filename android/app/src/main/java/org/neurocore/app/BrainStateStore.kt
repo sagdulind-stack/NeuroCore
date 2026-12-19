@@ -177,7 +177,7 @@ object BrainStateStore {
     }
 
     private fun restoreDialogueContext(context: Context) {
-        val prefs = context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(dialoguePrefs(context), Context.MODE_PRIVATE)
         if (!prefs.contains(DIALOGUE_CONTEXT_KEY)) return
         val id = prefs.getLong(DIALOGUE_CONTEXT_KEY, 0L)
         if (!NeuroCoreBridge.setDialogueContext(id)) {
@@ -355,7 +355,7 @@ object BrainStateStore {
                 return@synchronized false
             }
             FileOutputStream(learn, true).use { it.fd.sync() }
-            context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
+            context.getSharedPreferences(dialoguePrefs(context), Context.MODE_PRIVATE)
                 .edit().putLong(DIALOGUE_CONTEXT_KEY, NeuroCoreBridge.dialogueContext()).commit()
             // The simulation autosaves frequently. Append-only archives are reserved
             // for explicit learning/checkpoint commits, not every 15-second heartbeat.
