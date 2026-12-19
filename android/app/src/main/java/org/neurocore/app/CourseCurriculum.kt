@@ -122,7 +122,7 @@ object LanguageAudioProgress {
     }
 
     fun count(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        context.getSharedPreferences(prefsName(context), Context.MODE_PRIVATE)
             .getStringSet(KEY_LABELS, emptySet()).orEmpty().size
 }
 
