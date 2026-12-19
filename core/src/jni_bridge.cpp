@@ -836,6 +836,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeResetModel(JNIEnv*, jobject) {
     gSilenceSamples = 0;
     gSpeechStartStreak = 0;
     gSpeechActive = false;
+    gNoiseFloorRms = 0.001F;
     gUtteranceRevision = 0;
     gPushToTalkCapture = false;
     gDialogueContextId = 0;
