@@ -19,6 +19,7 @@ object NeuroCoreBridge {
     external fun nativeGetDialogueContext(): Long
     external fun nativeSetDialogueContext(id: Long): Boolean
     external fun nativeResetDialogueContext()
+    external fun nativeResetModel()
     external fun nativeTeachRecentPhrase(meaning: String): Long
     external fun nativeRecognizeRecentPhrase(): String
     external fun nativeTeachPhrase(soundIds: LongArray, meaning: String): Long
@@ -87,6 +88,7 @@ object NeuroCoreBridge {
     fun dialogueContext(): Long = if (loaded) synchronized(stateLock) { nativeGetDialogueContext() } else 0L
     fun setDialogueContext(id: Long): Boolean = loaded && synchronized(stateLock) { nativeSetDialogueContext(id) }
     fun resetDialogueContext() { if (loaded) synchronized(stateLock) { nativeResetDialogueContext() } }
+    fun resetModel() { if (loaded) synchronized(stateLock) { nativeResetModel() } }
     fun teachRecentPhrase(meaning: String): Long = if (loaded) synchronized(stateLock) { nativeTeachRecentPhrase(meaning) } else 0L
     fun recognizeRecentPhrase(): String = if (loaded) synchronized(stateLock) { nativeRecognizeRecentPhrase() } else "0|0|"
     fun teachPhrase(ids: LongArray, meaning: String): Long = if (loaded) synchronized(stateLock) { nativeTeachPhrase(ids, meaning) } else 0L
