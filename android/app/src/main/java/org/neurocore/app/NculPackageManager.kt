@@ -87,9 +87,19 @@ object NculPackageManager {
             }
             require(seen.containsAll(allowed)) { "В архиве должны быть program.json и curriculum.json." }
             val manifest = JSONObject(File(staging, "program.json").readText(Charsets.UTF_8))
+            require(manifest.optInt("schema_version", -1) == 1) { "Неподдерживаемая схема NCUL." }
             require(manifest.optString("id") == "org.neurocore.ncul") { "Это не пакет NeuroCore Universal Learning." }
             val version = manifest.optString("version")
             require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) { "Некорректная версия программы." }
+            val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                .orEmpty().substringBefore('-')
+            require(compareVersion(appVersion, manifest.optString("minimum_app_version")) >= 0) {
+                "Эта версия NCUL требует более новую версию NeuroCore."
+            }
+            val installed = installedVersion(context)
+            require(installed == null || compareVersion(version, installed) >= 0) {
+                "Нельзя заменить более новую версию NCUL старой."
+            }
             val expected = manifest.optString("curriculum_sha256")
             val actual = sha256(File(staging, "curriculum.json"))
             require(expected.matches(Regex("[a-fA-F0-9]{64}")) && expected.equals(actual, true)) {
@@ -112,6 +122,16 @@ object NculPackageManager {
             staging.deleteRecursively()
             InstallResult(false, error.message ?: "Не удалось установить обучающую программу.")
         }
+    }
+
+    private fun compareVersion(left: String, right: String): Int {
+        val a = left.split('.').map { it.toIntOrNull() ?: 0 }
+        val b = right.split('.').map { it.toIntOrNull() ?: 0 }
+        for (index in 0 until 3) {
+            val difference = (a.getOrElse(index) { 0 }).compareTo(b.getOrElse(index) { 0 })
+            if (difference != 0) return difference
+        }
+        return 0
     }
 
     private fun sha256(file: File): String {
