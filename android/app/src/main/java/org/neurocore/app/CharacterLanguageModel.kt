@@ -28,7 +28,7 @@ class CharacterLanguageModel(context: Context) {
         private const val END = 0
     }
 
-    private val file = File(context.filesDir, "language_model/character_model.properties")
+    private val file = File(ModelProfileStore.storageRoot(context), "language_model/character_model.properties")
     private val resourceGovernor = ResourceGovernor(context.applicationContext)
     private val examples = ArrayList<Pair<String, String>>()
     private val transitions = HashMap<String, HashMap<Int, Int>>()
