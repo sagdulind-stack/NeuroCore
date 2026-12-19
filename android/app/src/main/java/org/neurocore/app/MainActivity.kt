@@ -201,19 +201,23 @@ class MainActivity : ComponentActivity() {
                         } else {
                             selectedTab = 0
                             stopCamera()
-                            BrainService.suppressFinalSave = true
                             stopService(Intent(this@MainActivity, BrainService::class.java))
                             brainRunning = false
                             micEnabled = false
                             selfSpeechEnabled = false
-                            val loaded = try {
-                                withContext(Dispatchers.IO) {
-                                    if (!ModelProfileStore.setActive(this@MainActivity, profile.id))
-                                        BrainStateStore.LoadResult.RECOVERY_REQUIRED
-                                    else BrainStateStore.load(this@MainActivity)
+                            val loaded = withContext(Dispatchers.IO) {
+                                var waitedMs = 0
+                                while (!BrainService.currentServiceDestroyed && waitedMs < 4000) {
+                                    Thread.sleep(20)
+                                    waitedMs += 20
                                 }
-                            } finally {
-                                BrainService.suppressFinalSave = false
+                                if (!BrainService.currentServiceDestroyed) {
+                                    BrainStateStore.LoadResult.RECOVERY_REQUIRED
+                                } else if (!ModelProfileStore.setActive(this@MainActivity, profile.id)) {
+                                    BrainStateStore.LoadResult.RECOVERY_REQUIRED
+                                } else {
+                                    BrainStateStore.load(this@MainActivity)
+                                }
                             }
                             activeModel = ModelProfileStore.active(this@MainActivity)
                             modelProfiles = ModelProfileStore.profiles(this@MainActivity)
