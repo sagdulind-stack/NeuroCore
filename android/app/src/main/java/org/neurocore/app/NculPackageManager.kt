@@ -50,14 +50,21 @@ object NculPackageManager {
                 ?: throw IllegalArgumentException("Не удалось открыть выбранный файл.")
             input.use { source ->
                 ZipInputStream(source.buffered()).use { zip ->
+                    var entryCount = 0
                     while (true) {
                         val entry = zip.nextEntry ?: break
-                        val name = entry.name
                         if (entry.isDirectory) { zip.closeEntry(); continue }
-                        require(name in allowed && seen.add(name)) { "В архиве есть неизвестный или повторный файл: $name" }
+                        entryCount++
+                        require(entryCount <= 200) { "В архиве слишком много файлов." }
+                        // Accept a repository source ZIP: only the two package files are installed.
+                        // All other entries are drained under a strict expanded-size limit and ignored.
+                        val name = entry.name.substringAfterLast('/')
+                        val keep = name in allowed
+                        if (keep) require(seen.add(name)) { "В архиве повторяется файл $name." }
                         val limit = if (name == "program.json") MAX_MANIFEST_BYTES else MAX_CURRICULUM_BYTES
-                        val target = File(staging, name)
-                        FileOutputStream(target).use { output ->
+                        val target = if (keep) File(staging, name) else null
+                        val output = target?.let { FileOutputStream(it) }
+                        try {
                             val buffer = ByteArray(64 * 1024)
                             var written = 0L
                             while (true) {
@@ -65,10 +72,14 @@ object NculPackageManager {
                                 if (count < 0) break
                                 total += count
                                 written += count
-                                require(total <= MAX_PACKAGE_BYTES && written <= limit) { "Архив превышает допустимый размер." }
-                                output.write(buffer, 0, count)
+                                require(total <= MAX_PACKAGE_BYTES && (!keep || written <= limit)) {
+                                    "Архив превышает допустимый размер."
+                                }
+                                output?.write(buffer, 0, count)
                             }
-                            output.fd.sync()
+                            output?.fd?.sync()
+                        } finally {
+                            output?.close()
                         }
                         zip.closeEntry()
                     }
