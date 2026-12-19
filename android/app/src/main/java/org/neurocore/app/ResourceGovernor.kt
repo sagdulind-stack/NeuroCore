@@ -92,7 +92,7 @@ fun ResourceSettingsScreen() {
     var minStorage by remember { mutableFloatStateOf(governor.minimumFreeStorageMb.toFloat()) }
     var nculVersion by remember { mutableStateOf(NculPackageManager.installedVersion(context)) }
     var nculDomains by remember { mutableStateOf(NculPackageManager.installedDomains(context)) }
-    var nculMessage by remember { mutableStateOf("NCUL пока не установлена.") }
+    var nculMessage by remember { mutableStateOf("NCUL пока не установлена. Выбери файл обучающего модуля .ncul из релизов GitHub.") }
     var nculInstalling by remember { mutableStateOf(false) }
     val nculPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -159,10 +159,10 @@ fun ResourceSettingsScreen() {
                     Text(domain.tracks.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
                 Button(
-                    onClick = { nculPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                    onClick = { nculPicker.launch(arrayOf("application/octet-stream", "application/x-ncul")) },
                     enabled = !nculInstalling,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (nculInstalling) "Проверяю и устанавливаю…" else "Установить / обновить NCUL из ZIP") }
+                ) { Text(if (nculInstalling) "Проверяю и устанавливаю…" else "Установить / переключить версию NCUL (.ncul)") }
                 if (nculInstalling) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Пакет проверяется по SHA-256 и устанавливается отдельно от нейронной памяти. Для приватного GitHub не требуется встраивать токен в APK.", style = MaterialTheme.typography.bodySmall)
             }
