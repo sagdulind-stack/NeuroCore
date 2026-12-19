@@ -30,9 +30,11 @@ object BrainStateStore {
     private const val BACKUP_COUNT = 3
     @Volatile private var activeStateLoaded = false
 
-    private fun primary(context: Context) = File(context.filesDir, STATE_FILE)
-    private fun learning(context: Context) = File(context.filesDir, "learning-cortex.bin")
-    private fun learningBackup(context: Context, index: Int) = File(context.filesDir, "learning-cortex.bin.bak$index")
+    private fun profileRoot(context: Context) = ModelProfileStore.storageRoot(context)
+    private fun primary(context: Context) = File(profileRoot(context), STATE_FILE)
+    private fun learning(context: Context) = File(profileRoot(context), "learning-cortex.bin")
+    private fun learningBackup(context: Context, index: Int) = File(profileRoot(context), "learning-cortex.bin.bak$index")
+    private fun dialoguePrefs(context: Context) = DIALOGUE_PREFS + "_" + ModelProfileStore.activeId(context)
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -98,7 +100,7 @@ object BrainStateStore {
     }
 
     private fun restoreLatestLearningShard(context: Context, expectedNeuralHash: String? = null): Boolean {
-        val temp = File(context.filesDir, "learning-cortex.shard-restore.tmp")
+        val temp = File(profileRoot(context), "learning-cortex.shard-restore.tmp")
         return try {
             val allRecords = LearningShardStore.records(context)
             val hasPairRecords = allRecords.any { it.kind == "checkpoint-pair" }
@@ -139,7 +141,7 @@ object BrainStateStore {
     }
 
     private fun restoreLatestNeuralShard(context: Context): Boolean {
-        val temp = File(context.filesDir, "neurocore-state.shard-restore.tmp")
+        val temp = File(profileRoot(context), "neurocore-state.shard-restore.tmp")
         return try {
             val allRecords = LearningShardStore.records(context)
             val hasPairRecords = allRecords.any { it.kind == "checkpoint-pair" }
@@ -154,7 +156,7 @@ object BrainStateStore {
                 if (!NeuroCoreBridge.validateState(temp.absolutePath)) { temp.delete(); continue }
                 val current = primary(context)
                 if (current.exists()) {
-                    val preserved = File(context.filesDir, "neurocore-state.corrupt-" + System.currentTimeMillis() + ".bin")
+                    val preserved = File(profileRoot(context), "neurocore-state.corrupt-" + System.currentTimeMillis() + ".bin")
                     if (!copyAtomically(current, preserved)) { temp.delete(); return false }
                 }
                 val restored = copyAtomically(temp, current)
@@ -170,7 +172,7 @@ object BrainStateStore {
 
     fun persistDialogueContext(context: Context, id: Long): Boolean {
         if (!NeuroCoreBridge.setDialogueContext(id)) return false
-        return context.getSharedPreferences(DIALOGUE_PREFS, Context.MODE_PRIVATE)
+        return context.getSharedPreferences(dialoguePrefs(context), Context.MODE_PRIVATE)
             .edit().putLong(DIALOGUE_CONTEXT_KEY, id).commit()
     }
 
@@ -183,7 +185,7 @@ object BrainStateStore {
         }
     }
 
-    private fun backup(context: Context, index: Int) = File(context.filesDir, "$STATE_FILE.bak$index")
+    private fun backup(context: Context, index: Int) = File(profileRoot(context), "$STATE_FILE.bak$index")
     private fun learningCandidates(context: Context) =
         listOf(learning(context)) + (1..BACKUP_COUNT).map { learningBackup(context, it) }
 
@@ -201,7 +203,7 @@ object BrainStateStore {
     }
 
     private fun primaryPairCommitted(context: Context, brain: File, learningFile: File?): Boolean {
-        val metadata = File(context.filesDir, STATE_FILE + ".meta")
+        val metadata = File(profileRoot(context), STATE_FILE + ".meta")
         if (!metadata.isFile) return true
         return try {
             val fields = metadata.readLines().mapNotNull {
@@ -578,7 +580,7 @@ object BrainStateStore {
 
     private fun writeMetadata(context: Context) {
         val metadata = File(context.filesDir, STATE_FILE + ".meta")
-        val temp = File(context.filesDir, STATE_FILE + ".meta.tmp")
+        val temp = File(profileRoot(context), STATE_FILE + ".meta.tmp")
         val brainHash = if (primary(context).isFile) sha256(primary(context)) else ""
         val learningFile = learning(context)
         val learningHash = if (learningFile.isFile) sha256(learningFile) else ""
