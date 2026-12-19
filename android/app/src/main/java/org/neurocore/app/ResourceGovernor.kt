@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,6 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class ResourceSnapshot(
@@ -86,6 +90,18 @@ fun ResourceSettingsScreen() {
     var refresh by remember { mutableIntStateOf(0) }
     var minRam by remember { mutableFloatStateOf(governor.minimumFreeRamMb.toFloat()) }
     var minStorage by remember { mutableFloatStateOf(governor.minimumFreeStorageMb.toFloat()) }
+    var nculVersion by remember { mutableStateOf(NculPackageManager.installedVersion(context)) }
+    var nculMessage by remember { mutableStateOf("NCUL пока не установлена.") }
+    var nculInstalling by remember { mutableStateOf(false) }
+    val nculPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            nculInstalling = true
+            val result = withContext(Dispatchers.IO) { NculPackageManager.installFrom(context, uri) }
+            nculInstalling = false
+            nculMessage = result.message
+            nculVersion = NculPackageManager.installedVersion(context)
+        }
+    }
     LaunchedEffect(refresh) { snapshot = governor.snapshot() }
     LaunchedEffect(Unit) { teacher.refresh() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -128,6 +144,21 @@ fun ResourceSettingsScreen() {
                     "Сначала скачай модель (если её ещё нет), затем отдельно нажми «Запустить Qwen». После этого переходи в «Обучение слуху» и нажимай «Обучить».",
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("NeuroCore Universal Learning", style = MaterialTheme.typography.titleMedium)
+                Text("Единая программа: слух, зрение, язык, память, мышление, школьные и университетские предметы.")
+                Text("Установленная версия: ${nculVersion ?: "нет"}")
+                Text(nculMessage, style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = { nculPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                    enabled = !nculInstalling,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (nculInstalling) "Проверяю и устанавливаю…" else "Установить / обновить NCUL из ZIP") }
+                if (nculInstalling) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Пакет проверяется по SHA-256 и устанавливается отдельно от нейронной памяти. Для приватного GitHub не требуется встраивать токен в APK.", style = MaterialTheme.typography.bodySmall)
             }
         }
         Text("Свободная RAM: ${snapshot.availableRamMb} МБ")
