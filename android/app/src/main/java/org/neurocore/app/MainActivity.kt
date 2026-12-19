@@ -376,8 +376,10 @@ class MainActivity : ComponentActivity() {
                             trainingAudioPreview = NeuroCoreBridge.latestUtteranceAudio()
                             trainingAudioRevision = sampleRevision
                             cue = NeuroCoreBridge.latestUtteranceCue()
+                            val archived = if (trainingAudioPreview.isNotEmpty())
+                                runCatching { TrainingAudioArchive.save(this@MainActivity, trainingAudioPreview) }.getOrNull()
+                            else null
                             if (trainingAudioPreview.isNotEmpty()) {
-                                val archived = runCatching { TrainingAudioArchive.save(this@MainActivity, trainingAudioPreview) }.getOrNull()
                                 currentAudioRecordId = archived?.id.orEmpty()
                                 audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
                                 if (archived == null) teachingMessage = "Запись получена, но не удалось записать её в постоянный архив. Проверь свободное место."
