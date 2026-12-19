@@ -19,6 +19,25 @@ object NculPackageManager {
     fun installedVersion(context: Context): String? =
         File(context.filesDir, "ncul/current-version.txt").takeIf { it.isFile }?.readText()?.trim()
 
+    data class DomainSummary(val title: String, val tracks: List<String>)
+
+    fun installedDomains(context: Context): List<DomainSummary> {
+        return try {
+            val version = installedVersion(context) ?: return emptyList()
+            val file = File(context.filesDir, "ncul/versions/$version/curriculum.json")
+            if (!file.isFile) return emptyList()
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            val domains = root.optJSONArray("domains") ?: return emptyList()
+            (0 until domains.length()).mapNotNull { index ->
+                val domain = domains.optJSONObject(index) ?: return@mapNotNull null
+                val tracks = domain.optJSONArray("tracks") ?: org.json.JSONArray()
+                DomainSummary(domain.optString("title", "Раздел"), (0 until tracks.length()).mapNotNull { trackIndex ->
+                    tracks.optJSONObject(trackIndex)?.optString("title")?.takeIf { it.isNotBlank() }
+                })
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
     fun installFrom(context: Context, uri: Uri): InstallResult {
         val root = File(context.filesDir, "ncul")
         val staging = File(root, "staging-${System.currentTimeMillis()}")
@@ -28,7 +47,7 @@ object NculPackageManager {
             val allowed = setOf("program.json", "curriculum.json")
             val seen = mutableSetOf<String>()
             val input = context.contentResolver.openInputStream(uri)
-                ?: return InstallResult(false, "Не удалось открыть выбранный файл.")
+                ?: throw IllegalArgumentException("Не удалось открыть выбранный файл.")
             input.use { source ->
                 ZipInputStream(source.buffered()).use { zip ->
                     while (true) {
