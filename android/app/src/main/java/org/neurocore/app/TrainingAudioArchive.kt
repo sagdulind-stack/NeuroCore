@@ -69,15 +69,41 @@ object TrainingAudioArchive {
             }.sortedByDescending { it.createdAt }
 
     fun read(context: Context, record: TrainingAudioRecord): ShortArray {
-        val bytes = record.file.readBytes()
-        require(bytes.size >= 44 && String(bytes, 0, 4) == "RIFF" && String(bytes, 8, 4) == "WAVE") {
-            "Аудиофайл повреждён."
-        }
-        val count = (bytes.size - 44) / 2
-        return ShortArray(count) { index ->
-            val lo = bytes[44 + index * 2].toInt() and 0xff
-            val hi = bytes[45 + index * 2].toInt()
-            ((hi shl 8) or lo).toShort()
+        RandomAccessFile(record.file, "r").use { input ->
+            require(input.length() >= 44L) { "Аудиофайл повреждён." }
+            val header = ByteArray(44)
+            input.readFully(header)
+            fun littleInt(offset: Int): Int =
+                (header[offset].toInt() and 0xff) or
+                    ((header[offset + 1].toInt() and 0xff) shl 8) or
+                    ((header[offset + 2].toInt() and 0xff) shl 16) or
+                    (header[offset + 3].toInt() shl 24)
+            fun littleShort(offset: Int): Int =
+                (header[offset].toInt() and 0xff) or ((header[offset + 1].toInt() and 0xff) shl 8)
+            require(String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(header, 8, 4, Charsets.US_ASCII) == "WAVE" &&
+                String(header, 12, 4, Charsets.US_ASCII) == "fmt " &&
+                littleShort(20) == 1 && littleShort(22) == 1 &&
+                littleInt(24) == TrainingAudioRecord.SAMPLE_RATE &&
+                littleShort(34) == 16 && String(header, 36, 4, Charsets.US_ASCII) == "data") {
+                "Формат аудиофайла не поддерживается или файл повреждён."
+            }
+            val dataBytes = littleInt(40).toLong() and 0xffffffffL
+            require(dataBytes <= Int.MAX_VALUE.toLong() * 2L &&
+                dataBytes + 44L <= input.length() && dataBytes % 2L == 0L) {
+                "Размер аудиофайла некорректен или превышает лимит обработки."
+            }
+            val count = (dataBytes / 2L).toInt()
+            val samples = ShortArray(count)
+            val pair = ByteArray(2)
+            input.seek(44L)
+            for (index in samples.indices) {
+                input.readFully(pair)
+                val low = pair[0].toInt() and 0xff
+                val high = pair[1].toInt()
+                samples[index] = ((high shl 8) or low).toShort()
+            }
+            return samples
         }
     }
 
