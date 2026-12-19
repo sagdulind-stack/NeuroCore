@@ -167,6 +167,7 @@ fun ResourceSettingsScreen() {
                 Text("Пакет проверяется по SHA-256 и устанавливается отдельно от нейронной памяти. Для приватного GitHub не требуется встраивать токен в APK.", style = MaterialTheme.typography.bodySmall)
             }
         }
+        CloudStorageScreen()
         Text("Свободная RAM: ${snapshot.availableRamMb} МБ")
         Text("Лимит heap приложения Android: ${snapshot.appHeapLimitMb} МБ")
         Text("Занято на разделе накопителя: ${snapshot.usedStorageMb} МБ")
