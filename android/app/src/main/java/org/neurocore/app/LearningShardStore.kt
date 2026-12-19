@@ -29,7 +29,7 @@ object LearningShardStore {
 
     data class Record(val id: String, val size: Long, val chunks: Int, val sha256: String, val kind: String = "blob")
 
-    private fun root(context: Context) = File(context.filesDir, "learning-shards").apply { mkdirs() }
+    private fun root(context: Context) = File(ModelProfileStore.storageRoot(context), "learning-shards").apply { mkdirs() }
     private fun manifest(context: Context) = File(root(context), "manifest.bin")
 
     private fun isChunkFile(name: String): Boolean =
