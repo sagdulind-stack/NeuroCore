@@ -161,19 +161,19 @@ fun CloudStorageScreen() {
         if (uri != null) runCatching { CloudStorageManager.connect(context, NeuroCloudProvider.GOOGLE_DRIVE, uri) }
             .onSuccess { status = "Google Drive подключён через системный поставщик файлов." }
             .onFailure { status = "Не удалось подключить Google Drive: ${it.message}" }
-        refresh = !refresh
+        refresh += 1
     }
     val yandexPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) runCatching { CloudStorageManager.connect(context, NeuroCloudProvider.YANDEX_DISK, uri) }
             .onSuccess { status = "Яндекс Диск подключён через системный поставщик файлов." }
             .onFailure { status = "Не удалось подключить Яндекс Диск: ${it.message}" }
-        refresh = !refresh
+        refresh += 1
     }
     val microsoftPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) runCatching { CloudStorageManager.connect(context, NeuroCloudProvider.ONEDRIVE, uri) }
             .onSuccess { status = "OneDrive подключён через системный поставщик файлов." }
             .onFailure { status = "Не удалось подключить OneDrive: ${it.message}" }
-        refresh = !refresh
+        refresh += 1
     }
     val connected = remember(refresh) { CloudStorageManager.connectedProviders(context) }
     Card(Modifier.fillMaxWidth()) {
@@ -207,7 +207,7 @@ fun CloudStorageScreen() {
                     OutlinedButton(
                         onClick = {
                             CloudStorageManager.disconnect(context, provider)
-                            refresh = !refresh
+                            refresh += 1
                             status = "${provider.title} отключён. Облачные файлы не удалены."
                         },
                         modifier = Modifier.fillMaxWidth()
