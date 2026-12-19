@@ -40,7 +40,7 @@ data class StudyCard(
 
 /** User-authored curriculum only: no preloaded textbook facts are presented as learned knowledge. */
 class StudyStore(context: Context) {
-    private val file = File(context.filesDir, "study_workbench/cards.properties")
+    private val file = File(ModelProfileStore.storageRoot(context), "study_workbench/cards.properties")
     @Synchronized fun load(): List<StudyCard> = runCatching {
         val p = Properties().apply { file.inputStream().use(::load) }
         val count = (p.getProperty("count") ?: "0").toInt().coerceIn(0, 5000)
