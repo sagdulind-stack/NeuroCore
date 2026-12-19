@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: neurocore-android-release
+  cancel-in-progress: true
+
 jobs:
   android-release:
     runs-on: ubuntu-latest
@@ -66,6 +70,9 @@ jobs:
           cmake -S tests -B build/neurocore-tests -DCMAKE_BUILD_TYPE=Release
           cmake --build build/neurocore-tests --parallel 2
           ctest --test-dir build/neurocore-tests --output-on-failure
+
+      - name: Compile Android debug APK
+        run: gradle --no-daemon :android:app:assembleDebug
 
       - name: Build signed release APK
         if: steps.signing.outputs.ready == 'true'
