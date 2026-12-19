@@ -1,0 +1,99 @@
+package org.neurocore.app
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+/** Verifies and stages a user-selected NCUL ZIP without executing package code. */
+object NculPackageManager {
+    data class InstallResult(val success: Boolean, val message: String, val version: String? = null)
+    private const val MAX_PACKAGE_BYTES = 32L * 1024L * 1024L
+    private const val MAX_MANIFEST_BYTES = 128L * 1024L
+    private const val MAX_CURRICULUM_BYTES = 16L * 1024L * 1024L
+
+    fun installedVersion(context: Context): String? =
+        File(context.filesDir, "ncul/current-version.txt").takeIf { it.isFile }?.readText()?.trim()
+
+    fun installFrom(context: Context, uri: Uri): InstallResult {
+        val root = File(context.filesDir, "ncul")
+        val staging = File(root, "staging-${System.currentTimeMillis()}")
+        if (!staging.mkdirs()) return InstallResult(false, "Не удалось создать временную папку установки.")
+        return try {
+            var total = 0L
+            val allowed = setOf("program.json", "curriculum.json")
+            val seen = mutableSetOf<String>()
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return InstallResult(false, "Не удалось открыть выбранный файл.")
+            input.use { source ->
+                ZipInputStream(source.buffered()).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val name = entry.name
+                        if (entry.isDirectory) { zip.closeEntry(); continue }
+                        require(name in allowed && seen.add(name)) { "В архиве есть неизвестный или повторный файл: $name" }
+                        val limit = if (name == "program.json") MAX_MANIFEST_BYTES else MAX_CURRICULUM_BYTES
+                        val target = File(staging, name)
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var written = 0L
+                            while (true) {
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                written += count
+                                require(total <= MAX_PACKAGE_BYTES && written <= limit) { "Архив превышает допустимый размер." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.fd.sync()
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+            require(seen.containsAll(allowed)) { "В архиве должны быть program.json и curriculum.json." }
+            val manifest = JSONObject(File(staging, "program.json").readText(Charsets.UTF_8))
+            require(manifest.optString("id") == "org.neurocore.ncul") { "Это не пакет NeuroCore Universal Learning." }
+            val version = manifest.optString("version")
+            require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) { "Некорректная версия программы." }
+            val expected = manifest.optString("curriculum_sha256")
+            val actual = sha256(File(staging, "curriculum.json"))
+            require(expected.matches(Regex("[a-fA-F0-9]{64}")) && expected.equals(actual, true)) {
+                "Контрольная сумма учебного плана не совпадает."
+            }
+            val versionRoot = File(root, "versions/$version")
+            require(!versionRoot.exists()) { "Версия $version уже установлена." }
+            versionRoot.parentFile?.mkdirs()
+            check(staging.renameTo(versionRoot)) { "Не удалось атомарно активировать пакет." }
+            val pointer = File(root, "current-version.txt")
+            val tempPointer = File(root, "current-version.tmp")
+            FileOutputStream(tempPointer).use { out ->
+                out.write((version + "\n").toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            if (pointer.exists()) pointer.copyTo(File(root, "previous-version.txt"), overwrite = true)
+            check(tempPointer.renameTo(pointer)) { "Пакет сохранён, но не удалось обновить указатель версии." }
+            InstallResult(true, "NCUL $version проверена и установлена. Нейронные знания не изменялись.", version)
+        } catch (error: Exception) {
+            staging.deleteRecursively()
+            InstallResult(false, error.message ?: "Не удалось установить обучающую программу.")
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
