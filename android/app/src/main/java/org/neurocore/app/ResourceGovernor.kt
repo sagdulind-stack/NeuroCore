@@ -91,6 +91,7 @@ fun ResourceSettingsScreen() {
     var minRam by remember { mutableFloatStateOf(governor.minimumFreeRamMb.toFloat()) }
     var minStorage by remember { mutableFloatStateOf(governor.minimumFreeStorageMb.toFloat()) }
     var nculVersion by remember { mutableStateOf(NculPackageManager.installedVersion(context)) }
+    var nculDomains by remember { mutableStateOf(NculPackageManager.installedDomains(context)) }
     var nculMessage by remember { mutableStateOf("NCUL пока не установлена.") }
     var nculInstalling by remember { mutableStateOf(false) }
     val nculPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -100,6 +101,7 @@ fun ResourceSettingsScreen() {
             nculInstalling = false
             nculMessage = result.message
             nculVersion = NculPackageManager.installedVersion(context)
+            nculDomains = NculPackageManager.installedDomains(context)
         }
     }
     LaunchedEffect(refresh) { snapshot = governor.snapshot() }
@@ -152,6 +154,10 @@ fun ResourceSettingsScreen() {
                 Text("Единая программа: слух, зрение, язык, память, мышление, школьные и университетские предметы.")
                 Text("Установленная версия: ${nculVersion ?: "нет"}")
                 Text(nculMessage, style = MaterialTheme.typography.bodySmall)
+                nculDomains.forEach { domain ->
+                    Text(domain.title, style = MaterialTheme.typography.titleSmall)
+                    Text(domain.tracks.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
                 Button(
                     onClick = { nculPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
                     enabled = !nculInstalling,
