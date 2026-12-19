@@ -33,7 +33,7 @@ private data class WorldObject(
 )
 
 private class BodyWorldStore(context: Context) {
-    private val file = File(context.filesDir, "body_world/world.properties").apply { parentFile?.mkdirs() }
+    private val file = File(ModelProfileStore.storageRoot(context), "body_world/world.properties").apply { parentFile?.mkdirs() }
 
     fun load(): List<WorldObject> = runCatching {
         val p = Properties().apply { file.inputStream().use(::load) }
