@@ -33,6 +33,7 @@ class BrainService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        currentServiceDestroyed = false
         serviceDestroyed = false
         createChannel()
     }
@@ -357,9 +358,10 @@ class BrainService : Service() {
             }
         }
         simulationThread = null
-        if (brainReady && !suppressFinalSave) BrainStateStore.save(this)
+        if (brainReady) BrainStateStore.save(this)
         releaseCpuWakeLock()
         super.onDestroy()
+        currentServiceDestroyed = true
     }
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -373,7 +375,7 @@ class BrainService : Service() {
         @Volatile var currentSelfSpeechEnabled: Boolean = false
         @Volatile var currentBrainRunning: Boolean = false
         @Volatile var currentBrainError: String = ""
-        @Volatile var suppressFinalSave: Boolean = false
+        @Volatile var currentServiceDestroyed: Boolean = true
         private const val CHANNEL = "neurocore_brain"
         private const val NOTIFICATION_ID = 4101
     }
