@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
         brainRunning = BrainService.currentBrainRunning
         engineStatus = NeuroCoreBridge.status()
         setContent {
+            var activeModel by remember { mutableStateOf(ModelProfileStore.active(this@MainActivity)) }
             var teachingLabel by remember { mutableStateOf("") }
             var writtenForm by remember { mutableStateOf("") }
             var phraseMeaning by remember { mutableStateOf("") }
@@ -167,7 +168,6 @@ class MainActivity : ComponentActivity() {
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             var modelProfiles by remember { mutableStateOf(ModelProfileStore.profiles(this@MainActivity)) }
             var modelGroups by remember { mutableStateOf(ModelProfileStore.groups(this@MainActivity)) }
-            var activeModel by remember { mutableStateOf(ModelProfileStore.active(this@MainActivity)) }
             var otherToolsExpanded by remember { mutableStateOf(false) }
             val navItems = listOf(
                 Triple("⌂", "Обзор", 0),
