@@ -64,8 +64,11 @@ object LearningShardStore {
         val current = readRecords(context)
         // Count every shard file, including orphaned chunks left by a process
         // death before manifest publication. Never undercount the quota.
-        val used = dir.listFiles { _, name -> isChunkFile(name) }
-            ?.sumOf { it.length() } ?: 0L
+        // The 90 GiB quota remains app-wide even though each model has its own archive.
+        val used = ModelProfileStore.profiles(context).sumOf { profile ->
+            File(ModelProfileStore.storageRoot(context, profile.id), "learning-shards")
+                .listFiles { _, name -> isChunkFile(name) }?.sumOf { it.length() } ?: 0L
+        }
         val id = UUID.randomUUID().toString()
         val digest = MessageDigest.getInstance("SHA-256")
         val created = mutableListOf<File>()
