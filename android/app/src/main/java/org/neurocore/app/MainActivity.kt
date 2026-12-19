@@ -117,9 +117,9 @@ class MainActivity : ComponentActivity() {
             var visualRegionText by remember { mutableStateOf("Объекты пока не выделены.") }
             var dialogueUserText by remember { mutableStateOf("") }
             var dialogueResponse by remember { mutableStateOf("") }
-            var dialogueContextInput by remember { mutableStateOf("0") }
-            var dialogueContextTouched by remember { mutableStateOf(false) }
-            var dialogueContextDisplay by remember { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
+            var dialogueContextInput by remember(activeModel.id) { mutableStateOf(NeuroCoreBridge.dialogueContext().toString()) }
+            var dialogueContextTouched by remember(activeModel.id) { mutableStateOf(false) }
+            var dialogueContextDisplay by remember(activeModel.id) { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
             var teachingResponseMode by remember { mutableStateOf(false) }
             var cue by remember { mutableStateOf(intArrayOf()) }
             val initialAudioArchive = remember(activeModel.id) { TrainingAudioArchive.list(this@MainActivity) }
@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                 } ?: shortArrayOf())
             }
             var trainingClipReviewVisible by remember { mutableStateOf(false) }
-            var trainingAudioRevision by remember { mutableLongStateOf(0L) }
+            var trainingAudioRevision by remember(activeModel.id) { mutableLongStateOf(0L) }
             var trainingCapturePending by remember { mutableStateOf(false) }
             var trainingRecordingHeld by remember { mutableStateOf(false) }
             var recognizedSpeechText by remember { mutableStateOf(initialAudioArchive.firstOrNull()?.transcript?.ifBlank { "Последняя запись загружена из архива. Расшифровка ещё не сохранена." } ?: "Ожидаю новую аудиозапись.") }
