@@ -108,7 +108,7 @@ object LanguageFoundationCurriculum {
  * Text-only Qwen cards cannot satisfy this acoustic prerequisite.
  */
 object LanguageAudioProgress {
-    private fun prefsName(context: Context) = "neurocore_language_foundation_" + ModelProfileStore.activeId(context)
+    private fun prefsName(context: Context) = if (ModelProfileStore.activeId(context) == ModelProfileStore.DEFAULT_ID) "neurocore_language_foundation" else "neurocore_language_foundation_" + ModelProfileStore.activeId(context)
     private const val KEY_LABELS = "trained_cyrillic_letter_labels"
 
     fun record(context: Context, label: String): Int {
