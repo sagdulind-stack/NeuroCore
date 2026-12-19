@@ -13,6 +13,7 @@ fun ModelProfileDrawerContent(
     profiles: List<ModelProfileStore.Profile>,
     groups: List<ModelProfileStore.Group>,
     activeId: String,
+    modifier: Modifier = Modifier,
     onSelect: (ModelProfileStore.Profile) -> Unit,
     onProfilesChanged: () -> Unit
 ) {
@@ -25,7 +26,7 @@ fun ModelProfileDrawerContent(
     var menuForModel by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+    Column(modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text("Нейронные модели", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             style = MaterialTheme.typography.titleLarge)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
