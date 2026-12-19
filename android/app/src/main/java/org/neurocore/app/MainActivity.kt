@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
                         if (!saved) {
                             engineStatus = "Не удалось безопасно сохранить текущую модель. Переключение отменено."
                         } else {
+                            selectedTab = 0
                             stopCamera()
                             BrainService.suppressFinalSave = true
                             stopService(Intent(this@MainActivity, BrainService::class.java))
