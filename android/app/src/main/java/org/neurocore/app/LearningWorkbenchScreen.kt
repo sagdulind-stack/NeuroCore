@@ -798,7 +798,13 @@ fun LearningWorkbenchScreen() {
                 if (q.isNotBlank() && a.isNotBlank() && subjects.isNotEmpty()) {
                     modelTraining = true
                     scope.launch {
-                        val learned = teachSequence(q, a)
+                        val learned = subjects.all { subjectName ->
+                            var reinforced = true
+                            repeat(LearningStrengthStore.get(appContext, subjectName)) {
+                                if (reinforced && !teachSequence(q, a)) reinforced = false
+                            }
+                            reinforced
+                        }
                         if (learned) {
                             subjects.forEach { name ->
                                 if (cards.size < 5000) cards.add(StudyCard(subject = name, question = q, answer = a))
