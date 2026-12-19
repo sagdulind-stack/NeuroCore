@@ -357,7 +357,7 @@ class BrainService : Service() {
             }
         }
         simulationThread = null
-        if (brainReady) BrainStateStore.save(this)
+        if (brainReady && !suppressFinalSave) BrainStateStore.save(this)
         releaseCpuWakeLock()
         super.onDestroy()
     }
@@ -373,6 +373,7 @@ class BrainService : Service() {
         @Volatile var currentSelfSpeechEnabled: Boolean = false
         @Volatile var currentBrainRunning: Boolean = false
         @Volatile var currentBrainError: String = ""
+        @Volatile var suppressFinalSave: Boolean = false
         private const val CHANNEL = "neurocore_brain"
         private const val NOTIFICATION_ID = 4101
     }
