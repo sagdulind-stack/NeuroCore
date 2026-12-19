@@ -34,7 +34,7 @@ object BrainStateStore {
     private fun primary(context: Context) = File(profileRoot(context), STATE_FILE)
     private fun learning(context: Context) = File(profileRoot(context), "learning-cortex.bin")
     private fun learningBackup(context: Context, index: Int) = File(profileRoot(context), "learning-cortex.bin.bak$index")
-    private fun dialoguePrefs(context: Context) = DIALOGUE_PREFS + "_" + ModelProfileStore.activeId(context)
+    private fun dialoguePrefs(context: Context) = if (ModelProfileStore.activeId(context) == ModelProfileStore.DEFAULT_ID) DIALOGUE_PREFS else DIALOGUE_PREFS + "_" + ModelProfileStore.activeId(context)
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
