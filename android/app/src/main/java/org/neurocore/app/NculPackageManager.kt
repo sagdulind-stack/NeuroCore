@@ -101,19 +101,23 @@ object NculPackageManager {
             require(compareVersion(appVersion, manifest.optString("minimum_app_version")) >= 0) {
                 "Эта версия NCUL требует более новую версию NeuroCore."
             }
-            val installed = installedVersion(context)
-            require(installed == null || compareVersion(version, installed) >= 0) {
-                "Нельзя заменить более новую версию NCUL старой."
-            }
             val expected = manifest.optString("curriculum_sha256")
             val actual = sha256(File(staging, "curriculum.json"))
             require(expected.matches(Regex("[a-fA-F0-9]{64}")) && expected.equals(actual, true)) {
                 "Контрольная сумма учебного плана не совпадает."
             }
             val versionRoot = File(root, "versions/$version")
-            require(!versionRoot.exists()) { "Версия $version уже установлена." }
-            versionRoot.parentFile?.mkdirs()
-            check(staging.renameTo(versionRoot)) { "Не удалось атомарно активировать пакет." }
+            if (versionRoot.exists()) {
+                val existingManifest = File(versionRoot, "program.json")
+                val existingCurriculum = File(versionRoot, "curriculum.json")
+                require(existingManifest.isFile && existingCurriculum.isFile && sha256(existingCurriculum).equals(expected, true)) {
+                    "Уже установленная версия $version повреждена."
+                }
+                staging.deleteRecursively()
+            } else {
+                versionRoot.parentFile?.mkdirs()
+                check(staging.renameTo(versionRoot)) { "Не удалось сохранить пакет версии $version." }
+            }
             val pointer = File(root, "current-version.txt")
             val tempPointer = File(root, "current-version.tmp")
             FileOutputStream(tempPointer).use { out ->
