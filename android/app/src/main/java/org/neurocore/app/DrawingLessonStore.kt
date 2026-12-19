@@ -26,7 +26,7 @@ data class DrawingLessonRecord(
 class DrawingLessonStore(private val context: Context) {
     private val maxMediaBytes = 80L * 1024L * 1024L
     private val maxLessonMediaBytes = 512L * 1024L * 1024L
-    private val root = File(context.filesDir, "drawing_lessons").apply { mkdirs() }
+    private val root = File(ModelProfileStore.storageRoot(context), "drawing_lessons").apply { mkdirs() }
     private val mediaDir = File(root, "media").apply { mkdirs() }
     private val draftFile = File(root, "draft.properties")
     private val queueDir = File(root, "training_queue").apply { mkdirs() }
