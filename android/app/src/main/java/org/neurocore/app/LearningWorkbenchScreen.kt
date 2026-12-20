@@ -1,13 +1,11 @@
 package org.neurocore.app
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.graphics.BitmapFactory
 import android.widget.ImageView
 import android.widget.VideoView
 import android.widget.MediaController
-import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -102,30 +100,18 @@ fun LearningWorkbenchScreen() {
     var courseUnits by remember { mutableStateOf(coursePlanStore.load()) }
     val teacherManager = remember { OfflineTeacherModelManager.get(appContext) }
     val teacherState by teacherManager.state.collectAsState()
-    var brainReady by remember { mutableStateOf(false) }
-    var brainStatus by remember { mutableStateOf("Запускаю основной импульсный мозг…") }
+    var brainReady by remember { mutableStateOf(NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning) }
+    var brainStatus by remember {
+        mutableStateOf(
+            if (BrainService.currentBrainRunning) "Выбранная модель запущена."
+            else "Мозг остановлен. Запусти именно эту модель на главном экране, когда будешь готов обучать её."
+        )
+    }
     LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.IO) {
-            if (!NeuroCoreBridge.isLoaded()) return@withContext false
-            if (!BrainService.currentBrainRunning) {
-                val started = runCatching {
-                    ContextCompat.startForegroundService(
-                        context,
-                        Intent(context, BrainService::class.java).setAction(BrainService.START_BRAIN)
-                    )
-                }.isSuccess
-                if (!started) return@withContext false
-                var waitCount = 0
-                while (!BrainService.currentBrainRunning && waitCount < 100) {
-                    Thread.sleep(100)
-                    waitCount++
-                }
-            }
-            BrainService.currentBrainRunning
-        }
-        brainReady = loaded
-        brainStatus = if (loaded) "Основной импульсный мозг запущен и подключён к общей памяти."
-            else "Основной NeuroCore не запустился. Обучение недоступно; проверь запуск мозга и состояние его памяти."
+        // Opening the learning tab must never start a neural model implicitly.
+        brainReady = NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning
+        brainStatus = if (brainReady) "Выбранная модель запущена и готова к обучению."
+            else "Модель остановлена. Обучение не запустит её автоматически."
         teacherManager.refresh()
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
@@ -812,11 +798,11 @@ fun LearningWorkbenchScreen() {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Остановить обучение") }
             }
-            if (nculTrainingStatus.isNotBlank()) {
-                Text(nculTrainingStatus, style = MaterialTheme.typography.bodySmall)
+            if (nculTrainingStatus.isNotBlank() || teacherState.trainingProgress.isNotBlank()) {
+                Text(nculTrainingStatus.ifBlank { teacherState.trainingProgress }, style = MaterialTheme.typography.bodySmall)
             }
-            if (teacherProgress.isNotBlank()) {
-                Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
+            if (teacherState.trainingProgress.isNotBlank()) {
+                Text(teacherState.trainingProgress, style = MaterialTheme.typography.bodySmall)
             }
             val trackCards = cards.filter { it.subject == selectedStrengthSubject }
             Text(
