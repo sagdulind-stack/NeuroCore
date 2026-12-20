@@ -133,6 +133,7 @@ fun LearningWorkbenchScreen() {
     val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
     val nculMedia = remember(nculVersion) { NculPackageManager.installedMedia(appContext) }
+    val nculModels = remember(nculVersion) { NculPackageManager.installedModelAssets(appContext) }
     val activeNetworkId = ModelProfileStore.activeId(appContext)
     // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
     val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
@@ -558,12 +559,53 @@ fun LearningWorkbenchScreen() {
             Text("В установленной версии NCUL пока нет мультимедийных примеров. Они появятся после установки пакета с файлами media/.", style = MaterialTheme.typography.bodySmall)
         }
 
+        if (nculModels.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Модели и расширения NCUL", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Файлы моделей проверены по размеру и SHA-256. NeuroCore показывает их каталог; запуск каждой модели требует совместимого адаптера и проверки ресурсов устройства.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    nculModels.forEach { model ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(model.optString("name").ifBlank { model.optString("id") }, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Формат: ${model.optString("format", "unknown")} · Назначение: ${model.optString("role", "не указано")}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                "Состояние: файл установлен; проверка совместимого runtime ещё требуется.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         selectedTrackDetails?.let { track ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
                     Text(track.title, style = MaterialTheme.typography.titleSmall)
                     if (track.description.isNotBlank()) Text(track.description, style = MaterialTheme.typography.bodySmall)
+                    val learningMode = track.raw.optJSONObject("learning_mode")
+                    val modeStrategy = learningMode?.optString("strategy").orEmpty().ifBlank { "text_first" }
+                    val modeLabel = when (modeStrategy) {
+                        "voice_first" -> "Голосовое обучение сначала"
+                        "multimodal" -> "Комбинированное обучение"
+                        "adaptive" -> "Адаптивное обучение"
+                        else -> "Письменное обучение сначала"
+                    }
+                    Text("Режим предмета: $modeLabel", style = MaterialTheme.typography.labelLarge)
+                    val unlock = learningMode?.optJSONObject("text_unlock")
+                    if (unlock?.optString("policy") == "mastery_gated") {
+                        Text(
+                            "Переход к письменному режиму — только после проверок слуха, связи звуков с буквами, новых примеров и отложенного воспроизведения.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     if (track.levels.isNotEmpty()) {
                         var levelMenuExpanded by remember(selectedNculTrackId) { mutableStateOf(false) }
                         Box {
