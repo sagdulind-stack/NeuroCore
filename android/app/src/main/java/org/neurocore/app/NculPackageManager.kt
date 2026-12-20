@@ -95,6 +95,34 @@ object NculPackageManager {
         } catch (_: Exception) { emptyList() }
     }
 
+    /** Package-declared media resources available to lessons. Paths never escape the installed version. */
+    fun installedMedia(context: Context): List<JSONObject> {
+        return try {
+            val version = installedVersion(context) ?: return emptyList()
+            val root = File(context.filesDir, "ncul/versions/$version")
+            val manifest = JSONObject(File(root, "program.json").readText(Charsets.UTF_8))
+            val items = manifest.optJSONArray("media_files") ?: return emptyList()
+            (0 until items.length()).mapNotNull { index ->
+                val item = items.optJSONObject(index) ?: return@mapNotNull null
+                val relative = item.optString("path")
+                if (!relative.startsWith("media/") || relative.contains("..")) return@mapNotNull null
+                val file = File(root, relative)
+                if (!file.isFile || !file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())) return@mapNotNull null
+                JSONObject(item.toString()).put("absolute_path", file.absolutePath)
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    fun resolveInstalledMedia(context: Context, relativePath: String): File? {
+        if (!relativePath.startsWith("media/") || relativePath.contains("..")) return null
+        val version = installedVersion(context) ?: return null
+        val root = File(context.filesDir, "ncul/versions/$version")
+        val file = File(root, relativePath)
+        return file.takeIf {
+            it.isFile && it.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())
+        }
+    }
+
     fun installedLearningProfiles(context: Context): List<LearningProfile> {
         return try {
             val profiles = installedCurriculum(context)
