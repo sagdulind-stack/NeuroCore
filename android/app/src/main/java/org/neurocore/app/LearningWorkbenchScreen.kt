@@ -503,7 +503,8 @@ fun LearningWorkbenchScreen() {
         } else if (nculVersion != null) {
             Text("В установленной версии NCUL пока нет мультимедийных примеров. Они появятся после установки пакета с файлами media/.", style = MaterialTheme.typography.bodySmall)
         }
-\n        selectedTrackDetails?.let { track ->
+
+        selectedTrackDetails?.let { track ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
@@ -559,7 +560,8 @@ fun LearningWorkbenchScreen() {
                 }
             }
         }
-\n        Text("Выбери несколько предметов для параллельного обучения:")
+
+        Text("Выбери несколько предметов для параллельного обучения:")
         availableSubjects.chunked(3).forEach { group ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 group.forEach { name ->
