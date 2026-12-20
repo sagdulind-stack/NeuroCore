@@ -40,7 +40,7 @@ object NculVisualMediaTrainer {
             while (timeMs < duration && processed < MAX_VIDEO_FRAMES) {
                 val frame = retriever.getFrameAtTime(
                     timeMs * 1000L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    MediaMetadataRetriever.OPTION_CLOSEST
                 )
                 if (frame != null) {
                     try { processBitmap(frame); processed++ } finally { frame.recycle() }
