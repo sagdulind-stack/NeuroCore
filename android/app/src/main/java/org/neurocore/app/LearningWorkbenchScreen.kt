@@ -506,7 +506,10 @@ fun LearningWorkbenchScreen() {
                                     mediaTrainingStatus = "Передаю визуальные кадры в импульсное ядро…"
                                     try {
                                         val count = NculVisualMediaTrainer.process(java.io.File(mediaPath), mediaType)
-                                        mediaTrainingStatus = "NeuroCore обработал кадров: $count. Это обучение низкоуровневым визуальным признакам и движению, а не готовая подпись объекта."
+                                        val persisted = withContext(Dispatchers.IO) { BrainStateStore.save(appContext) }
+                                        mediaTrainingStatus = "NeuroCore обработал кадров: $count. " +
+                                            (if (persisted) "Визуальное состояние сохранено." else "Не удалось подтвердить сохранение визуального состояния.") +
+                                            " Это обучение низкоуровневым визуальным признакам и движению, а не готовая подпись объекта."
                                     } catch (error: Exception) {
                                         mediaTrainingStatus = "Не удалось обработать материал: " + (error.message ?: "ошибка декодирования")
                                     } finally {
