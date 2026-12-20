@@ -74,7 +74,7 @@ object NculPackageManager {
                     val track = tracks.optJSONObject(trackIndex) ?: return@mapNotNull null
                     fun strings(key: String): List<String> {
                         val array = track.optJSONArray(key) ?: return emptyList()
-                        return (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+                        return (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
                     }
                     val stagesArray = track.optJSONArray("stages")
                     val stages = if (stagesArray == null) emptyList() else (0 until stagesArray.length()).mapNotNull { i ->
@@ -134,7 +134,7 @@ object NculPackageManager {
             val target = File(directory, "$safeTrack.txt")
             val temp = File(directory, "$safeTrack.tmp")
             FileOutputStream(temp).use { output ->
-                output.write((profileId + "\\n").toByteArray(Charsets.UTF_8))
+                output.write((profileId + "\n").toByteArray(Charsets.UTF_8))
                 output.fd.sync()
             }
             if (!temp.renameTo(target)) {
