@@ -311,6 +311,7 @@ object NculPackageManager {
             }
 
             val declared = manifest.optJSONArray("media_files") ?: org.json.JSONArray()
+            require(declared.length() <= 200) { "В пакете слишком много мультимедийных ресурсов." }
             val declaredPaths = mutableSetOf<String>()
             for (i in 0 until declared.length()) {
                 val item = declared.optJSONObject(i) ?: throw IllegalArgumentException("Некорректное описание медиафайла.")
@@ -320,6 +321,9 @@ object NculPackageManager {
                     "Недопустимый путь медиафайла: $relativePath"
                 }
                 require(declaredPaths.add(relativePath)) { "Медиафайл объявлен повторно: $relativePath" }
+                require(item.optString("media_type") in setOf("image/jpeg", "image/png", "image/webp", "video/mp4")) {
+                    "Неподдерживаемый тип медиафайла: $relativePath"
+                }
                 val asset = File(staging, relativePath)
                 require(asset.isFile && asset.canonicalFile.toPath().startsWith(staging.canonicalFile.toPath())) {
                     "В пакете отсутствует медиафайл $relativePath."
