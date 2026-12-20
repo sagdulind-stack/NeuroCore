@@ -123,7 +123,6 @@ fun LearningWorkbenchScreen() {
         teacherManager.refresh()
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
-    val nculDomains = remember { NculPackageManager.installedDomains(appContext) }
     val nculCatalog = remember { NculPackageManager.installedCatalog(appContext) }
     val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
@@ -134,9 +133,6 @@ fun LearningWorkbenchScreen() {
     }
     var selectedStrengthSubject by remember(availableSubjects) {
         mutableStateOf(availableSubjects.firstOrNull().orEmpty())
-    }
-    var strengthLevel by remember(selectedStrengthSubject) {
-        mutableStateOf(LearningStrengthStore.get(appContext, selectedStrengthSubject))
     }
     val activeNetworkId = ModelProfileStore.activeId(appContext)
     val selectedNculTrackId = nculCatalog.flatMap { it.second }
@@ -351,7 +347,6 @@ fun LearningWorkbenchScreen() {
                                 text = { Text(subjectName) },
                                 onClick = {
                                     selectedStrengthSubject = subjectName
-                                    strengthLevel = LearningStrengthStore.get(appContext, subjectName)
                                     strengthMenuExpanded = false
                                 }
                             )
