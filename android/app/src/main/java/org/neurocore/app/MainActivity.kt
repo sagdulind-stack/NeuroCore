@@ -4,9 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.os.Bundle
 import android.os.BatteryManager
 import android.os.Debug
@@ -52,7 +49,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
-import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private var micEnabled by mutableStateOf(false)
@@ -98,7 +94,6 @@ class MainActivity : ComponentActivity() {
         engineStatus = NeuroCoreBridge.status()
         setContent {
             var activeModel by remember { mutableStateOf(ModelProfileStore.active(this@MainActivity)) }
-            var writtenSpeechInput by remember { mutableStateOf("") }
             var visualTrackInput by remember { mutableStateOf("") }
             var visualRegionLabel by remember { mutableStateOf("") }
             var visualRegionText by remember { mutableStateOf("Объекты пока не выделены.") }
@@ -114,7 +109,6 @@ class MainActivity : ComponentActivity() {
             var memoryEditLabel by remember { mutableStateOf("") }
             var showForgetMemoryConfirm by remember { mutableStateOf(false) }
             var memoryEditMessage by remember { mutableStateOf("") }
-            var voiceMessage by remember { mutableStateOf("NeuroCore синтезирует речь из обученных акустических фрагментов; качество зависит от того, какие звуки ты ему показал.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
             var performanceText by remember { mutableStateOf("Собираю показатели устройства…") }
             var graphSnapshot by remember { mutableStateOf(floatArrayOf()) }
@@ -137,7 +131,6 @@ class MainActivity : ComponentActivity() {
                 Triple("⚙", "Настройки", 1),
                 Triple("▤", "Память", 3),
                 Triple("⌘", "Сеть и производительность", 4),
-                Triple("〰", "Голос", 5),
                 Triple("✎", "Обучение рисованию", 6),
                 Triple("◉", "Тело и мир", 7),
                 Triple("▣", "Школьное обучение", 8),
@@ -760,86 +753,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (selectedTab == 5) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                            Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
-                            Text("Голос собирает последовательность из выученных временных акустических кадров, сохраняя изменения спектра и высоты тона и сглаживая стыки. Это позволяет пробовать произносить выученные звуки и их последовательности без готового TTS, но пока не даёт естественной артикуляции или произвольного чтения любого текста.")
-                            Button(
-                                onClick = {
-                                    val samples = NeuroCoreBridge.generateVoice(700)
-                                    if (samples.isEmpty()) {
-                                        voiceMessage = "Голосовое ядро станет доступно после разрешённой сборки приложения."
-                                    } else {
-                                        voiceMessage = "Генерирую первый собственный гласный звук…"
-                                        thread(name = "NeuroCore-Voice") {
-                                            try {
-                                                val format = AudioFormat.Builder()
-                                                    .setSampleRate(16000)
-                                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                                    .build()
-                                                val attributes = AudioAttributes.Builder()
-                                                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                                    .build()
-                                                val track = AudioTrack.Builder()
-                                                    .setAudioAttributes(attributes)
-                                                    .setAudioFormat(format)
-                                                    .setTransferMode(AudioTrack.MODE_STATIC)
-                                                    .setBufferSizeInBytes(samples.size * 2)
-                                                    .build()
-                                                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                                                track.play()
-                                                Thread.sleep(800)
-                                                track.stop()
-                                                track.release()
-                                                runOnUiThread {
-                                                    voiceMessage = "Процедурный демонстрационный гласный воспроизведён. Для собственного произношения обучай акустические единицы и повторяй их последовательности."
-                                                }
-                                            } catch (error: Exception) {
-                                                runOnUiThread {
-                                                    voiceMessage = "Не удалось воспроизвести звук: ${error.message ?: "ошибка AudioTrack"}"
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Произнести первый звук «А»") }
-                            Text(voiceMessage, style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = {
-                                val samples = NeuroCoreBridge.generateRecentSegment()
-                                playGeneratedAudio(samples) { voiceMessage = it }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последний обученный звук или слог") }
-                            OutlinedButton(onClick = {
-                                val samples = NeuroCoreBridge.generateRecentPhrase()
-                                playGeneratedAudio(samples) { voiceMessage = it }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последнюю выученную последовательность") }
-                            OutlinedTextField(
-                                value = writtenSpeechInput,
-                                onValueChange = { writtenSpeechInput = it },
-                                label = { Text("Слово из выученных письменных форм (необязательно)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    val samples = NeuroCoreBridge.generateWrittenForm(writtenSpeechInput.trim())
-                                    playGeneratedAudio(samples) { voiceMessage = it }
-                                },
-                                enabled = writtenSpeechInput.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Произнести слово из выученных звуков") }
-                            HorizontalDivider()
-                            Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
-                            Text("Камера обрабатывает уменьшенные серые кадры и отслеживает до 16 визуальных областей между кадрами. Восьмикадровые временные образцы сохраняют изменения сцены и траектории областей; при одновременно включённых камере и микрофоне образцы связываются с совпавшими звуковыми единицами. Это низкоуровневое обучение движениям и совместным событиям, а не готовое семантическое распознавание объектов. Фото и видеофайлы не создаются. Камера работает только пока приложение открыто на экране.")
-                                }
-                            }
-                        }
                         if (selectedTab == 6) {
                             DrawingLessonScreen()
                         }
@@ -930,34 +843,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-
-    private fun playGeneratedAudio(samples: ShortArray, onResult: (String) -> Unit) {
-        if (samples.isEmpty()) {
-            onResult("Нет подходящего обученного звука. Сначала обучи звуковой фрагмент или отдельные слова.")
-            return
-        }
-        thread(name = "NeuroCore-LearnedVoice") {
-            var track: AudioTrack? = null
-            try {
-                val format = AudioFormat.Builder().setSampleRate(16000)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
-                val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-                track = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
-                    .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
-                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                track.play()
-                Thread.sleep((samples.size * 1000L / 16000L) + 100L)
-                track.stop()
-                runOnUiThread { onResult("Звук сформирован из пользовательского акустического образца. Это приблизительный синтез, не естественная речь.") }
-            } catch (error: Exception) {
-                runOnUiThread { onResult("Не удалось воспроизвести обученный звук: " + (error.message ?: "ошибка AudioTrack")) }
-            } finally {
-                try { track?.release() } catch (_: Exception) { }
-            }
-        }
-    }
 
     private fun requestCamera() {
         if (!brainRunning) startBrain()
