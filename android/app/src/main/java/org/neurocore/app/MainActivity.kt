@@ -90,6 +90,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BrainService.currentMicEnabled) {
+            startService(Intent(this, BrainService::class.java).setAction(BrainService.STOP_MIC))
+        }
         brainRunning = BrainService.currentBrainRunning
         engineStatus = NeuroCoreBridge.status()
         setContent {
