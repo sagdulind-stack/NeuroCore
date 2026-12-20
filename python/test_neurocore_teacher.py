@@ -75,9 +75,7 @@ class TeacherRuntimeTests(unittest.TestCase):
             user_verified=True,
         )
         self.assertEqual(select_learning_mode(self.track, evidence), "voice")
-        # Voice-first track remains voice as the selected default; text is merely unlocked.
-        mode = LearningMode.from_track(self.track)
-        self.assertTrue(VoiceLessonCoordinator.text_mode_unlocked(mode, evidence))
+        self.assertEqual(select_learning_mode(self.track, evidence), "text")
 
     def test_qwen_transcript_does_not_become_perception_evidence(self):
         audio, qwen = FakeAudio(), FakeQwen()
