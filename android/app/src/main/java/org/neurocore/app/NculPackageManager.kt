@@ -151,14 +151,14 @@ object NculPackageManager {
         if (!staging.mkdirs()) return InstallResult(false, "Не удалось создать временную папку установки.")
         return try {
             var total = 0L
-            val allowed = setOf("program.json", "curriculum.json")
             val seen = mutableSetOf<String>()
             val input = context.contentResolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Не удалось открыть выбранный файл.")
             input.use { source ->
                 val buffered = source.buffered()
                 val magic = ByteArray(8)
-                require(buffered.read(magic) == magic.size && magic.contentEquals("NCULPKG1".toByteArray(Charsets.US_ASCII))) {
+                require(buffered.read(magic) == magic.size &&
+                    magic.contentEquals("NCULPKG1".toByteArray(Charsets.US_ASCII))) {
                     "Это не файл NCUL. Выбери обучающий пакет с расширением .ncul."
                 }
                 ZipInputStream(buffered).use { zip ->
@@ -167,16 +167,31 @@ object NculPackageManager {
                         val entry = zip.nextEntry ?: break
                         if (entry.isDirectory) { zip.closeEntry(); continue }
                         entryCount++
-                        require(entryCount <= 200) { "В архиве слишком много файлов." }
-                        // Accept a repository source ZIP: only the two package files are installed.
-                        // All other entries are drained under a strict expanded-size limit and ignored.
-                        val name = entry.name.substringAfterLast('/')
-                        val keep = name in allowed
-                        if (keep) require(seen.add(name)) { "В архиве повторяется файл $name." }
-                        val limit = if (name == "program.json") MAX_MANIFEST_BYTES else MAX_CURRICULUM_BYTES
-                        val target = if (keep) File(staging, name) else null
-                        val output = target?.let { FileOutputStream(it) }
-                        try {
+                        require(entryCount <= 500) { "В архиве слишком много файлов." }
+                        val name = entry.name.replace('\\\\', '/')
+                        require(!name.startsWith("/") && !name.contains(":") &&
+                            name.split('/').none { it.isBlank() || it == "." || it == ".." }) {
+                            "В архиве обнаружен небезопасный путь: $name"
+                        }
+                        val isRootFile = name == "program.json" || name == "curriculum.json"
+                        val isMedia = name.startsWith("media/")
+                        val isTeacher = name.startsWith("teacher_model/")
+                        require(isRootFile || isMedia || isTeacher) {
+                            "Неизвестный тип файла в NCUL: $name"
+                        }
+                        require(seen.add(name)) { "В архиве повторяется файл $name." }
+                        val limit = when (name) {
+                            "program.json" -> MAX_MANIFEST_BYTES
+                            "curriculum.json" -> MAX_CURRICULUM_BYTES
+                            else -> 12L * 1024L * 1024L
+                        }
+                        val target = File(staging, name)
+                        val canonicalRoot = staging.canonicalFile
+                        require(target.canonicalFile.toPath().startsWith(canonicalRoot.toPath())) {
+                            "Недопустимый путь файла: $name"
+                        }
+                        target.parentFile?.mkdirs()
+                        FileOutputStream(target).use { output ->
                             val buffer = ByteArray(64 * 1024)
                             var written = 0L
                             while (true) {
@@ -184,40 +199,85 @@ object NculPackageManager {
                                 if (count < 0) break
                                 total += count
                                 written += count
-                                require(total <= MAX_PACKAGE_BYTES && (!keep || written <= limit)) {
+                                require(total <= MAX_PACKAGE_BYTES && written <= limit) {
                                     "Архив превышает допустимый размер."
                                 }
-                                output?.write(buffer, 0, count)
+                                output.write(buffer, 0, count)
                             }
-                            output?.fd?.sync()
-                        } finally {
-                            output?.close()
+                            output.fd.sync()
                         }
                         zip.closeEntry()
                     }
                 }
             }
-            require(seen.containsAll(allowed)) { "В архиве должны быть program.json и curriculum.json." }
+            require(seen.containsAll(setOf("program.json", "curriculum.json"))) {
+                "В архиве должны быть program.json и curriculum.json."
+            }
             val manifest = JSONObject(File(staging, "program.json").readText(Charsets.UTF_8))
             require(manifest.optInt("schema_version", -1) == 1) { "Неподдерживаемая схема NCUL." }
-            require(manifest.optString("id") == "org.neurocore.ncul") { "Это не пакет NeuroCore Universal Learning." }
+            require(manifest.optString("id") == "org.neurocore.ncul") {
+                "Это не пакет NeuroCore Universal Learning."
+            }
             val version = manifest.optString("version")
-            require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) { "Некорректная версия программы." }
+            require(version.matches(Regex("[0-9]+\\\\.[0-9]+\\\\.[0-9]+"))) { "Некорректная версия программы." }
             val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName
                 .orEmpty().substringBefore('-')
             require(compareVersion(appVersion, manifest.optString("minimum_app_version")) >= 0) {
                 "Эта версия NCUL требует более новую версию NeuroCore."
             }
+            val curriculumFile = File(staging, "curriculum.json")
             val expected = manifest.optString("curriculum_sha256")
-            val actual = sha256(File(staging, "curriculum.json"))
+            val actual = sha256(curriculumFile)
             require(expected.matches(Regex("[a-fA-F0-9]{64}")) && expected.equals(actual, true)) {
                 "Контрольная сумма учебного плана не совпадает."
             }
+
+            val declared = manifest.optJSONArray("media_files") ?: org.json.JSONArray()
+            val declaredPaths = mutableSetOf<String>()
+            for (i in 0 until declared.length()) {
+                val item = declared.optJSONObject(i) ?: throw IllegalArgumentException("Некорректное описание медиафайла.")
+                val relativePath = item.optString("path")
+                require(relativePath.startsWith("media/") && !relativePath.contains("..") &&
+                    relativePath.split('/').none { it.isBlank() }) {
+                    "Недопустимый путь медиафайла: $relativePath"
+                }
+                require(declaredPaths.add(relativePath)) { "Медиафайл объявлен повторно: $relativePath" }
+                val asset = File(staging, relativePath)
+                require(asset.isFile && asset.canonicalFile.toPath().startsWith(staging.canonicalFile.toPath())) {
+                    "В пакете отсутствует медиафайл $relativePath."
+                }
+                require(item.optString("sha256").equals(sha256(asset), true)) {
+                    "Контрольная сумма медиафайла $relativePath не совпадает."
+                }
+                require(item.optLong("size", -1L) == asset.length()) {
+                    "Размер медиафайла $relativePath не совпадает."
+                }
+            }
+            val packedMediaPaths = seen.filter { it.startsWith("media/") }.toSet()
+            require(packedMediaPaths == declaredPaths) {
+                "Список медиафайлов в манифесте не совпадает с содержимым архива."
+            }
+
+            val teacher = manifest.optJSONObject("teacher_model")
+            if (teacher != null && teacher.has("path")) {
+                val teacherPath = teacher.optString("path")
+                require(teacherPath.startsWith("teacher_model/") && !teacherPath.contains("..")) {
+                    "Недопустимый путь модели-учителя."
+                }
+                val modelFile = File(staging, teacherPath)
+                if (modelFile.isFile) {
+                    require(teacher.optString("sha256").equals(sha256(modelFile), true)) {
+                        "Контрольная сумма модели-учителя не совпадает."
+                    }
+                } else require(!teacher.optBoolean("required", false)) {
+                    "Обязательная модель-учитель отсутствует в пакете."
+                }
+            }
+
             val versionRoot = File(root, "versions/$version")
             if (versionRoot.exists()) {
-                val existingManifest = File(versionRoot, "program.json")
                 val existingCurriculum = File(versionRoot, "curriculum.json")
-                require(existingManifest.isFile && existingCurriculum.isFile && sha256(existingCurriculum).equals(expected, true)) {
+                require(existingCurriculum.isFile && sha256(existingCurriculum).equals(expected, true)) {
                     "Уже установленная версия $version повреждена."
                 }
                 staging.deleteRecursively()
@@ -228,12 +288,12 @@ object NculPackageManager {
             val pointer = File(root, "current-version.txt")
             val tempPointer = File(root, "current-version.tmp")
             FileOutputStream(tempPointer).use { out ->
-                out.write((version + "\n").toByteArray(Charsets.UTF_8))
+                out.write((version + "\\n").toByteArray(Charsets.UTF_8))
                 out.fd.sync()
             }
             if (pointer.exists()) pointer.copyTo(File(root, "previous-version.txt"), overwrite = true)
             check(tempPointer.renameTo(pointer)) { "Пакет сохранён, но не удалось обновить указатель версии." }
-            InstallResult(true, "NCUL $version проверена и установлена. Нейронные знания не изменялись.", version)
+            InstallResult(true, "NCUL $version проверена и установлена вместе с медиафайлами. Нейронные знания не изменялись.", version)
         } catch (error: Exception) {
             staging.deleteRecursively()
             InstallResult(false, error.message ?: "Не удалось установить обучающую программу.")
