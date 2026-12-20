@@ -149,6 +149,9 @@ fun LearningWorkbenchScreen() {
     val selectedTrackDetails = nculCatalog.flatMap { it.second }
         .firstOrNull { it.title == selectedStrengthSubject }
     val selectedNculTrackId = selectedTrackDetails?.id.orEmpty()
+    var selectedNculLevel by remember(selectedNculTrackId, nculVersion) { mutableStateOf(selectedTrackDetails?.levels?.firstOrNull().orEmpty()) }
+    var selectedNculTopic by remember(selectedNculTrackId, nculVersion) { mutableStateOf(selectedTrackDetails?.topics?.firstOrNull().orEmpty()) }
+    var nculTrainingStatus by remember { mutableStateOf("") }
     var selectedNculProfileId by remember(activeNetworkId, selectedStrengthSubject, nculVersion, nculProfiles) {
         mutableStateOf(
             selectedNculTrackId.takeIf { it.isNotBlank() }?.let {
@@ -389,9 +392,7 @@ fun LearningWorkbenchScreen() {
                     "Выбор сохраняется отдельно для текущей нейросети и предмета. Он не переключается автоматически и меняется только по твоему действию.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                val profileSubjects = (availableSubjects + courseUnits.map { it.subject } +
-                    customSubject.split(",").map { it.trim() } + selectedSubjects + listOf(selectedStrengthSubject))
-                    .filter { it.isNotBlank() }.distinct().sorted()
+                val profileSubjects = availableSubjects
                 Box {
                     OutlinedButton(onClick = { strengthMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Предмет: $selectedStrengthSubject")
@@ -451,7 +452,7 @@ fun LearningWorkbenchScreen() {
                         )
                     }
                     Text(
-                        "Профиль уже сохраняется в настройках этой нейросети. Полное применение всех параметров к автоматическому прохождению NCUL будет завершено вместе с универсальным планировщиком обучения.",
+                        "Выбранная глубина будет передана учителю при подготовке урока и учитываться при выборе следующего учебного действия.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -563,6 +564,38 @@ fun LearningWorkbenchScreen() {
                     Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
                     Text(track.title, style = MaterialTheme.typography.titleSmall)
                     if (track.description.isNotBlank()) Text(track.description, style = MaterialTheme.typography.bodySmall)
+                    if (track.levels.isNotEmpty()) {
+                        var levelMenuExpanded by remember(selectedNculTrackId) { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { levelMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Уровень: " + selectedNculLevel.ifBlank { track.levels.first() })
+                            }
+                            DropdownMenu(expanded = levelMenuExpanded, onDismissRequest = { levelMenuExpanded = false }) {
+                                track.levels.forEach { level ->
+                                    DropdownMenuItem(text = { Text(level) }, onClick = {
+                                        selectedNculLevel = level
+                                        levelMenuExpanded = false
+                                    })
+                                }
+                            }
+                        }
+                    }
+                    if (track.topics.isNotEmpty()) {
+                        var topicMenuExpanded by remember(selectedNculTrackId) { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { topicMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Тема: " + selectedNculTopic.ifBlank { track.topics.first() })
+                            }
+                            DropdownMenu(expanded = topicMenuExpanded, onDismissRequest = { topicMenuExpanded = false }) {
+                                track.topics.forEach { topic ->
+                                    DropdownMenuItem(text = { Text(topic) }, onClick = {
+                                        selectedNculTopic = topic
+                                        topicMenuExpanded = false
+                                    })
+                                }
+                            }
+                        }
+                    }
                     val objectives = track.raw.optJSONArray("objectives")
                     if (objectives != null && objectives.length() > 0) {
                         Text("Цели обучения", style = MaterialTheme.typography.labelLarge)
