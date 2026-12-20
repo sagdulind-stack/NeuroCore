@@ -144,7 +144,7 @@ object NculPackageManager {
             val array = org.json.JSONArray()
             trackIds.sorted().forEach(array::put)
             FileOutputStream(temp).use { output ->
-                output.write((array.toString() + "\\n").toByteArray(Charsets.UTF_8))
+                output.write((array.toString() + "\n").toByteArray(Charsets.UTF_8))
                 output.fd.sync()
             }
             if (!temp.renameTo(file)) {
