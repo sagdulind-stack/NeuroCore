@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: neurocore-feature-validation
+  cancel-in-progress: true
+
 jobs:
   native-tests:
     runs-on: ubuntu-latest
