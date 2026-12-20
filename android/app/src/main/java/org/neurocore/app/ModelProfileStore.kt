@@ -95,15 +95,13 @@ object ModelProfileStore {
 
         val modelsRoot = File(context.filesDir, "models").canonicalFile
         val modelRoot = File(modelsRoot, modelId).canonicalFile
-        if (modelRoot.parentFile != modelsRoot || !modelRoot.exists()) {
-            if (modelRoot.exists()) return false
-        } else if (!modelRoot.deleteRecursively()) {
-            return false
-        }
+        if (modelRoot.parentFile != modelsRoot) return false
 
         val updated = current.filterNot { it.id == modelId }
-        if (!saveProfiles(context, updated)) {
-            // Keep the profile visible if metadata could not be committed.
+        if (!saveProfiles(context, updated)) return false
+
+        if (modelRoot.exists() && !modelRoot.deleteRecursively()) {
+            saveProfiles(context, current)
             return false
         }
 
