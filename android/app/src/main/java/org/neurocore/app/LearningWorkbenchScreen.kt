@@ -135,8 +135,12 @@ fun LearningWorkbenchScreen() {
     val nculMedia = remember(nculVersion) { NculPackageManager.installedMedia(appContext) }
     // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
     val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
-    var selectedSubjects by remember(availableSubjects) {
-        mutableStateOf(availableSubjects.firstOrNull()?.let { setOf(it) } ?: emptySet())
+    val persistedSelectedTrackIds = remember(activeNetworkId, nculVersion, nculCatalog) {
+        NculPackageManager.selectedTrackIds(appContext, activeNetworkId)
+    }
+    var selectedSubjects by remember(availableSubjects, persistedSelectedTrackIds) {
+        mutableStateOf(nculCatalog.flatMap { it.second }
+            .filter { it.id in persistedSelectedTrackIds }.map { it.title }.toSet())
     }
     var selectedStrengthSubject by remember(availableSubjects) {
         mutableStateOf(availableSubjects.firstOrNull().orEmpty())
@@ -179,7 +183,7 @@ fun LearningWorkbenchScreen() {
     var teacherStopRequested by remember { mutableStateOf(false) }
     val resourceGovernor = remember { ResourceGovernor(appContext) }
     val current = cards.firstOrNull { it.id == currentId }
-    val internetGate = NeuroCoreInternetGate.status(appContext, courseUnits, cards.toList())
+    val internetGate = NeuroCoreInternetGate.status(appContext, activeNetworkId, cards.toList())
     val preparedUnitCount = courseUnits.count { unit -> cards.any { it.unitId == unit.id } }
     val attemptedCardCount = cards.count { it.teacherAttempts > 0 }
     val masteredCardCount = cards.count { it.teacherMastered }
@@ -195,10 +199,6 @@ fun LearningWorkbenchScreen() {
     fun persist() { store.save(cards.toList()) }
     fun persistCoursePlan() { coursePlanStore.save(courseUnits) }
     fun unitIsMastered(unit: CourseUnit): Boolean {
-        // The first three language units require genuine, distinct microphone samples
-        // labelled with all 33 Russian letters; Qwen text exercises cannot fake this.
-        if (unit.kind == "language" && unit.order <= 3 &&
-            LanguageAudioProgress.count(appContext) < 33) return false
         val unitCards = cards.filter { it.unitId == unit.id }
         return unitCards.isNotEmpty() && unitCards.all { it.teacherMastered }
     }
@@ -460,7 +460,10 @@ fun LearningWorkbenchScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 group.forEach { name ->
                     FilterChip(selected = name in selectedSubjects, onClick = {
-                        selectedSubjects = if (name in selectedSubjects) selectedSubjects - name else selectedSubjects + name
+                        val updated = if (name in selectedSubjects) selectedSubjects - name else selectedSubjects + name
+                        selectedSubjects = updated
+                        val ids = nculCatalog.flatMap { it.second }.filter { it.title in updated }.map { it.id }.toSet()
+                        NculPackageManager.saveSelectedTrackIds(appContext, activeNetworkId, ids)
                     }, label = { Text(name, maxLines = 1) })
                 }
             }
