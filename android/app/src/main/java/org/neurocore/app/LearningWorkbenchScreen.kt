@@ -114,6 +114,9 @@ fun LearningWorkbenchScreen() {
             else "Модель остановлена. Обучение не запустит её автоматически."
         teacherManager.refresh()
     }
+    LaunchedEffect(activeNetworkId) {
+        teacherManager.activateProfile(activeNetworkId)
+    }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
     val nculCatalog = remember { NculPackageManager.installedCatalog(appContext) }
     val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
