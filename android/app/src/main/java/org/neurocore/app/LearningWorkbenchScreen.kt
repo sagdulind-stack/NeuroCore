@@ -489,7 +489,7 @@ fun LearningWorkbenchScreen() {
                                     VideoView(viewContext).apply {
                                         setVideoURI(Uri.fromFile(java.io.File(mediaPath)))
                                         setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
-                                        setOnPreparedListener { player -> player.isLooping = true }
+                                        setOnPreparedListener { player -> player.isLooping = true; start() }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().height(220.dp)
