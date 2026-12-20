@@ -246,7 +246,7 @@ object NculPackageManager {
                         if (entry.isDirectory) { zip.closeEntry(); continue }
                         entryCount++
                         require(entryCount <= 500) { "В архиве слишком много файлов." }
-                        val name = entry.name.replace('\\\\', '/')
+                        val name = entry.name.replace('\\', '/')
                         require(!name.startsWith("/") && !name.contains(":") &&
                             name.split('/').none { it.isBlank() || it == "." || it == ".." }) {
                             "В архиве обнаружен небезопасный путь: $name"
