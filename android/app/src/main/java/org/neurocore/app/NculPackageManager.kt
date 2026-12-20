@@ -123,6 +123,38 @@ object NculPackageManager {
         }
     }
 
+    fun selectedTrackIds(context: Context, networkId: String): Set<String> {
+        val safeNetwork = networkId.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        val file = File(context.filesDir, "ncul/selected-tracks/$safeNetwork.json")
+        return runCatching {
+            val array = org.json.JSONArray(file.readText(Charsets.UTF_8))
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    fun saveSelectedTrackIds(context: Context, networkId: String, trackIds: Set<String>): Boolean {
+        val validIds = installedCatalog(context).flatMap { it.second }.map { it.id }.toSet()
+        if (trackIds.any { it !in validIds }) return false
+        val safeNetwork = networkId.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        return runCatching {
+            val directory = File(context.filesDir, "ncul/selected-tracks")
+            check(directory.mkdirs() || directory.isDirectory)
+            val file = File(directory, "$safeNetwork.json")
+            val temp = File(directory, "$safeNetwork.tmp")
+            val array = org.json.JSONArray()
+            trackIds.sorted().forEach(array::put)
+            FileOutputStream(temp).use { output ->
+                output.write((array.toString() + "\\n").toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            if (!temp.renameTo(file)) {
+                temp.copyTo(file, overwrite = true)
+                temp.delete()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     fun installedLearningProfiles(context: Context): List<LearningProfile> {
         return try {
             val profiles = installedCurriculum(context)
