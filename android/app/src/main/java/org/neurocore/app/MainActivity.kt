@@ -60,22 +60,14 @@ class MainActivity : ComponentActivity() {
     private var engineStatus by mutableStateOf("")
     private var backupStatus by mutableStateOf("")
     private var cameraEnabled by mutableStateOf(false)
-    private var selfSpeechEnabled by mutableStateOf(false)
     private var cameraStatus by mutableStateOf("Камера выключена; изображения не сохраняются.")
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraPreview: Preview? = null
     private var cameraPreviewView: PreviewView? = null
     private var cameraExecutor: ExecutorService? = null
-    private var permissionRequestedForTraining = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val wasTrainingRequest = permissionRequestedForTraining
-        permissionRequestedForTraining = false
-        if (granted && !wasTrainingRequest) {
-            startWithMicrophone()
-        } else if (!granted) {
-            micEnabled = false
-        }
+        if (granted) startWithMicrophone() else micEnabled = false
     }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -289,14 +281,6 @@ class MainActivity : ComponentActivity() {
                             " · оценка энергии за сеанс: " + String.format("%.3f мВт·ч", estimatedEnergyMwh) +
                             " · температура батареи: $temperature · тепловой статус: $thermal" +
                             " · задержки ядра: " + NeuroCoreBridge.timingSummary()
-                    }
-                }
-                LaunchedEffect(selectedTab) {
-                    if (selectedTab != 2 && trainingRecordingHeld) {
-                        trainingRecordingHeld = false
-                        trainingCapturePending = false
-                        NeuroCoreBridge.setPushToTalkCapture(false)
-                        stopMic()
                     }
                 }
                 ModalNavigationDrawer(
