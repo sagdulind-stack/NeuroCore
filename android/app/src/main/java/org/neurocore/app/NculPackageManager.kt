@@ -12,7 +12,7 @@ import java.util.zip.ZipInputStream
 /** Verifies and stages a user-selected NCUL ZIP without executing package code. */
 object NculPackageManager {
     data class InstallResult(val success: Boolean, val message: String, val version: String? = null)
-    private const val MAX_PACKAGE_BYTES = 32L * 1024L * 1024L
+    private const val MAX_PACKAGE_BYTES = 2L * 1024L * 1024L * 1024L
     private const val MAX_MANIFEST_BYTES = 128L * 1024L
     private const val MAX_CURRICULUM_BYTES = 16L * 1024L * 1024L
 
@@ -113,6 +113,36 @@ object NculPackageManager {
                 it.optString("model_id") == descriptor.optString("id") &&
                     it.optString("purpose") == "select_next_pedagogical_action_only"
             }
+        } catch (_: Exception) { null }
+    }
+
+    /** Model weights are data assets; loading requires a compatible, trusted runtime adapter. */
+    fun installedModelAssets(context: Context): List<JSONObject> {
+        return try {
+            val version = installedVersion(context) ?: return emptyList()
+            val root = File(context.filesDir, "ncul/versions/$version")
+            val manifest = JSONObject(File(root, "program.json").readText(Charsets.UTF_8))
+            val items = manifest.optJSONArray("model_assets") ?: return emptyList()
+            (0 until items.length()).mapNotNull { index ->
+                val item = items.optJSONObject(index) ?: return@mapNotNull null
+                val relative = item.optString("path")
+                if (!relative.startsWith("models/") || relative.contains("..")) return@mapNotNull null
+                val file = File(root, relative)
+                if (!file.isFile || !file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())) return@mapNotNull null
+                if (!sha256(file).equals(item.optString("sha256"), true)) return@mapNotNull null
+                JSONObject(item.toString())
+                    .put("absolute_path", file.absolutePath)
+                    .put("runtime_status", "requires_compatible_adapter")
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    /** Package-declared delivery mode; absent metadata defaults to text-first for compatibility. */
+    fun learningMode(context: Context, trackId: String): JSONObject? {
+        return try {
+            val track = installedCatalog(context).flatMap { it.second }.firstOrNull { it.id == trackId } ?: return null
+            track.raw.optJSONObject("learning_mode")?.let { JSONObject(it.toString()) }
+                ?: JSONObject().put("strategy", "text_first").put("initial_mode", "text")
         } catch (_: Exception) { null }
     }
 
@@ -256,14 +286,17 @@ object NculPackageManager {
                         val isRootFile = name == "program.json" || name == "curriculum.json"
                         val isMedia = name.startsWith("media/")
                         val isTeacher = name.startsWith("teacher_model/")
-                        require(isRootFile || isMedia || isTeacher) {
+                        val isModel = name.startsWith("models/")
+                        val isDataset = name.startsWith("datasets/")
+                        val isResource = name.startsWith("resources/")
+                        require(isRootFile || isMedia || isTeacher || isModel || isDataset || isResource) {
                             "Неизвестный тип файла в NCUL: $name"
                         }
                         require(seen.add(name)) { "В архиве повторяется файл $name." }
                         val limit = when (name) {
                             "program.json" -> MAX_MANIFEST_BYTES
                             "curriculum.json" -> MAX_CURRICULUM_BYTES
-                            else -> 12L * 1024L * 1024L
+                            else -> 1536L * 1024L * 1024L
                         }
                         val target = File(staging, name)
                         val canonicalRoot = staging.canonicalFile
@@ -323,7 +356,7 @@ object NculPackageManager {
                     "Недопустимый путь медиафайла: $relativePath"
                 }
                 require(declaredPaths.add(relativePath)) { "Медиафайл объявлен повторно: $relativePath" }
-                require(item.optString("media_type") in setOf("image/jpeg", "image/png", "image/webp", "video/mp4")) {
+                require(item.optString("media_type") in setOf("image/jpeg", "image/png", "image/webp", "video/mp4", "audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4")) {
                     "Неподдерживаемый тип медиафайла: $relativePath"
                 }
                 val asset = File(staging, relativePath)
@@ -340,6 +373,53 @@ object NculPackageManager {
             val packedMediaPaths = seen.filter { it.startsWith("media/") }.toSet()
             require(packedMediaPaths == declaredPaths) {
                 "Список медиафайлов в манифесте не совпадает с содержимым архива."
+            }
+
+            val modelAssets = manifest.optJSONArray("model_assets") ?: org.json.JSONArray()
+            require(modelAssets.length() <= 100) { "В пакете слишком много моделей." }
+            val declaredModelPaths = mutableSetOf<String>()
+            for (i in 0 until modelAssets.length()) {
+                val item = modelAssets.optJSONObject(i) ?: throw IllegalArgumentException("Некорректное описание модели.")
+                val relativePath = item.optString("path")
+                require(relativePath.startsWith("models/") && !relativePath.contains("..") &&
+                    relativePath.split('/').none { it.isBlank() }) { "Недопустимый путь модели: $relativePath" }
+                require(declaredModelPaths.add(relativePath)) { "Модель объявлена повторно: $relativePath" }
+                require(item.optString("format") in setOf("gguf", "onnx", "tflite", "safetensors", "pytorch", "binary", "unknown")) {
+                    "Неизвестный формат модели: $relativePath"
+                }
+                val asset = File(staging, relativePath)
+                require(asset.isFile && asset.canonicalFile.toPath().startsWith(staging.canonicalFile.toPath())) {
+                    "В пакете отсутствует модель $relativePath."
+                }
+                require(item.optString("sha256").equals(sha256(asset), true) && item.optLong("size", -1L) == asset.length()) {
+                    "Контрольная сумма или размер модели $relativePath не совпадает."
+                }
+            }
+            require(seen.filter { it.startsWith("models/") }.toSet() == declaredModelPaths) {
+                "Список моделей в манифесте не совпадает с содержимым архива."
+            }
+
+            val resourceAssets = manifest.optJSONArray("resource_files") ?: org.json.JSONArray()
+            require(resourceAssets.length() <= 500) { "В пакете слишком много дополнительных ресурсов." }
+            val declaredResourcePaths = mutableSetOf<String>()
+            for (i in 0 until resourceAssets.length()) {
+                val item = resourceAssets.optJSONObject(i) ?: throw IllegalArgumentException("Некорректное описание ресурса.")
+                val relativePath = item.optString("path")
+                require((relativePath.startsWith("datasets/") || relativePath.startsWith("resources/") ||
+                    relativePath.startsWith("teacher_model/")) && !relativePath.contains("..")) {
+                    "Недопустимый путь ресурса: $relativePath"
+                }
+                require(declaredResourcePaths.add(relativePath)) { "Ресурс объявлен повторно: $relativePath" }
+                val asset = File(staging, relativePath)
+                require(asset.isFile && asset.canonicalFile.toPath().startsWith(staging.canonicalFile.toPath()) &&
+                    item.optString("sha256").equals(sha256(asset), true) &&
+                    item.optLong("size", -1L) == asset.length()) {
+                    "Ресурс отсутствует или повреждён: $relativePath"
+                }
+            }
+            require(seen.filter { it.startsWith("datasets/") || it.startsWith("resources/") }.toSet()
+                .plus(seen.filter { it.startsWith("teacher_model/") }.toSet()) == declaredResourcePaths) {
+                "Список дополнительных ресурсов не совпадает с содержимым архива."
             }
 
             val teacher = manifest.optJSONObject("teacher_model")

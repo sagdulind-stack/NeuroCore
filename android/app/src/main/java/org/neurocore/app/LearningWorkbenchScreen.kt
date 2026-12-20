@@ -1,13 +1,11 @@
 package org.neurocore.app
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.graphics.BitmapFactory
 import android.widget.ImageView
 import android.widget.VideoView
 import android.widget.MediaController
-import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -102,38 +100,30 @@ fun LearningWorkbenchScreen() {
     var courseUnits by remember { mutableStateOf(coursePlanStore.load()) }
     val teacherManager = remember { OfflineTeacherModelManager.get(appContext) }
     val teacherState by teacherManager.state.collectAsState()
-    var brainReady by remember { mutableStateOf(false) }
-    var brainStatus by remember { mutableStateOf("Запускаю основной импульсный мозг…") }
+    var brainReady by remember { mutableStateOf(NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning) }
+    var brainStatus by remember {
+        mutableStateOf(
+            if (BrainService.currentBrainRunning) "Выбранная модель запущена."
+            else "Мозг остановлен. Запусти именно эту модель на главном экране, когда будешь готов обучать её."
+        )
+    }
     LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.IO) {
-            if (!NeuroCoreBridge.isLoaded()) return@withContext false
-            if (!BrainService.currentBrainRunning) {
-                val started = runCatching {
-                    ContextCompat.startForegroundService(
-                        context,
-                        Intent(context, BrainService::class.java).setAction(BrainService.START_BRAIN)
-                    )
-                }.isSuccess
-                if (!started) return@withContext false
-                var waitCount = 0
-                while (!BrainService.currentBrainRunning && waitCount < 100) {
-                    Thread.sleep(100)
-                    waitCount++
-                }
-            }
-            BrainService.currentBrainRunning
-        }
-        brainReady = loaded
-        brainStatus = if (loaded) "Основной импульсный мозг запущен и подключён к общей памяти."
-            else "Основной NeuroCore не запустился. Обучение недоступно; проверь запуск мозга и состояние его памяти."
+        // Opening the learning tab must never start a neural model implicitly.
+        brainReady = NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning
+        brainStatus = if (brainReady) "Выбранная модель запущена и готова к обучению."
+            else "Модель остановлена. Обучение не запустит её автоматически."
         teacherManager.refresh()
+    }
+    val activeNetworkId = ModelProfileStore.activeId(appContext)
+    LaunchedEffect(activeNetworkId) {
+        teacherManager.activateProfile(activeNetworkId)
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
     val nculCatalog = remember { NculPackageManager.installedCatalog(appContext) }
     val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
     val nculMedia = remember(nculVersion) { NculPackageManager.installedMedia(appContext) }
-    val activeNetworkId = ModelProfileStore.activeId(appContext)
+    val nculModels = remember(nculVersion) { NculPackageManager.installedModelAssets(appContext) }
     // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
     val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
     val persistedSelectedTrackIds = remember(activeNetworkId, nculVersion, nculCatalog) {
@@ -215,8 +205,19 @@ fun LearningWorkbenchScreen() {
     suspend fun teachSequence(prompt: String, response: String): Boolean =
         withContext(Dispatchers.IO) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) return@withContext false
-            val trained = NeuroCoreBridge.teachTextSequence(prompt, response) > 0
-            trained && BrainStateStore.save(appContext)
+            // The Python teacher synthesizes the lesson to PCM. PCM is injected
+            // directly into the native auditory pathway; it is never played or
+            // captured from the physical microphone.
+            val delivered = NeuroCoreTeacherAudioClient.speakAndTeach(
+                appContext,
+                (prompt + ". " + response).take(1600),
+                response.take(256)
+            )
+            if (!delivered) {
+                teacherProgress = "Python TTS relay недоступен или не удалось получить слуховые импульсы. Запусти Python-передатчик в Termux; карточка не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+            }
+            delivered
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {
@@ -558,12 +559,53 @@ fun LearningWorkbenchScreen() {
             Text("В установленной версии NCUL пока нет мультимедийных примеров. Они появятся после установки пакета с файлами media/.", style = MaterialTheme.typography.bodySmall)
         }
 
+        if (nculModels.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Модели и расширения NCUL", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Файлы моделей проверены по размеру и SHA-256. NeuroCore показывает их каталог; запуск каждой модели требует совместимого адаптера и проверки ресурсов устройства.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    nculModels.forEach { model ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(model.optString("name").ifBlank { model.optString("id") }, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Формат: ${model.optString("format", "unknown")} · Назначение: ${model.optString("role", "не указано")}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                "Состояние: файл установлен; проверка совместимого runtime ещё требуется.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         selectedTrackDetails?.let { track ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
                     Text(track.title, style = MaterialTheme.typography.titleSmall)
                     if (track.description.isNotBlank()) Text(track.description, style = MaterialTheme.typography.bodySmall)
+                    val learningMode = track.raw.optJSONObject("learning_mode")
+                    val modeStrategy = learningMode?.optString("strategy").orEmpty().ifBlank { "text_first" }
+                    val modeLabel = when (modeStrategy) {
+                        "voice_first" -> "Голосовое обучение сначала"
+                        "multimodal" -> "Комбинированное обучение"
+                        "adaptive" -> "Адаптивное обучение"
+                        else -> "Письменное обучение сначала"
+                    }
+                    Text("Режим предмета: $modeLabel", style = MaterialTheme.typography.labelLarge)
+                    val unlock = learningMode?.optJSONObject("text_unlock")
+                    if (unlock?.optString("policy") == "mastery_gated") {
+                        Text(
+                            "Переход к письменному режиму — только после проверок слуха, связи звуков с буквами, новых примеров и отложенного воспроизведения.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     if (track.levels.isNotEmpty()) {
                         var levelMenuExpanded by remember(selectedNculTrackId) { mutableStateOf(false) }
                         Box {
@@ -658,7 +700,7 @@ fun LearningWorkbenchScreen() {
                 onClick = {
                     val track = selectedTrackDetails
                     if (!teacherState.ready) {
-                        nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Затем вернись сюда и нажми «Обучить»."
+                        nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Также должен работать Python TTS relay в Termux; он передаёт цифровой звук напрямую в слуховой тракт NeuroCore, без микрофона и динамика."
                     } else if (cards.size >= 5000) {
                         nculTrainingStatus = "Достигнут предел локальных учебных карточек. Удали ненужные карточки или освободи место."
                     } else {
@@ -766,11 +808,11 @@ fun LearningWorkbenchScreen() {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Остановить обучение") }
             }
-            if (nculTrainingStatus.isNotBlank()) {
-                Text(nculTrainingStatus, style = MaterialTheme.typography.bodySmall)
+            if (nculTrainingStatus.isNotBlank() || teacherState.trainingProgress.isNotBlank()) {
+                Text(nculTrainingStatus.ifBlank { teacherState.trainingProgress }, style = MaterialTheme.typography.bodySmall)
             }
-            if (teacherProgress.isNotBlank()) {
-                Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
+            if (teacherState.trainingProgress.isNotBlank()) {
+                Text(teacherState.trainingProgress, style = MaterialTheme.typography.bodySmall)
             }
             val trackCards = cards.filter { it.subject == selectedStrengthSubject }
             Text(

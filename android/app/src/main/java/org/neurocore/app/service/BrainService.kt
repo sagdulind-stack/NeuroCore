@@ -131,7 +131,7 @@ class BrainService : Service() {
                         if (!BrainStateStore.save(this, archiveSnapshots = false)) currentBrainError = "Не удалось сохранить контрольную копию мозга."
                         lastSave = now
                     }
-                    try { Thread.sleep(2) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(4) } catch (_: InterruptedException) { break }
                 }
             } catch (error: Exception) {
                 currentBrainError = "Симуляция остановилась: " + (error.message ?: error.javaClass.simpleName)

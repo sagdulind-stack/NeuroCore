@@ -1,0 +1,35 @@
+name: Android and native validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/universal-ncul-extensions]
+    paths:
+      - "android/**"
+      - "core/**"
+      - "tests/**"
+      - "CMakeLists.txt"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/android-pr-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neurocore-android-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Configure native tests
+        run: cmake -S tests -B build/neurocore-tests -DCMAKE_BUILD_TYPE=Release
+      - name: Build native tests
+        run: cmake --build build/neurocore-tests --parallel 2
+      - name: Run native tests
+        run: ctest --test-dir build/neurocore-tests --output-on-failure

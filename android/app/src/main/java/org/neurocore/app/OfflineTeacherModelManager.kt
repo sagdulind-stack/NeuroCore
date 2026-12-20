@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +56,8 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var downloadJob: Job? = null
     private var trainingJob: Job? = null
+    @Volatile private var activeProfileId: String = ModelProfileStore.DEFAULT_ID
+    @Volatile private var trainingOwnerProfileId: String? = null
     @Volatile var trainingStopRequested: Boolean = false
         private set
 
@@ -62,6 +65,8 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     @Synchronized fun launchPersistentTraining(block: suspend CoroutineScope.() -> Unit): Boolean {
         if (trainingJob?.isActive == true) return false
         trainingStopRequested = false
+        val ownerProfile = activeProfileId
+        trainingOwnerProfileId = ownerProfile
         trainingJob = managerScope.launch(Dispatchers.Main, block = {
             mutableState.value = state.value.copy(trainingActive = true, trainingProgress = "Запуск учебной задачи…")
             try {
@@ -69,19 +74,59 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             } finally {
                 mutableState.value = state.value.copy(trainingActive = false)
                 trainingStopRequested = false
+                if (trainingOwnerProfileId == ownerProfile) trainingOwnerProfileId = null
                 trainingJob = null
             }
         })
         return true
     }
 
+    /** Selects the profile whose progress is shown; each model keeps its own status. */
+    fun activateProfile(profileId: String) {
+        val safeId = profileId.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) }
+            ?: ModelProfileStore.DEFAULT_ID
+        activeProfileId = safeId
+        val legacy = if (safeId == ModelProfileStore.DEFAULT_ID)
+            preferences.getString("training_progress", "") ?: "" else ""
+        val saved = preferences.getString("training_progress_$safeId", legacy) ?: ""
+        mutableState.value = state.value.copy(trainingProgress = saved)
+    }
+
     fun setTrainingProgress(message: String) {
-        mutableState.value = state.value.copy(trainingProgress = message.take(500))
+        val safeMessage = message.take(500)
+        // A running lesson belongs to the profile that started it, even if the UI
+        // changes selection before cancellation has fully completed.
+        val ownerProfile = trainingOwnerProfileId ?: activeProfileId
+        preferences.edit()
+            .putString("training_progress_$ownerProfile", safeMessage)
+            .also { if (ownerProfile == ModelProfileStore.DEFAULT_ID) it.putString("training_progress", safeMessage) }
+            .apply()
+        if (ownerProfile == activeProfileId) {
+            mutableState.value = state.value.copy(trainingProgress = safeMessage)
+        }
     }
 
     fun requestTrainingStop() { trainingStopRequested = true }
 
-    private val mutableState = MutableStateFlow(OfflineTeacherDownloadState())
+    /** Stops the app-owned training job before a profile switch and releases the single Qwen runtime. */
+    suspend fun stopTrainingAndUnloadTeacher() {
+        trainingStopRequested = true
+        val activeJob = synchronized(this) { trainingJob }
+        activeJob?.cancelAndJoin()
+        withContext(Dispatchers.IO) { OfflineTeacherRuntime.unload() }
+        mutableState.value = state.value.copy(
+            ready = false,
+            loading = false,
+            trainingActive = false,
+            message = "Qwen остановлен; оперативная память освобождена."
+        )
+    }
+
+    private val mutableState = MutableStateFlow(
+        OfflineTeacherDownloadState(
+            trainingProgress = preferences.getString("training_progress", "") ?: ""
+        )
+    )
     val state: StateFlow<OfflineTeacherDownloadState> = mutableState.asStateFlow()
 
     fun refresh() {
