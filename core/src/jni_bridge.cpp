@@ -886,6 +886,31 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeLatestUtteranceRevision(JNIEnv*,job
  std::lock_guard<std::mutex> lock(gMutex);
  return static_cast<jlong>(gUtteranceRevision);
 }
+
+// Associate the most recently received *audio* with its written label. The audio
+// has already passed through AuditoryEncoder and generated sensory spikes; no
+// transcript or text-derived sensory cue is used here.
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachRecentAudioLabel(JNIEnv* env,jobject,jstring labelValue){
+ const auto label=toUtf8(env,labelValue);
+ if(label.empty()||label.size()>256)return 0;
+ std::lock_guard<std::mutex> lock(gMutex);
+ if(gLastUtteranceCue.empty()||gCurrentUtteranceSegments.empty())return 0;
+ std::vector<neurocore::AcousticPattern> sequence;
+ sequence.reserve(64);
+ for(const auto& segment:gCurrentUtteranceSegments){
+  for(const auto& frame:segment){
+   if(sequence.size()>=64)break;
+   sequence.push_back(frame);
+  }
+  if(sequence.size()>=64)break;
+ }
+ if(sequence.empty())return 0;
+ const auto associationId=gBrain->teachAssociation(label,gLastUtteranceCue);
+ const auto soundId=gLearning.teachSoundSequence(label,label,sequence);
+ if(associationId==0||soundId==0)return 0;
+ return static_cast<jlong>(associationId);
+}
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_neurocore_app_NeuroCoreBridge_nativeTeachVisual(JNIEnv* env,jobject,jstring label,jintArray cueArray){
  auto name=toUtf8(env,label);auto cue=toCue(env,cueArray);if(name.empty()||cue.empty())return 0;

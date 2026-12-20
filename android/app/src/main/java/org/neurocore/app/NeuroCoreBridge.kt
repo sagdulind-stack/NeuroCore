@@ -26,6 +26,7 @@ object NeuroCoreBridge {
     external fun nativeGraphSnapshot(): FloatArray
     external fun nativeGenerateWrittenForm(text: String): ShortArray
     external fun nativeLatestUtteranceRevision(): Long
+    external fun nativeTeachRecentAudioLabel(label: String): Long
     external fun nativeDecodeLatestUtterance(): String
     external fun nativeStep(deltaSeconds: Double)
     external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
@@ -62,6 +63,8 @@ object NeuroCoreBridge {
     fun validateLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeValidateLearning(path) }
     fun generateWrittenForm(text: String): ShortArray = if (loaded && text.isNotBlank()) synchronized(stateLock) { nativeGenerateWrittenForm(text) } else shortArrayOf()
     fun latestUtteranceRevision(): Long = if (loaded) synchronized(stateLock) { nativeLatestUtteranceRevision() } else 0L
+    fun teachRecentAudioLabel(label: String): Long =
+        if (loaded && label.isNotBlank()) synchronized(stateLock) { nativeTeachRecentAudioLabel(label) } else 0L
     fun decodeLatestUtterance(): String = if (loaded) synchronized(stateLock) { nativeDecodeLatestUtterance() } else ""
     fun graphSnapshot(): FloatArray = if (loaded) synchronized(stateLock) { nativeGraphSnapshot() } else floatArrayOf()
     fun timingSummary(): String = if (loaded) synchronized(stateLock) { nativeTimingSnapshot() } else "native timings unavailable"

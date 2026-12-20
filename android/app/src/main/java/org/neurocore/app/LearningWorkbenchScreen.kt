@@ -205,8 +205,14 @@ fun LearningWorkbenchScreen() {
     suspend fun teachSequence(prompt: String, response: String): Boolean =
         withContext(Dispatchers.IO) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) return@withContext false
-            val trained = NeuroCoreBridge.teachTextSequence(prompt, response) > 0
-            trained && BrainStateStore.save(appContext)
+            // The Python teacher synthesizes the lesson to PCM. PCM is injected
+            // directly into the native auditory pathway; it is never played or
+            // captured from the physical microphone.
+            NeuroCoreTeacherAudioClient.speakAndTeach(
+                appContext,
+                (prompt + ". " + response).take(1600),
+                response.take(256)
+            )
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {

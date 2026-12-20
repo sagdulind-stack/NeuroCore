@@ -1,11 +1,37 @@
 # Python teacher runtime
 
-Python hosts the trusted teaching coordinator and pedagogical policy network. It is not a pretrained speech or language model and it does not replace NeuroCore's sensory pathways.
+Python is the audio relay for the on-device Qwen teacher. It receives Qwen-authored
+lesson text over a loopback-only socket, synthesizes Russian speech to PCM with
+`espeak-ng`, and returns the digital samples to NeuroCore. It does not play audio
+through the phone speaker and does not read the phone microphone.
 
-- `neurocore_teacher.py` selects teaching actions, coordinates voice-first lessons, sends structured context to Qwen, and enforces mastery-gated transitions from voice to text.
-- NeuroCore's native audio adapter supplies audio-event/perception results and its speech output adapter handles playback.
-- Qwen creates explanations, examples and exercises. It cannot certify that NeuroCore heard or learned something.
-- Voice-first tracks remain audio-first until unseen examples, delayed recall, multiple speakers and verified stage evaluations pass.
-- Python is not allowed in the per-spike C++ simulation loop.
+## One-time setup in Termux on the Honor phone
 
-The Android application must embed and invoke this trusted module through a managed Python runtime before these functions are available on-device. NCUL packages provide declarative model weights/configuration and content; they do not supply executable Python code.
+```sh
+pkg update
+pkg install python espeak-ng
+cd ~/NeuroCore
+python python/neurocore_teacher_service.py
+```
+
+Keep this local worker running while NeuroCore is doing teacher-led lessons. It binds
+only to `127.0.0.1:38765`; it is not exposed to the LAN. The Android app sends
+Qwen's lesson text to this worker. Returned 16 kHz mono PCM is fed in 20 ms frames
+to the existing C++ `AuditoryEncoder`. The brain receives auditory spikes, then
+associates the resulting sensory cue with the written label and persists both the
+neural graph and LearningCortex through `BrainStateStore`.
+
+If the worker is unavailable, the lesson is not silently taught through the old
+text-to-impulse shortcut: the audio lesson fails and is not marked mastered.
+
+## Files
+
+- `neurocore_teacher.py` contains the Python teaching-policy/coordinator contracts.
+- `neurocore_teacher_service.py` is the PCM speech relay used by the Android app.
+- Qwen remains the lesson-content generator and evaluator in the Android offline
+  teacher runtime. Python does not certify mastery; NeuroCore must still answer
+  independent questions before a card can be marked mastered.
+
+The Python process is outside the Android APK and is currently started separately
+in Termux. Embedding/auto-starting a Python interpreter inside the APK is not
+claimed by this implementation.
