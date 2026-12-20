@@ -24,7 +24,6 @@ class BrainService : Service() {
     @Volatile private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
     private var observationThread: Thread? = null
-    @Volatile private var activeSpeechTrack: AudioTrack? = null
     @Volatile private var serviceDestroyed = false
     private var cpuWakeLock: PowerManager.WakeLock? = null
 
