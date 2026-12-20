@@ -40,7 +40,8 @@ fun ModelProfileDrawerContent(
                         menuForModel = null
                         onProfilesChanged()
                     },
-                    onSelect = { onSelect(profile) })
+                    onSelect = { onSelect(profile) },
+                    onDelete = { pendingDelete = profile })
             }
             groups.forEach { group ->
                 Text(group.name, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp),
@@ -54,7 +55,8 @@ fun ModelProfileDrawerContent(
                             menuForModel = null
                             onProfilesChanged()
                         },
-                        onSelect = { onSelect(profile) })
+                        onSelect = { onSelect(profile) },
+                        onDelete = { pendingDelete = profile })
                 }
             }
         }
@@ -104,6 +106,35 @@ fun ModelProfileDrawerContent(
         )
     }
 
+    pendingDelete?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null; deleteError = "" },
+            title = { Text("Удалить модель «${profile.name}»?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Будут безвозвратно удалены сама модель, её обученная нейронная память, история чата и настройки. Другие модели и их данные не затрагиваются.")
+                    if (deleteError.isNotBlank()) Text(deleteError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = ModelProfileStore.deleteModel(context, profile.id)
+                    if (deleted) {
+                        pendingDelete = null
+                        deleteError = ""
+                        menuForModel = null
+                        onProfilesChanged()
+                    } else {
+                        deleteError = "Не удалось удалить модель. Проверь, что она не активна, и повтори попытку."
+                    }
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null; deleteError = "" }) { Text("Отмена") }
+            }
+        )
+    }
+
     if (showCreateGroup) {
         AlertDialog(
             onDismissRequest = { showCreateGroup = false },
@@ -136,7 +167,8 @@ private fun ModelProfileRow(
     onMenu: () -> Unit,
     onDismissMenu: () -> Unit,
     onMove: (String?) -> Unit,
-    onSelect: () -> Unit
+    onSelect: () -> Unit,
+    onDelete: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         NavigationDrawerItem(
@@ -153,6 +185,13 @@ private fun ModelProfileRow(
                 groups.forEach { group ->
                     DropdownMenuItem(text = { Text("В группу: ${group.name}") },
                         onClick = { onMove(group.id) })
+                }
+                if (profile.id != ModelProfileStore.DEFAULT_ID && profile.id != activeId) {
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Удалить модель", color = MaterialTheme.colorScheme.error) },
+                        onClick = { onDismissMenu(); onDelete() }
+                    )
                 }
             }
         }

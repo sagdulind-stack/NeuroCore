@@ -137,13 +137,12 @@ class MainActivity : ComponentActivity() {
                 Triple("⌘", "Сеть и производительность", 4),
                 Triple("✎", "Обучение рисованию", 6),
                 Triple("◉", "Тело и мир", 7),
-                Triple("▣", "Школьное обучение", 8),
                 Triple("◌", "Ресурсы", 9),
                 Triple("💬", "Чат", 10)
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
+            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "", "Обучение рисованию", "Тело и мир", "Обучить", "Ресурсы", "Чат")
             val switchModel: (ModelProfileStore.Profile) -> Unit = { profile ->
                 if (profile.id == activeModel.id) {
                     uiScope.launch { drawerState.close() }
@@ -295,6 +294,16 @@ class MainActivity : ComponentActivity() {
                                         modelProfiles = ModelProfileStore.profiles(this@MainActivity)
                                         modelGroups = ModelProfileStore.groups(this@MainActivity)
                                     }
+                                )
+                                NavigationDrawerItem(
+                                    icon = { Text("▣") },
+                                    label = { Text("Обучить") },
+                                    selected = selectedTab == 8,
+                                    onClick = {
+                                        selectedTab = 8
+                                        uiScope.launch { drawerState.close() }
+                                    },
+                                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                                 )
                                 HorizontalDivider()
                                 TextButton(
