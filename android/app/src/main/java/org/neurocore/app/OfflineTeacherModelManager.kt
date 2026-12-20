@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,12 +77,32 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     }
 
     fun setTrainingProgress(message: String) {
-        mutableState.value = state.value.copy(trainingProgress = message.take(500))
+        val safeMessage = message.take(500)
+        preferences.edit().putString("training_progress", safeMessage).apply()
+        mutableState.value = state.value.copy(trainingProgress = safeMessage)
     }
 
     fun requestTrainingStop() { trainingStopRequested = true }
 
-    private val mutableState = MutableStateFlow(OfflineTeacherDownloadState())
+    /** Stops the app-owned training job before a profile switch and releases the single Qwen runtime. */
+    suspend fun stopTrainingAndUnloadTeacher() {
+        trainingStopRequested = true
+        val activeJob = synchronized(this) { trainingJob }
+        activeJob?.cancelAndJoin()
+        withContext(Dispatchers.IO) { OfflineTeacherRuntime.unload() }
+        mutableState.value = state.value.copy(
+            ready = false,
+            loading = false,
+            trainingActive = false,
+            message = "Qwen остановлен; оперативная память освобождена."
+        )
+    }
+
+    private val mutableState = MutableStateFlow(
+        OfflineTeacherDownloadState(
+            trainingProgress = preferences.getString("training_progress", "") ?: ""
+        )
+    )
     val state: StateFlow<OfflineTeacherDownloadState> = mutableState.asStateFlow()
 
     fun refresh() {
