@@ -499,15 +499,18 @@ fun LearningWorkbenchScreen() {
                         }
                         var processingMedia by remember(mediaPath) { mutableStateOf(false) }
                         var mediaTrainingStatus by remember(mediaPath) { mutableStateOf("") }
+                        var mediaLabel by remember(mediaPath) { mutableStateOf("") }
+                        var lastVisualTrackId by remember(mediaPath) { mutableLongStateOf(0L) }
                         Button(
                             onClick = {
                                 scope.launch {
                                     processingMedia = true
                                     mediaTrainingStatus = "Передаю визуальные кадры в импульсное ядро…"
                                     try {
-                                        val count = NculVisualMediaTrainer.process(java.io.File(mediaPath), mediaType)
+                                        val result = NculVisualMediaTrainer.process(java.io.File(mediaPath), mediaType)
+                                        lastVisualTrackId = result.lastVisualTrackId
                                         val persisted = withContext(Dispatchers.IO) { BrainStateStore.save(appContext) }
-                                        mediaTrainingStatus = "NeuroCore обработал кадров: $count. " +
+                                        mediaTrainingStatus = "NeuroCore обработал кадров: " + result.frameCount + ". " +
                                             (if (persisted) "Визуальное состояние сохранено." else "Не удалось подтвердить сохранение визуального состояния.") +
                                             " Это обучение низкоуровневым визуальным признакам и движению, а не готовая подпись объекта."
                                     } catch (error: Exception) {
@@ -525,6 +528,28 @@ fun LearningWorkbenchScreen() {
                         if (mediaTrainingStatus.isNotBlank()) {
                             Text(mediaTrainingStatus, style = MaterialTheme.typography.bodySmall)
                         }
+                        OutlinedTextField(
+                            value = mediaLabel,
+                            onValueChange = { mediaLabel = it },
+                            label = { Text("Подпись для последнего визуального образца") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val id = NeuroCoreBridge.teachVisualRegion(mediaLabel.trim(), lastVisualTrackId)
+                                scope.launch {
+                                    val saved = id > 0L && withContext(Dispatchers.IO) { BrainStateStore.save(appContext) }
+                                    mediaTrainingStatus = if (saved) {
+                                        "Визуальный образец сохранён с подписью «" + mediaLabel.trim() + "»."
+                                    } else {
+                                        "Не удалось связать подпись с последним визуальным образом. Сначала обработай изображение или видео и проверь, что образец был зафиксирован."
+                                    }
+                                }
+                            },
+                            enabled = mediaLabel.isNotBlank() && lastVisualTrackId > 0L && !processingMedia,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Сохранить подпись визуального образца") }
                     }
                 }
             }
