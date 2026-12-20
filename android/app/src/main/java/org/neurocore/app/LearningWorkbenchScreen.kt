@@ -509,7 +509,7 @@ fun LearningWorkbenchScreen() {
                     Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
                     Text(track.title, style = MaterialTheme.typography.titleSmall)
                     if (track.description.isNotBlank()) Text(track.description, style = MaterialTheme.typography.bodySmall)
-                    fun showArray(key: String, heading: String) {
+                    @Composable fun showArray(key: String, heading: String) {
                         val array = track.raw.optJSONArray(key) ?: return
                         if (array.length() == 0) return
                         Text(heading, style = MaterialTheme.typography.labelLarge)
