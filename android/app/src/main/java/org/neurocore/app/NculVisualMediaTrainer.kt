@@ -28,7 +28,7 @@ object NculVisualMediaTrainer {
             "video/mp4" -> processVideo(file)
             else -> throw IllegalArgumentException("Формат $mediaType пока не поддерживается.")
         }
-        val regionTrackId = Regex("track=(\\\\d+)").find(NeuroCoreBridge.visualRegionSummary())
+        val regionTrackId = Regex("track=(\\d+)").find(NeuroCoreBridge.visualRegionSummary())
             ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
         Result(frameCount, regionTrackId)
     }
