@@ -497,6 +497,31 @@ fun LearningWorkbenchScreen() {
                         } else {
                             Text("Формат пока не поддерживается этим просмотрщиком: $mediaType")
                         }
+                        var processingMedia by remember(mediaPath) { mutableStateOf(false) }
+                        var mediaTrainingStatus by remember(mediaPath) { mutableStateOf("") }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    processingMedia = true
+                                    mediaTrainingStatus = "Передаю визуальные кадры в импульсное ядро…"
+                                    try {
+                                        val count = NculVisualMediaTrainer.process(java.io.File(mediaPath), mediaType)
+                                        mediaTrainingStatus = "NeuroCore обработал кадров: $count. Это обучение низкоуровневым визуальным признакам и движению, а не готовая подпись объекта."
+                                    } catch (error: Exception) {
+                                        mediaTrainingStatus = "Не удалось обработать материал: " + (error.message ?: "ошибка декодирования")
+                                    } finally {
+                                        processingMedia = false
+                                    }
+                                }
+                            },
+                            enabled = !processingMedia,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (processingMedia) "Обработка…" else "Показать материал NeuroCore и обучить зрение")
+                        }
+                        if (mediaTrainingStatus.isNotBlank()) {
+                            Text(mediaTrainingStatus, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
