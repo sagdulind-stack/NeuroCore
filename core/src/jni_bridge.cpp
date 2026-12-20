@@ -897,7 +897,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeObserveVisualFrame(JNIEnv*,jobject)
  if(gCurrentVisualDescriptor.empty()||gVisualFrameRevision==gLastObservedVisualFrameRevision)return 0;
  const auto now=std::chrono::duration_cast<std::chrono::milliseconds>(
   std::chrono::steady_clock::now().time_since_epoch()).count();
- if(now-gLastVisualObservationMs<1500)return 0;
+ if(now-gLastVisualObservationMs<200)return 0;
  gLastVisualObservationMs=now;
  gLastObservedVisualFrameRevision=gVisualFrameRevision;
  double energy=0.0;
