@@ -133,6 +133,7 @@ fun LearningWorkbenchScreen() {
     val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
     val nculMedia = remember(nculVersion) { NculPackageManager.installedMedia(appContext) }
+    val activeNetworkId = ModelProfileStore.activeId(appContext)
     // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
     val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
     val persistedSelectedTrackIds = remember(activeNetworkId, nculVersion, nculCatalog) {
@@ -145,7 +146,6 @@ fun LearningWorkbenchScreen() {
     var selectedStrengthSubject by remember(availableSubjects) {
         mutableStateOf(availableSubjects.firstOrNull().orEmpty())
     }
-    val activeNetworkId = ModelProfileStore.activeId(appContext)
     val selectedNculTrackId = nculCatalog.flatMap { it.second }
         .firstOrNull { it.title == selectedStrengthSubject }?.id.orEmpty()
     var selectedNculProfileId by remember(activeNetworkId, selectedStrengthSubject, nculVersion, nculProfiles) {
@@ -155,6 +155,11 @@ fun LearningWorkbenchScreen() {
             }?.takeIf { id -> nculProfiles.any { it.id == id } }
                 ?: nculProfiles.firstOrNull()?.id.orEmpty()
         )
+    }
+    LaunchedEffect(activeNetworkId, selectedNculTrackId, selectedNculProfileId) {
+        if (selectedNculTrackId.isNotBlank() && selectedNculProfileId.isNotBlank()) {
+            NculPackageManager.saveLearningProfile(appContext, activeNetworkId, selectedNculTrackId, selectedNculProfileId)
+        }
     }
     var strengthMenuExpanded by remember { mutableStateOf(false) }
     var nculProfileMenuExpanded by remember { mutableStateOf(false) }
