@@ -676,7 +676,7 @@ fun LearningWorkbenchScreen() {
                             append(profileInstruction)
                         }
                         val unit = courseUnits.firstOrNull {
-                            it.subject == track.title && it.title == chosenTopic && it.stage == selectedNculLevel
+                            it.subject == track.title && it.title == chosenTopic && it.stage == selectedNculLevel.ifBlank { "NCUL" }
                         } ?: CourseUnit(
                             subject = track.title,
                             title = chosenTopic,
