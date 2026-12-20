@@ -665,9 +665,9 @@ fun LearningWorkbenchScreen() {
                         teacherStopRequested = false
                         val chosenProfile = nculProfiles.firstOrNull { it.id == selectedNculProfileId }
                         val profileInstruction = chosenProfile?.let {
-                            "Глубина обучения: \${it.title}; охват: \${it.coverage}; примеров на цель: \${it.examplesPerObjective}; " +
-                                "вариантов практики: \${it.practiceVariants}; независимых проверок: \${it.independentChecks}; " +
-                                "отложенных проверок: \${it.delayedRecallChecks}; новых примеров: \${it.unseenExamples}."
+                            "Глубина обучения: ${it.title}; охват: ${it.coverage}; примеров на цель: ${it.examplesPerObjective}; " +
+                                "вариантов практики: ${it.practiceVariants}; независимых проверок: ${it.independentChecks}; " +
+                                "отложенных проверок: ${it.delayedRecallChecks}; новых примеров: ${it.unseenExamples}."
                         }.orEmpty()
                         val objectives = buildString {
                             if (track.description.isNotBlank()) append(track.description).append(' ')
@@ -691,7 +691,7 @@ fun LearningWorkbenchScreen() {
                         }
                         val launched = teacherManager.launchPersistentTraining {
                             try {
-                                teacherProgress = "Qwen готовит урок по предмету «\${track.title}», тема «$chosenTopic»…"
+                                teacherProgress = "Qwen готовит урок по предмету «${track.title}», тема «$chosenTopic»…"
                                 teacherManager.setTrainingProgress(teacherProgress)
                                 val raw = teacherManager.generateUnitLesson(unit)
                                 val first = raw.indexOf('{')
@@ -724,7 +724,7 @@ fun LearningWorkbenchScreen() {
                                     acceptedCards = generated.take((5000 - cards.size).coerceAtLeast(0))
                                     cards.addAll(acceptedCards)
                                     persist()
-                                    nculTrainingStatus = "Подготовлено карточек: \${acceptedCards.size}. NeuroCore начинает обучение и проверку."
+                                    nculTrainingStatus = "Подготовлено карточек: ${acceptedCards.size}. NeuroCore начинает обучение и проверку."
                                 }
                                 for (card in acceptedCards) {
                                     if (teacherStopRequested || teacherManager.trainingStopRequested) break
@@ -739,7 +739,7 @@ fun LearningWorkbenchScreen() {
                                 teacherManager.setTrainingProgress(teacherProgress)
                                 nculTrainingStatus = teacherProgress
                             } catch (error: Exception) {
-                                nculTrainingStatus = "Не удалось запустить обучение: \${error.message ?: "ошибка подготовки урока"}"
+                                nculTrainingStatus = "Не удалось запустить обучение: ${error.message ?: "ошибка подготовки урока"}"
                                 teacherManager.setTrainingProgress(nculTrainingStatus)
                             }
                         }
@@ -774,14 +774,14 @@ fun LearningWorkbenchScreen() {
             }
             val trackCards = cards.filter { it.subject == selectedStrengthSubject }
             Text(
-                "Материал выбранного предмета: \${trackCards.size} · освоено: \${trackCards.count { it.teacherMastered }}",
+                "Материал выбранного предмета: ${trackCards.size} · освоено: ${trackCards.count { it.teacherMastered }}",
                 style = MaterialTheme.typography.bodySmall
             )
             trackCards.takeLast(20).forEach { card ->
                 ListItem(
                     headlineContent = { Text(card.topic.ifBlank { card.question }, maxLines = 2) },
                     supportingContent = {
-                        Text(if (card.teacherMastered) "Освоено" else "В процессе · проверок: \${card.teacherAttempts}")
+                        Text(if (card.teacherMastered) "Освоено" else "В процессе · проверок: ${card.teacherAttempts}")
                     }
                 )
             }
