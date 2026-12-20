@@ -699,7 +699,11 @@ fun LearningWorkbenchScreen() {
                 enabled = brainReady && !teacherBusy && chosenTopic.isNotBlank(),
                 onClick = {
                     val track = selectedTrackDetails
-                    if (!teacherState.ready) {
+                    val learningStrategy = track.raw.optJSONObject("learning_mode")
+                        ?.optString("strategy").orEmpty().ifBlank { "text_first" }
+                    if (learningStrategy == "voice_first") {
+                        nculTrainingStatus = "Этот предмет требует голосового Python-учителя. Текстовый урок Qwen не будет подменять слуховое обучение. Голосовой runtime ещё подключается."
+                    } else if (!teacherState.ready) {
                         nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Затем вернись сюда и нажми «Обучить»."
                     } else if (cards.size >= 5000) {
                         nculTrainingStatus = "Достигнут предел локальных учебных карточек. Удали ненужные карточки или освободи место."
