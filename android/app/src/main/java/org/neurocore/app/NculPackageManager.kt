@@ -26,6 +26,7 @@ object NculPackageManager {
         val description: String,
         val objectives: List<String>,
         val stages: List<String>,
+        val levels: List<String>,
         val topics: List<String>,
         val raw: JSONObject
     )
@@ -86,6 +87,7 @@ object NculPackageManager {
                         description = track.optString("description"),
                         objectives = strings("objectives"),
                         stages = stages,
+                        levels = strings("levels"),
                         topics = strings("topics"),
                         raw = JSONObject(track.toString())
                     )
@@ -297,7 +299,7 @@ object NculPackageManager {
                 "Это не пакет NeuroCore Universal Learning."
             }
             val version = manifest.optString("version")
-            require(version.matches(Regex("[0-9]+\\\\.[0-9]+\\\\.[0-9]+"))) { "Некорректная версия программы." }
+            require(version.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+"""))) { "Некорректная версия программы." }
             val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName
                 .orEmpty().substringBefore('-')
             require(compareVersion(appVersion, manifest.optString("minimum_app_version")) >= 0) {
