@@ -154,6 +154,6 @@ class VoiceLessonCoordinator:
 def select_learning_mode(track: Mapping[str, Any],
                          evidence: MasteryEvidence) -> str:
     mode = LearningMode.from_track(track)
-    if mode.strategy == "voice_first" and not VoiceLessonCoordinator.text_mode_unlocked(mode, evidence):
-        return "voice"
+    if mode.strategy == "voice_first":
+        return "text" if VoiceLessonCoordinator.text_mode_unlocked(mode, evidence) else "voice"
     return mode.initial_mode if mode.initial_mode in {"voice", "text", "multimodal"} else "text"
