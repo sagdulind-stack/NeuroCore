@@ -84,3 +84,12 @@ A GitHub Actions workflow builds the Android debug APK on pushes to `main` and o
 The Android Resources screen can connect folders exposed by Android's Storage Access Framework for Google Drive, Yandex Disk, and Microsoft OneDrive. Multiple providers can be selected and the active model profile can be streamed into a separate archive on each connected provider. The archive contains a SHA-256 manifest for every included file. Local model data is never removed by cloud backup.
 
 This is currently a cloud backup/replication feature, not a mounted system disk or transparent remote shard store. Providers must expose a writable document-tree picker on the device; native OAuth integrations, automatic tiered offloading, remote random-access reads, and cloud restore are not yet implemented. Provider transfer speed and limits apply.
+
+
+## NCUL 1.4.2 and visual learning
+
+The learning screen reads subjects and lesson structure from the installed NCUL package. Package-owned PNG/JPEG/WebP images and MP4 videos are integrity-checked during installation. The visual-learning screen can feed still images and sampled video frames through the same visual encoder used by the CameraX camera path; users can optionally label detected visual regions. Existing camera controls remain available.
+
+The standalone auditory-training and self-pronunciation features have been removed. The microphone remains available only for explicit voice-chat sessions; old background microphone state is stopped rather than restored after an app update.
+
+The NCUL package is published separately from the APK. Current feature-test package: [NCUL 1.4.2](https://github.com/sagdulind-stack/NeuroCore-LearningPrograms/releases/tag/ncul-v1.4.2-feature).
