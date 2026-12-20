@@ -114,6 +114,7 @@ fun LearningWorkbenchScreen() {
             else "Модель остановлена. Обучение не запустит её автоматически."
         teacherManager.refresh()
     }
+    val activeNetworkId = ModelProfileStore.activeId(appContext)
     LaunchedEffect(activeNetworkId) {
         teacherManager.activateProfile(activeNetworkId)
     }
@@ -123,7 +124,6 @@ fun LearningWorkbenchScreen() {
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
     val nculMedia = remember(nculVersion) { NculPackageManager.installedMedia(appContext) }
     val nculModels = remember(nculVersion) { NculPackageManager.installedModelAssets(appContext) }
-    val activeNetworkId = ModelProfileStore.activeId(appContext)
     // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
     val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
     val persistedSelectedTrackIds = remember(activeNetworkId, nculVersion, nculCatalog) {
