@@ -366,7 +366,7 @@ object NculPackageManager {
             val pointer = File(root, "current-version.txt")
             val tempPointer = File(root, "current-version.tmp")
             FileOutputStream(tempPointer).use { out ->
-                out.write((version + "\\n").toByteArray(Charsets.UTF_8))
+                out.write((version + "\n").toByteArray(Charsets.UTF_8))
                 out.fd.sync()
             }
             if (pointer.exists()) pointer.copyTo(File(root, "previous-version.txt"), overwrite = true)
