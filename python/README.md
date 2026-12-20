@@ -11,10 +11,11 @@ through the phone speaker and does not read the phone microphone.
 pkg update
 pkg install python espeak-ng
 cd ~/NeuroCore
-python python/neurocore_teacher_service.py
+termux-wake-lock
+nohup python python/neurocore_teacher_service.py > ~/neurocore-teacher.log 2>&1 &
 ```
 
-Keep this local worker running while NeuroCore is doing teacher-led lessons. It binds
+Run this once after installing the Python worker (and again after a phone reboot). It stays in the Termux background; check `~/neurocore-teacher.log` if it does not connect. Keep this local worker running while NeuroCore is doing teacher-led lessons. It binds
 only to `127.0.0.1:38765`; it is not exposed to the LAN. The Android app sends
 Qwen's lesson text to this worker. Returned 16 kHz mono PCM is fed in 20 ms frames
 to the existing C++ `AuditoryEncoder`. The brain receives auditory spikes, then

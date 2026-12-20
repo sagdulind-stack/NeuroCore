@@ -208,11 +208,16 @@ fun LearningWorkbenchScreen() {
             // The Python teacher synthesizes the lesson to PCM. PCM is injected
             // directly into the native auditory pathway; it is never played or
             // captured from the physical microphone.
-            NeuroCoreTeacherAudioClient.speakAndTeach(
+            val delivered = NeuroCoreTeacherAudioClient.speakAndTeach(
                 appContext,
                 (prompt + ". " + response).take(1600),
                 response.take(256)
             )
+            if (!delivered) {
+                teacherProgress = "Python TTS relay недоступен или не удалось получить слуховые импульсы. Запусти Python-передатчик в Termux; карточка не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+            }
+            delivered
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {
