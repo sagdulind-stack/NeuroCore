@@ -2,6 +2,11 @@ package org.neurocore.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.widget.ImageView
+import android.widget.VideoView
+import android.widget.MediaController
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
 import androidx.compose.foundation.layout.*
@@ -11,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,6 +132,7 @@ fun LearningWorkbenchScreen() {
     val nculCatalog = remember { NculPackageManager.installedCatalog(appContext) }
     val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
+    val nculMedia = remember(nculVersion) { NculPackageManager.installedMedia(appContext) }
     // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
     val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
     var selectedSubjects by remember(availableSubjects) {
@@ -402,7 +409,53 @@ fun LearningWorkbenchScreen() {
                 }
             }
         }
-        Text("Выбери несколько предметов для параллельного обучения:")
+        if (nculMedia.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Визуальные материалы NCUL", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Изображения и видео загружаются из установленного обучающего пакета. Файлы проверены по SHA-256 и остаются внутри папки версии NCUL.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    nculMedia.forEach { media ->
+                        val mediaPath = media.optString("absolute_path")
+                        val mediaType = media.optString("media_type")
+                        val label = media.optString("title").ifBlank {
+                            media.optString("path").substringAfterLast('/')
+                        }
+                        Text(label, style = MaterialTheme.typography.labelLarge)
+                        if (mediaType.startsWith("image/")) {
+                            AndroidView(
+                                factory = { viewContext ->
+                                    ImageView(viewContext).apply {
+                                        adjustViewBounds = true
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                        setImageBitmap(BitmapFactory.decodeFile(mediaPath))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)
+                            )
+                        } else if (mediaType == "video/mp4") {
+                            AndroidView(
+                                factory = { viewContext ->
+                                    VideoView(viewContext).apply {
+                                        setVideoURI(Uri.fromFile(java.io.File(mediaPath)))
+                                        setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                                        setOnPreparedListener { player -> player.isLooping = true }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(220.dp)
+                            )
+                        } else {
+                            Text("Формат пока не поддерживается этим просмотрщиком: $mediaType")
+                        }
+                    }
+                }
+            }
+        } else if (nculVersion != null) {
+            Text("В установленной версии NCUL пока нет мультимедийных примеров. Они появятся после установки пакета с файлами media/.", style = MaterialTheme.typography.bodySmall)
+        }
+\n        Text("Выбери несколько предметов для параллельного обучения:")
         availableSubjects.chunked(3).forEach { group ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 group.forEach { name ->
