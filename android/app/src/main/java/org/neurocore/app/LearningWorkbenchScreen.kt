@@ -321,7 +321,49 @@ fun LearningWorkbenchScreen() {
             }
 
             teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
-            val teachingExplanation = explanation.ifBlank { "Разберём проще. Правильный ответ: " + card.answer }
+            val trackId = nculCatalog.flatMap { it.second }.firstOrNull { it.title == card.subject }?.id.orEmpty()
+            val profileId = trackId.takeIf { it.isNotBlank() }?.let {
+                NculPackageManager.selectedLearningProfile(appContext, activeNetworkId, it)
+            }
+            val depthIndex = nculProfiles.indexOfFirst { it.id == profileId }.coerceAtLeast(0)
+            val policyAction = NculTeacherPolicy.choose(
+                appContext,
+                NculTeacherPolicy.Signals(
+                    mastery = if (card.attempts > 0) card.correct.toFloat() / card.attempts else 0f,
+                    recentAccuracy = if (passed) 1f else 0f,
+                    delayedAccuracy = 0f,
+                    confidence = if (studentAnswer.isNotBlank()) 0.5f else 0f,
+                    errorRate = if (passed) 0f else 1f,
+                    novelty = (1f - (attempt / 10f)).coerceIn(0f, 1f),
+                    complexity = (card.lesson.length / 3000f).coerceIn(0f, 1f),
+                    profileDepth = depthIndex / 6f
+                )
+            )
+            val strategyInstruction = when (policyAction) {
+                "worked_example" -> "Сначала приведи один полностью разобранный пошаговый пример, затем объясни общий принцип."
+                "guided_practice" -> "Объясни решение через короткие последовательные подсказки, не пропуская шаги."
+                "independent_test" -> "Сформулируй новый независимый проверочный пример без подсказки ответа."
+                "spaced_review" -> "Подготовь короткое задание для последующего повторения и укажи, что материал пока требует закрепления."
+                "simplify" -> "Объясни ту же идею проще, используя бытовое сравнение и короткие предложения."
+                else -> "Дай ясное объяснение причины ошибки и правильного принципа."
+            }
+            if (policyAction != null) {
+                teacherProgress = "NCUL выбрала педагогическую стратегию «$policyAction». Qwen готовит объяснение…"
+                teacherManager.setTrainingProgress(teacherProgress)
+            }
+            val adaptiveExplanation = if (policyAction != null) withContext(Dispatchers.IO) {
+                teacherManager.generateChat(
+                    "Ты учитель NeuroCore. " + strategyInstruction +
+                        " Предмет: " + card.subject + ". Вопрос: " + card.question +
+                        ". Эталонный ответ: " + card.answer +
+                        ". Ответ ученика: " + studentAnswer +
+                        ". Предыдущая оценка: " + explanation +
+                        ". Дай только объяснение и учебный пример, не объявляй тему освоенной."
+                )
+            } else ""
+            val teachingExplanation = adaptiveExplanation.ifBlank {
+                explanation.ifBlank { "Разберём проще. Правильный ответ: " + card.answer }
+            }
             val reinforced = teachAtStrength(
                 card.question + "\nОбъяснение учителя: " + teachingExplanation,
                 corrected
