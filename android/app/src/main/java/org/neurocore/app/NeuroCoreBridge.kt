@@ -60,7 +60,6 @@ object NeuroCoreBridge {
     fun saveLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeSaveLearning(path) }
     fun loadLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeLoadLearning(path) }
     fun validateLearning(path: String): Boolean = loaded && synchronized(stateLock) { nativeValidateLearning(path) }
-    fun generateVoice(durationMs: Int = 650): ShortArray =
     fun generateWrittenForm(text: String): ShortArray = if (loaded && text.isNotBlank()) synchronized(stateLock) { nativeGenerateWrittenForm(text) } else shortArrayOf()
     fun latestUtteranceRevision(): Long = if (loaded) synchronized(stateLock) { nativeLatestUtteranceRevision() } else 0L
     fun decodeLatestUtterance(): String = if (loaded) synchronized(stateLock) { nativeDecodeLatestUtterance() } else ""
@@ -80,9 +79,6 @@ object NeuroCoreBridge {
     fun visualRegionSummary(): String = if (loaded) synchronized(stateLock) { nativeVisualRegionSummary() } else ""
     fun teachVisualRegion(label: String, trackId: Long): Long = if (loaded) synchronized(stateLock) { nativeTeachVisualRegion(label, trackId) } else 0L
     fun recognizeVisualRegions(): String = if (loaded) synchronized(stateLock) { nativeRecognizeVisualRegions() } else ""
-    fun teachMemory(label: String, cue: IntArray): Long =
-    fun teachAssociation(response: String, cue: IntArray): Long =
-    fun recallAssociation(cue: IntArray): String =
     fun teachTextAssociation(input: String, response: String, statePath: String): Long =
         if (loaded && input.isNotBlank() && response.isNotBlank()) synchronized(stateLock) {
             nativeTeachTextAssociation(input, response, statePath)
@@ -93,10 +89,6 @@ object NeuroCoreBridge {
         if (loaded && prompt.isNotBlank() && text.isNotBlank()) synchronized(stateLock) { nativeTeachTextSequence(prompt, text, statePath) } else 0
     fun generateText(prompt: String, maxCharacters: Int = 160): String =
         if (loaded && prompt.isNotBlank()) synchronized(stateLock) { nativeGenerateText(prompt, maxCharacters.coerceIn(1, 2000)) } else ""
-    fun teachTemporalMemory(label: String, cue: IntArray): Long =
-    fun recallTemporalMemory(cue: IntArray): String =
-    fun teachTemporalAssociation(response: String, cue: IntArray): Long =
-    fun recallTemporalAssociation(cue: IntArray): String =
     fun findMemory(cue: IntArray): Long = if (loaded) synchronized(stateLock) { nativeFindMemory(cue) } else 0L
     fun recallMemory(cue: IntArray): String = if (loaded) synchronized(stateLock) { nativeRecallMemory(cue) } else "0|0|"
     fun memorySummary(): String = if (loaded) synchronized(stateLock) { nativeMemorySummary() } else "Нативное ядро ещё не собрано."
