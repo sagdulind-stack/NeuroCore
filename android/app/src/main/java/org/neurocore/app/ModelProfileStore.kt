@@ -84,6 +84,40 @@ object ModelProfileStore {
         return saveProfiles(context, current.map { if (it.id == modelId) it.copy(groupId = groupId) else it })
     }
 
+    /**
+     * Permanently removes an inactive user-created model and all of its private state.
+     * The legacy default profile and the currently active profile are never deletable.
+     */
+    @Synchronized fun deleteModel(context: Context, modelId: String): Boolean {
+        if (modelId == DEFAULT_ID || modelId == activeId(context)) return false
+        val current = profiles(context)
+        if (current.none { it.id == modelId }) return false
+
+        val modelsRoot = File(context.filesDir, "models").canonicalFile
+        val modelRoot = File(modelsRoot, modelId).canonicalFile
+        if (modelRoot.parentFile != modelsRoot || !modelRoot.exists()) {
+            if (modelRoot.exists()) return false
+        } else if (!modelRoot.deleteRecursively()) {
+            return false
+        }
+
+        val updated = current.filterNot { it.id == modelId }
+        if (!saveProfiles(context, updated)) {
+            // Keep the profile visible if metadata could not be committed.
+            return false
+        }
+
+        listOf(
+            "neurocore_dialogue_context_$modelId",
+            "neurocore_chat_$modelId",
+            "neurocore_learning_strength_$modelId"
+        ).forEach { name ->
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            context.deleteSharedPreferences(name)
+        }
+        return true
+    }
+
     /** Default profile deliberately maps to the old filesDir layout for upgrade safety. */
     fun storageRoot(context: Context, modelId: String = activeId(context)): File {
         val root = if (modelId == DEFAULT_ID) context.filesDir else File(context.filesDir, "models/$modelId")
