@@ -25,6 +25,8 @@ fun ModelProfileDrawerContent(
     var selectedGroup by remember { mutableStateOf<String?>(null) }
     var menuForModel by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<ModelProfileStore.Profile?>(null) }
+    var deleteError by remember { mutableStateOf("") }
 
     Column(modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text("Нейронные модели", modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -41,7 +43,7 @@ fun ModelProfileDrawerContent(
                         onProfilesChanged()
                     },
                     onSelect = { onSelect(profile) },
-                    onDelete = { pendingDelete = profile })
+                    onDelete = { deleteError = ""; pendingDelete = profile })
             }
             groups.forEach { group ->
                 Text(group.name, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp),
