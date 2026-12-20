@@ -26,6 +26,7 @@ object NculPackageManager {
         val description: String,
         val objectives: List<String>,
         val stages: List<String>,
+        val levels: List<String>,
         val topics: List<String>,
         val raw: JSONObject
     )
@@ -86,6 +87,7 @@ object NculPackageManager {
                         description = track.optString("description"),
                         objectives = strings("objectives"),
                         stages = stages,
+                        levels = strings("levels"),
                         topics = strings("topics"),
                         raw = JSONObject(track.toString())
                     )
