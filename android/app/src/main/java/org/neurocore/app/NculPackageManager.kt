@@ -20,13 +20,37 @@ object NculPackageManager {
         File(context.filesDir, "ncul/current-version.txt").takeIf { it.isFile }?.readText()?.trim()
 
     data class DomainSummary(val title: String, val tracks: List<String>)
+    data class TrackDetails(
+        val id: String,
+        val title: String,
+        val description: String,
+        val objectives: List<String>,
+        val stages: List<String>,
+        val topics: List<String>,
+        val raw: JSONObject
+    )
+    data class LearningProfile(
+        val id: String,
+        val title: String,
+        val description: String,
+        val coverage: String,
+        val examplesPerObjective: Int,
+        val practiceVariants: Int,
+        val independentChecks: Int,
+        val delayedRecallChecks: Int,
+        val unseenExamples: Int
+    )
+
+    private fun installedCurriculum(context: Context): JSONObject? {
+        val version = installedVersion(context) ?: return null
+        val file = File(context.filesDir, "ncul/versions/$version/curriculum.json")
+        if (!file.isFile) return null
+        return JSONObject(file.readText(Charsets.UTF_8))
+    }
 
     fun installedDomains(context: Context): List<DomainSummary> {
         return try {
-            val version = installedVersion(context) ?: return emptyList()
-            val file = File(context.filesDir, "ncul/versions/$version/curriculum.json")
-            if (!file.isFile) return emptyList()
-            val root = JSONObject(file.readText(Charsets.UTF_8))
+            val root = installedCurriculum(context) ?: return emptyList()
             val domains = root.optJSONArray("domains") ?: return emptyList()
             (0 until domains.length()).mapNotNull { index ->
                 val domain = domains.optJSONObject(index) ?: return@mapNotNull null
@@ -36,6 +60,89 @@ object NculPackageManager {
                 })
             }
         } catch (_: Exception) { emptyList() }
+    }
+
+
+    /** Reads the complete package-defined catalog; no subject names are compiled into the APK. */
+    fun installedCatalog(context: Context): List<Pair<String, List<TrackDetails>>> {
+        return try {
+            val domains = installedCurriculum(context)?.optJSONArray("domains") ?: return emptyList()
+            (0 until domains.length()).mapNotNull { domainIndex ->
+                val domain = domains.optJSONObject(domainIndex) ?: return@mapNotNull null
+                val tracks = domain.optJSONArray("tracks") ?: org.json.JSONArray()
+                val parsedTracks = (0 until tracks.length()).mapNotNull { trackIndex ->
+                    val track = tracks.optJSONObject(trackIndex) ?: return@mapNotNull null
+                    fun strings(key: String): List<String> {
+                        val array = track.optJSONArray(key) ?: return emptyList()
+                        return (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+                    }
+                    val stagesArray = track.optJSONArray("stages")
+                    val stages = if (stagesArray == null) emptyList() else (0 until stagesArray.length()).mapNotNull { i ->
+                        stagesArray.optJSONObject(i)?.optString("title")?.takeIf(String::isNotBlank)
+                    }
+                    TrackDetails(
+                        id = track.optString("id"),
+                        title = track.optString("title", "Без названия"),
+                        description = track.optString("description"),
+                        objectives = strings("objectives"),
+                        stages = stages,
+                        topics = strings("topics"),
+                        raw = JSONObject(track.toString())
+                    )
+                }
+                domain.optString("title", "Раздел") to parsedTracks
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    fun installedLearningProfiles(context: Context): List<LearningProfile> {
+        return try {
+            val profiles = installedCurriculum(context)
+                ?.optJSONObject("learning_profiles")?.optJSONArray("profiles") ?: return emptyList()
+            (0 until profiles.length()).mapNotNull { index ->
+                val item = profiles.optJSONObject(index) ?: return@mapNotNull null
+                LearningProfile(
+                    id = item.optString("id"),
+                    title = item.optString("title"),
+                    description = item.optString("description"),
+                    coverage = item.optString("coverage"),
+                    examplesPerObjective = item.optInt("examples_per_objective", 1),
+                    practiceVariants = item.optInt("practice_variants", 1),
+                    independentChecks = item.optInt("independent_checks", 1),
+                    delayedRecallChecks = item.optInt("delayed_recall_checks", 1),
+                    unseenExamples = item.optInt("unseen_examples", 1)
+                )
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    /** Profile choice is persistent per neural-network identity and curriculum track. */
+    fun selectedLearningProfile(context: Context, networkId: String, trackId: String): String? {
+        val safeNetwork = networkId.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        val safeTrack = trackId.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        val file = File(context.filesDir, "ncul/learning-profiles/$safeNetwork/$safeTrack.txt")
+        return file.takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    fun saveLearningProfile(context: Context, networkId: String, trackId: String, profileId: String): Boolean {
+        if (installedLearningProfiles(context).none { it.id == profileId }) return false
+        val safeNetwork = networkId.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        val safeTrack = trackId.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+        return runCatching {
+            val directory = File(context.filesDir, "ncul/learning-profiles/$safeNetwork")
+            check(directory.mkdirs() || directory.isDirectory)
+            val target = File(directory, "$safeTrack.txt")
+            val temp = File(directory, "$safeTrack.tmp")
+            FileOutputStream(temp).use { output ->
+                output.write((profileId + "\\n").toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+            true
+        }.getOrDefault(false)
     }
 
     fun installFrom(context: Context, uri: Uri): InstallResult {
