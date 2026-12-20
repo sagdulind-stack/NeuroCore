@@ -56,6 +56,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var downloadJob: Job? = null
     private var trainingJob: Job? = null
+    @Volatile private var activeProfileId: String = ModelProfileStore.DEFAULT_ID
     @Volatile var trainingStopRequested: Boolean = false
         private set
 
@@ -76,9 +77,23 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         return true
     }
 
+    /** Selects the profile whose progress is shown; each model keeps its own status. */
+    fun activateProfile(profileId: String) {
+        val safeId = profileId.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) }
+            ?: ModelProfileStore.DEFAULT_ID
+        activeProfileId = safeId
+        val legacy = if (safeId == ModelProfileStore.DEFAULT_ID)
+            preferences.getString("training_progress", "") ?: "" else ""
+        val saved = preferences.getString("training_progress_$safeId", legacy) ?: ""
+        mutableState.value = state.value.copy(trainingProgress = saved)
+    }
+
     fun setTrainingProgress(message: String) {
         val safeMessage = message.take(500)
-        preferences.edit().putString("training_progress", safeMessage).apply()
+        preferences.edit()
+            .putString("training_progress_$activeProfileId", safeMessage)
+            .also { if (activeProfileId == ModelProfileStore.DEFAULT_ID) it.putString("training_progress", safeMessage) }
+            .apply()
         mutableState.value = state.value.copy(trainingProgress = safeMessage)
     }
 
