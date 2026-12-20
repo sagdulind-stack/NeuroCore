@@ -647,170 +647,148 @@ fun LearningWorkbenchScreen() {
             }
         }
 
-        Text("Выбери несколько предметов для параллельного обучения:")
-        availableSubjects.chunked(3).forEach { group ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                group.forEach { name ->
-                    FilterChip(selected = name in selectedSubjects, onClick = {
-                        val updated = if (name in selectedSubjects) selectedSubjects - name else selectedSubjects + name
-                        selectedSubjects = updated
-                        val ids = nculCatalog.flatMap { it.second }.filter { it.title in updated }.map { it.id }.toSet()
-                        NculPackageManager.saveSelectedTrackIds(appContext, activeNetworkId, ids)
-                    }, label = { Text(name, maxLines = 1) })
-                }
+        if (selectedTrackDetails != null) {
+            val chosenTopic = selectedNculTopic.ifBlank {
+                selectedTrackDetails.topics.firstOrNull()
+                    ?: selectedTrackDetails.objectives.firstOrNull()
+                    ?: selectedTrackDetails.title
             }
-        }
-        OutlinedTextField(customSubject, { customSubject = it }, label = { Text("Другой предмет (необязательно)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(question, { question = it }, label = { Text("Вопрос / задание") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(answer, { answer = it }, label = { Text("Правильный ответ / объяснение") }, modifier = Modifier.fillMaxWidth())
-        Button(
-            enabled = brainReady && !modelTraining,
-            onClick = {
-                val subjects = (selectedSubjects + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
-                val q = question.trim()
-                val a = answer.trim()
-                if (q.isNotBlank() && a.isNotBlank() && subjects.isNotEmpty()) {
-                    modelTraining = true
-                    scope.launch {
-                        val learned = subjects.all { subjectName ->
-                            var reinforced = true
-                            repeat(LearningStrengthStore.get(appContext, subjectName)) {
-                                if (reinforced && !teachSequence(q, a)) reinforced = false
-                            }
-                            reinforced
-                        }
-                        if (learned) {
-                            subjects.forEach { name ->
-                                if (cards.size < 5000) cards.add(StudyCard(subject = name, question = q, answer = a))
-                            }
-                            question = ""; answer = ""; persist()
-                            status = "Материал преобразован в импульсы и передан общему мозгу по предметам: " + subjects.joinToString()
-                        } else {
-                            status = "Мозг не принял материал. Проверь, что нативное ядро загружено и лимит памяти не достигнут."
-                        }
-                        modelTraining = false
-                    }
-                } else status = "Выбери хотя бы один предмет и заполни вопрос с правильным ответом."
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (modelTraining) "Передача импульсов…" else "Обучить мозг и добавить материал") }
-        Divider()
-        Text("Обучение импульсного мозга", style = MaterialTheme.typography.titleMedium)
-        Text("Школьных материалов: ${cards.size} · мозг: " + if (brainReady) "подключён" else "загружается")
-        Text("Каждый урок кодируется в импульсы и обучает тот же мозг, который отвечает в чате.")
-        OutlinedTextField(value = modelPrompt, onValueChange = { modelPrompt = it }, label = { Text("Фраза / вопрос для обучения") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = modelResponse, onValueChange = { modelResponse = it }, label = { Text("Как NeuroCore должен ответить") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = brainReady && !modelTraining && modelPrompt.isNotBlank() && modelResponse.isNotBlank(), onClick = {
-            modelTraining = true
-            val promptSnapshot = modelPrompt
-            val responseSnapshot = modelResponse
-            scope.launch {
-                val ok = teachSequence(promptSnapshot, responseSnapshot)
-                modelStatus = if (ok) "Пример изучен и сохранён локально." else "Не удалось сохранить последовательность: проверь загрузку нативного ядра и лимит памяти."
-                if (ok) { modelPrompt = ""; modelResponse = "" }
-                modelTraining = false
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (modelTraining) "Обучение…" else "Обучить импульсный мозг на примере") }
-        OutlinedTextField(value = chatPrompt, onValueChange = { chatPrompt = it }, label = { Text("Проверить NeuroCore: введи фразу") }, modifier = Modifier.fillMaxWidth())
-        Button(enabled = brainReady && chatPrompt.isNotBlank(), onClick = { generatedResponse = NeuroCoreBridge.generateText(chatPrompt, 160).ifBlank { "Пока не хватает выученных импульсных связей. Сначала обучи меня этому в школе." } }, modifier = Modifier.fillMaxWidth()) { Text("Проверить генерацию импульсного мозга") }
-        if (generatedResponse.isNotBlank()) Text("Ответ импульсного мозга: $generatedResponse")
-        Text(modelStatus, style = MaterialTheme.typography.bodySmall)
-        Text("Школа передаёт вопрос и правильный ответ в общий импульсный мозг. Символы кодируются в импульсные сигналы; мозг обучает переходы и сохраняет их в общей памяти. Это ранний механизм последовательного обучения, а не готовая система человеческого понимания.", style = MaterialTheme.typography.bodySmall)
-        Text("Чтобы научить тело действовать: введи вопрос «План действий NeuroCore в мире», а в ответ — последовательность команд через точку с запятой, например: «иди вправо; создай куб; иди влево; создай дерево». Вкладка «Тело» будет выполнять только распознанные команды.", style = MaterialTheme.typography.bodySmall)
-        Divider()
-        Text("Практика: тело, мир и общение", style = MaterialTheme.typography.titleMedium)
-        Text("Выбери навык и дай NeuroCore пример. Знания сохраняются в локальной языковой модели и могут использоваться в сцене.", style = MaterialTheme.typography.bodySmall)
-        listOf("Ходьба и движения", "Создание предметов", "Общение").chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { skill ->
-                    FilterChip(selected = bodySkillType == skill, onClick = { bodySkillType = skill }, label = { Text(skill) })
-                }
-            }
-        }
-        OutlinedTextField(
-            value = bodySkillPrompt,
-            onValueChange = { bodySkillPrompt = it },
-            label = { Text(if (bodySkillType == "Общение") "Фраза, которую NeuroCore должен понять" else "Название ситуации (необязательно)") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = bodySkillResponse,
-            onValueChange = { bodySkillResponse = it },
-            label = { Text(if (bodySkillType == "Общение") "Ответ NeuroCore" else "Последовательность действий через ;") },
-            minLines = 2,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(
-            enabled = !bodySkillTraining && bodySkillResponse.isNotBlank() &&
-                (bodySkillType != "Общение" || bodySkillPrompt.isNotBlank()),
-            onClick = {
-                bodySkillTraining = true
-                val q = if (bodySkillType == "Общение") bodySkillPrompt.trim() else "План действий NeuroCore в мире"
-                val a = bodySkillResponse.trim()
-                scope.launch {
-                    val ok = teachSequence(q, a)
-                    bodySkillStatus = when {
-                        ok && bodySkillType == "Общение" -> "Пример общения изучен и сохранён."
-                        ok -> "План действий сохранён. Запусти NeuroCore во вкладке «Тело», чтобы он выполнял изученную последовательность."
-                        else -> "Не удалось сохранить навык: проверь ресурсные ограничения устройства."
-                    }
-                    if (ok) { bodySkillPrompt = ""; bodySkillResponse = "" }
-                    bodySkillTraining = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (bodySkillTraining) "Обучение…" else "Обучить выбранному навыку") }
-        Text(bodySkillStatus, style = MaterialTheme.typography.bodySmall)
-        Text("Команды мира: «иди вправо», «иди влево», «создай куб», «создай шар», «создай дерево», «создай рисунок». Общение обучается отдельными парами «фраза → ответ».", style = MaterialTheme.typography.bodySmall)
-        Text("Рисование: добавляй видео процесса и целевые изображения во вкладке «Рисование». Сейчас тренер обучает визуальные прототипы по кадрам, но ещё не создаёт произвольные новые картинки. Генератор изображений и видеогенерация — отдельные будущие нейросетевые модули.", style = MaterialTheme.typography.bodySmall)
-        Divider()
-        Text("Проверка знаний", style = MaterialTheme.typography.titleMedium)
-        Button(onClick = {
-            val next = cards.firstOrNull { !it.mastered && it.subject != lastStudiedSubject }
-                ?: cards.firstOrNull { !it.mastered }
-            currentId = next?.id; userAnswer = ""
-            status = if (next == null) "Все карточки прошли критерий освоения. Добавь новые задания для дальнейшего обучения."
-                else "Ответь самостоятельно. Следующее задание будет взято по возможности из другого предмета."
-        }, enabled = cards.any { !it.mastered }, modifier = Modifier.fillMaxWidth()) { Text("Начать параллельную проверку предметов") }
-        if (current != null) {
-            Text("${current.subject}: ${current.question}", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = userAnswer,
-                onValueChange = { userAnswer = it },
-                label = { Text("Твой ответ") },
-                modifier = Modifier.fillMaxWidth()
-            )
             Button(
-                enabled = userAnswer.isNotBlank(),
+                enabled = brainReady && !teacherBusy && chosenTopic.isNotBlank(),
                 onClick = {
-                    fun normalize(value: String) = value.trim().lowercase()
-                        .replace(Regex("\\s+"), " ")
-                        .replace(Regex("[.!?,;:]+$"), "")
-                    val isCorrect = normalize(userAnswer) == normalize(current.answer)
-                    val i = cards.indexOfFirst { it.id == current.id }
-                    if (i >= 0) cards[i] = current.copy(
-                        attempts = current.attempts + 1,
-                        correct = current.correct + if (isCorrect) 1 else 0
-                    )
-                    persist()
-                    lastStudiedSubject = current.subject
-                    status = if (isCorrect) "Ответ совпал с эталоном. Проверка засчитана."
-                        else "Ответ не совпал с эталоном. Правильный ответ: ${current.answer}"
-                    currentId = null
-                    userAnswer = ""
+                    val track = selectedTrackDetails
+                    if (!teacherState.ready) {
+                        nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Затем вернись сюда и нажми «Обучить»."
+                    } else if (cards.size >= 5000) {
+                        nculTrainingStatus = "Достигнут предел локальных учебных карточек. Удали ненужные карточки или освободи место."
+                    } else {
+                        teacherStopRequested = false
+                        val chosenProfile = nculProfiles.firstOrNull { it.id == selectedNculProfileId }
+                        val profileInstruction = chosenProfile?.let {
+                            "Глубина обучения: \${it.title}; охват: \${it.coverage}; примеров на цель: \${it.examplesPerObjective}; " +
+                                "вариантов практики: \${it.practiceVariants}; независимых проверок: \${it.independentChecks}; " +
+                                "отложенных проверок: \${it.delayedRecallChecks}; новых примеров: \${it.unseenExamples}."
+                        }.orEmpty()
+                        val objectives = buildString {
+                            if (track.description.isNotBlank()) append(track.description).append(' ')
+                            if (selectedNculLevel.isNotBlank()) append("Уровень: ").append(selectedNculLevel).append(". ")
+                            track.objectives.forEach { append(it).append("; ") }
+                            append(profileInstruction)
+                        }
+                        val unit = courseUnits.firstOrNull {
+                            it.subject == track.title && it.title == chosenTopic && it.stage == selectedNculLevel
+                        } ?: CourseUnit(
+                            subject = track.title,
+                            title = chosenTopic,
+                            objectives = objectives,
+                            order = courseUnits.count { it.subject == track.title },
+                            kind = "ncul_topic",
+                            stage = selectedNculLevel.ifBlank { "NCUL" }
+                        )
+                        if (courseUnits.none { it.id == unit.id }) {
+                            courseUnits = courseUnits + unit
+                            persistCoursePlan()
+                        }
+                        val launched = teacherManager.launchPersistentTraining {
+                            try {
+                                teacherProgress = "Qwen готовит урок по предмету «\${track.title}», тема «$chosenTopic»…"
+                                teacherManager.setTrainingProgress(teacherProgress)
+                                val raw = teacherManager.generateUnitLesson(unit)
+                                val first = raw.indexOf('{')
+                                val last = raw.lastIndexOf('}')
+                                require(first >= 0 && last > first) {
+                                    "Qwen не вернул учебный материал в формате JSON. Проверь готовность модели и повтори."
+                                }
+                                val lessonArray = org.json.JSONObject(raw.substring(first, last + 1))
+                                    .optJSONArray("lessons")
+                                    ?: throw IllegalStateException("В ответе учителя нет списка уроков.")
+                                val generated = (0 until lessonArray.length()).mapNotNull { i ->
+                                    val item = lessonArray.optJSONObject(i) ?: return@mapNotNull null
+                                    val questionText = item.optString("question").trim()
+                                    val answerText = item.optString("answer").trim()
+                                    if (questionText.isBlank() || answerText.isBlank()) return@mapNotNull null
+                                    StudyCard(
+                                        subject = track.title,
+                                        question = questionText,
+                                        answer = answerText,
+                                        unitId = unit.id,
+                                        topic = item.optString("topic").ifBlank { chosenTopic },
+                                        lesson = item.optString("lesson")
+                                    )
+                                }
+                                require(generated.isNotEmpty()) {
+                                    "Учитель не подготовил карточки с вопросами и ответами."
+                                }
+                                var acceptedCards: List<StudyCard> = emptyList()
+                                withContext(Dispatchers.Main) {
+                                    acceptedCards = generated.take((5000 - cards.size).coerceAtLeast(0))
+                                    cards.addAll(acceptedCards)
+                                    persist()
+                                    nculTrainingStatus = "Подготовлено карточек: \${acceptedCards.size}. NeuroCore начинает обучение и проверку."
+                                }
+                                for (card in acceptedCards) {
+                                    if (teacherStopRequested || teacherManager.trainingStopRequested) break
+                                    val mastered = runTeacherCycle(card)
+                                    if (!mastered) break
+                                }
+                                teacherProgress = if (teacherStopRequested || teacherManager.trainingStopRequested) {
+                                    "Обучение остановлено. Незавершённые карточки сохранены."
+                                } else {
+                                    "Тема «$chosenTopic» обработана. Результат и прогресс сохранены в памяти выбранной нейросети."
+                                }
+                                teacherManager.setTrainingProgress(teacherProgress)
+                                nculTrainingStatus = teacherProgress
+                            } catch (error: Exception) {
+                                nculTrainingStatus = "Не удалось запустить обучение: \${error.message ?: "ошибка подготовки урока"}"
+                                teacherManager.setTrainingProgress(nculTrainingStatus)
+                            }
+                        }
+                        if (!launched) {
+                            nculTrainingStatus = "Обучение уже выполняется. Дождись завершения или останови текущий цикл."
+                        }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Проверить ответ") }
-        }
-        Text(status, style = MaterialTheme.typography.bodySmall)
-        Text("Порог из трёх проверок относится только к ручному пользовательскому тренажёру. Цикл обучения NeuroCore с Qwen не имеет лимита в три попытки: ошибка не засчитывается, обучение повторяется до успешной проверки или остановки пользователем.", style = MaterialTheme.typography.bodySmall)
-        LazyColumn(Modifier.heightIn(max = 220.dp)) {
-            items(cards, key = { it.id }) { card ->
-                ListItem(
-                    headlineContent = { Text(card.subject + " · " + card.question, maxLines = 1) },
-                    supportingContent = { Text("Проверок: ${card.attempts} · верно: ${card.correct} · " + if (card.mastered) "освоено" else "в обучении") }
+            ) { Text(if (teacherBusy) "Обучение…" else "Обучить выбранную тему") }
+            if (!teacherState.ready) {
+                Text(
+                    "Для автоматического урока нужен запущенный Qwen. Его можно загрузить и запустить во вкладке «Ресурсы».",
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
+            if (teacherBusy) {
+                OutlinedButton(
+                    onClick = {
+                        teacherStopRequested = true
+                        teacherManager.requestTrainingStop()
+                        nculTrainingStatus = "Отправлена команда остановки. Текущая проверка завершится безопасно."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Остановить обучение") }
+            }
+            if (nculTrainingStatus.isNotBlank()) {
+                Text(nculTrainingStatus, style = MaterialTheme.typography.bodySmall)
+            }
+            if (teacherProgress.isNotBlank()) {
+                Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
+            }
+            val trackCards = cards.filter { it.subject == selectedStrengthSubject }
+            Text(
+                "Материал выбранного предмета: \${trackCards.size} · освоено: \${trackCards.count { it.teacherMastered }}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            trackCards.takeLast(20).forEach { card ->
+                ListItem(
+                    headlineContent = { Text(card.topic.ifBlank { card.question }, maxLines = 2) },
+                    supportingContent = {
+                        Text(if (card.teacherMastered) "Освоено" else "В процессе · проверок: \${card.teacherAttempts}")
+                    }
+                )
+            }
+        } else if (nculVersion == null) {
+            Text("Сначала установи обучающую программу NCUL во вкладке «Ресурсы». После установки здесь появятся её предметы и темы.")
+        } else {
+            Text("В установленной программе не найдено учебных предметов. Проверь файл curriculum.json.")
         }
     }
 }
