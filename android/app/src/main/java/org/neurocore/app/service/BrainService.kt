@@ -3,10 +3,8 @@ package org.neurocore.app.service
 import android.app.*
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
@@ -21,13 +19,10 @@ import kotlin.math.max
 class BrainService : Service() {
     @Volatile private var running = false
     @Volatile private var micRequested = false
-    @Volatile private var selfSpeechRequested = false
     @Volatile private var brainReady = false
     private var simulationThread: Thread? = null
     @Volatile private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
-    private var observationThread: Thread? = null
-    @Volatile private var activeSpeechTrack: AudioTrack? = null
     @Volatile private var serviceDestroyed = false
     private var cpuWakeLock: PowerManager.WakeLock? = null
 
@@ -57,22 +52,7 @@ class BrainService : Service() {
         when (intent?.action) {
             STOP_MIC -> {
                 stopAudioCapture()
-                // End a push-to-talk clip only after AudioRecord has fully stopped.
-                NeuroCoreBridge.setPushToTalkCapture(false)
-                NeuroCoreBridge.processAudioFrame(FloatArray(8_000), 8_000)
                 currentMicEnabled = false
-                enterForeground()
-            }
-            SELF_SPEECH_ON -> {
-                selfSpeechRequested = true
-                currentSelfSpeechEnabled = true
-                enterForeground()
-                if (startLoop()) startObservationLoop()
-            }
-            SELF_SPEECH_OFF -> {
-                selfSpeechRequested = false
-                currentSelfSpeechEnabled = false
-                try { activeSpeechTrack?.stop() } catch (_: IllegalStateException) { }
                 enterForeground()
             }
             START_WITH_MIC -> {
@@ -81,7 +61,6 @@ class BrainService : Service() {
                 enterForeground()
                 if (startLoop()) {
                     startAudioCapture()
-                    startObservationLoop()
                 } else {
                     micRequested = false
                     currentMicEnabled = false
@@ -105,9 +84,8 @@ class BrainService : Service() {
             Notification.Builder(this, CHANNEL).setContentTitle("NeuroCore активен")
                 .setContentText(message ?: buildString {
                     append("Мозг работает")
-                    if (micRequested) append(" · слух включён")
-                    if (selfSpeechRequested) append(" · самостоятельная речь разрешена")
-                    if (!micRequested && !selfSpeechRequested) append(" · сенсоры выключены")
+                    if (micRequested) append(" · микрофон включён")
+                    if (!micRequested) append(" · микрофон выключен")
                 })
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build()
         else @Suppress("DEPRECATION") Notification.Builder(this)
@@ -171,83 +149,7 @@ class BrainService : Service() {
     }
 
     /**
-     * Completed utterances are converted to compact acoustic prototypes without
-     * requiring a text label. Only feature sequences are retained; PCM is discarded.
-     */
-    private fun startObservationLoop() {
-        if (observationThread?.isAlive == true) return
-        observationThread = Thread {
-            var lastRevision = NeuroCoreBridge.latestUtteranceRevision()
-            val alreadyVocalized = HashSet<Long>()
-            while (running && !Thread.currentThread().isInterrupted) {
-                if (micRequested) {
-                    val revision = NeuroCoreBridge.latestUtteranceRevision()
-                    if (revision > lastRevision) {
-                        lastRevision = revision
-                        val observed = NeuroCoreBridge.observeLatestUtterance()
-                        if (observed.isNotBlank()) {
-                            BrainStateStore.save(this)
-                            val observations = observed.split(';').mapNotNull { item ->
-                                val fields = item.split('|')
-                                val id = fields.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
-                                val repetitions = fields.getOrNull(1)?.toIntOrNull() ?: 0
-                                id to repetitions
-                            }
-                            val readyToVocalize = selfSpeechRequested && observations.isNotEmpty() &&
-                                observations.all { it.second >= 3 } &&
-                                observations.any { !alreadyVocalized.contains(it.first) }
-                            if (readyToVocalize) {
-                                val samples = NeuroCoreBridge.generateLatestUtterance()
-                                if (samples.isNotEmpty() && playSelfSpeech(samples)) {
-                                    observations.forEach { alreadyVocalized.add(it.first) }
-                                }
-                            }
-                        }
-                    }
-                }
-                try { Thread.sleep(200) } catch (_: InterruptedException) { break }
-            }
-        }.apply { name = "NeuroCore-AutonomousLearning"; isDaemon = true; start() }
-    }
-
-    private fun playSelfSpeech(samples: ShortArray): Boolean {
-        if (!selfSpeechRequested || samples.isEmpty()) return false
-        // Stop listening while speaking so the microphone cannot learn an echo loop.
-        stopAudioCapture(clearRequest = false)
-        var track: AudioTrack? = null
-        var completed = false
-        try {
-            val format = AudioFormat.Builder().setSampleRate(16000)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
-            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-            track = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
-                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
-            activeSpeechTrack = track
-            track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-            if (!selfSpeechRequested) return false
-            track.play()
-            while (selfSpeechRequested && track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                Thread.sleep(50)
-            }
-            if (selfSpeechRequested) {
-                track.stop()
-                completed = true
-            }
-        } catch (_: Exception) {
-            // A failed or cancelled playback must not stop perception or damage saved learning.
-        } finally {
-            try { track?.release() } catch (_: Exception) { }
-            if (activeSpeechTrack === track) activeSpeechTrack = null
-            if (running && micRequested) startAudioCapture()
-        }
-        return completed
-    }
-
-    /**
-     * Reads transient 20 ms PCM frames, immediately converts them to sparse
-     * auditory events in native code, then overwrites the buffers.
+     * Reads transient 20 ms microphone frames for the explicit voice-chat session.
      */
     private fun startAudioCapture() {
         if (audioThread?.isAlive == true) return
@@ -339,17 +241,10 @@ class BrainService : Service() {
     override fun onDestroy() {
         serviceDestroyed = true
         micRequested = false
-        selfSpeechRequested = false
-        try { activeSpeechTrack?.stop() } catch (_: IllegalStateException) { }
         currentMicEnabled = false
-        currentSelfSpeechEnabled = false
         currentBrainRunning = false
         stopAudioCapture()
         running = false
-        observationThread?.interrupt()
-        try { observationThread?.join(500) } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
         val oldSimulation = simulationThread
         oldSimulation?.interrupt()
         if (oldSimulation != null && oldSimulation !== Thread.currentThread()) {
@@ -369,10 +264,7 @@ class BrainService : Service() {
         const val START_BRAIN = "org.neurocore.START_BRAIN"
         const val START_WITH_MIC = "org.neurocore.START_WITH_MIC"
         const val STOP_MIC = "org.neurocore.STOP_MIC"
-        const val SELF_SPEECH_ON = "org.neurocore.SELF_SPEECH_ON"
-        const val SELF_SPEECH_OFF = "org.neurocore.SELF_SPEECH_OFF"
         @Volatile var currentMicEnabled: Boolean = false
-        @Volatile var currentSelfSpeechEnabled: Boolean = false
         @Volatile var currentBrainRunning: Boolean = false
         @Volatile var currentBrainError: String = ""
         @Volatile var currentServiceDestroyed: Boolean = true

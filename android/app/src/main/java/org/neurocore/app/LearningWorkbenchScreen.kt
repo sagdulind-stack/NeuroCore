@@ -2,6 +2,11 @@ package org.neurocore.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.widget.ImageView
+import android.widget.VideoView
+import android.widget.MediaController
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
 import androidx.compose.foundation.layout.*
@@ -11,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,17 +132,23 @@ fun LearningWorkbenchScreen() {
     val nculCatalog = remember { NculPackageManager.installedCatalog(appContext) }
     val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
+    val nculMedia = remember(nculVersion) { NculPackageManager.installedMedia(appContext) }
+    val activeNetworkId = ModelProfileStore.activeId(appContext)
     // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
     val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
-    var selectedSubjects by remember(availableSubjects) {
-        mutableStateOf(availableSubjects.firstOrNull()?.let { setOf(it) } ?: emptySet())
+    val persistedSelectedTrackIds = remember(activeNetworkId, nculVersion, nculCatalog) {
+        NculPackageManager.selectedTrackIds(appContext, activeNetworkId)
+    }
+    var selectedSubjects by remember(availableSubjects, persistedSelectedTrackIds) {
+        mutableStateOf(nculCatalog.flatMap { it.second }
+            .filter { it.id in persistedSelectedTrackIds }.map { it.title }.toSet())
     }
     var selectedStrengthSubject by remember(availableSubjects) {
         mutableStateOf(availableSubjects.firstOrNull().orEmpty())
     }
-    val activeNetworkId = ModelProfileStore.activeId(appContext)
-    val selectedNculTrackId = nculCatalog.flatMap { it.second }
-        .firstOrNull { it.title == selectedStrengthSubject }?.id.orEmpty()
+    val selectedTrackDetails = nculCatalog.flatMap { it.second }
+        .firstOrNull { it.title == selectedStrengthSubject }
+    val selectedNculTrackId = selectedTrackDetails?.id.orEmpty()
     var selectedNculProfileId by remember(activeNetworkId, selectedStrengthSubject, nculVersion, nculProfiles) {
         mutableStateOf(
             selectedNculTrackId.takeIf { it.isNotBlank() }?.let {
@@ -144,6 +156,11 @@ fun LearningWorkbenchScreen() {
             }?.takeIf { id -> nculProfiles.any { it.id == id } }
                 ?: nculProfiles.firstOrNull()?.id.orEmpty()
         )
+    }
+    LaunchedEffect(activeNetworkId, selectedNculTrackId, selectedNculProfileId) {
+        if (selectedNculTrackId.isNotBlank() && selectedNculProfileId.isNotBlank()) {
+            NculPackageManager.saveLearningProfile(appContext, activeNetworkId, selectedNculTrackId, selectedNculProfileId)
+        }
     }
     var strengthMenuExpanded by remember { mutableStateOf(false) }
     var nculProfileMenuExpanded by remember { mutableStateOf(false) }
@@ -172,7 +189,7 @@ fun LearningWorkbenchScreen() {
     var teacherStopRequested by remember { mutableStateOf(false) }
     val resourceGovernor = remember { ResourceGovernor(appContext) }
     val current = cards.firstOrNull { it.id == currentId }
-    val internetGate = NeuroCoreInternetGate.status(appContext, courseUnits, cards.toList())
+    val internetGate = NeuroCoreInternetGate.status(appContext, activeNetworkId, cards.toList())
     val preparedUnitCount = courseUnits.count { unit -> cards.any { it.unitId == unit.id } }
     val attemptedCardCount = cards.count { it.teacherAttempts > 0 }
     val masteredCardCount = cards.count { it.teacherMastered }
@@ -188,10 +205,6 @@ fun LearningWorkbenchScreen() {
     fun persist() { store.save(cards.toList()) }
     fun persistCoursePlan() { coursePlanStore.save(courseUnits) }
     fun unitIsMastered(unit: CourseUnit): Boolean {
-        // The first three language units require genuine, distinct microphone samples
-        // labelled with all 33 Russian letters; Qwen text exercises cannot fake this.
-        if (unit.kind == "language" && unit.order <= 3 &&
-            LanguageAudioProgress.count(appContext) < 33) return false
         val unitCards = cards.filter { it.unitId == unit.id }
         return unitCards.isNotEmpty() && unitCards.all { it.teacherMastered }
     }
@@ -309,7 +322,49 @@ fun LearningWorkbenchScreen() {
             }
 
             teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
-            val teachingExplanation = explanation.ifBlank { "Разберём проще. Правильный ответ: " + card.answer }
+            val trackId = nculCatalog.flatMap { it.second }.firstOrNull { it.title == card.subject }?.id.orEmpty()
+            val profileId = trackId.takeIf { it.isNotBlank() }?.let {
+                NculPackageManager.selectedLearningProfile(appContext, activeNetworkId, it)
+            }
+            val depthIndex = nculProfiles.indexOfFirst { it.id == profileId }.coerceAtLeast(0)
+            val policyAction = NculTeacherPolicy.choose(
+                appContext,
+                NculTeacherPolicy.Signals(
+                    mastery = if (card.attempts > 0) card.correct.toFloat() / card.attempts else 0f,
+                    recentAccuracy = if (passed) 1f else 0f,
+                    delayedAccuracy = 0f,
+                    confidence = if (studentAnswer.isNotBlank()) 0.5f else 0f,
+                    errorRate = if (passed) 0f else 1f,
+                    novelty = (1f - (attempt / 10f)).coerceIn(0f, 1f),
+                    complexity = (card.lesson.length / 3000f).coerceIn(0f, 1f),
+                    profileDepth = depthIndex / 6f
+                )
+            )
+            val strategyInstruction = when (policyAction) {
+                "worked_example" -> "Сначала приведи один полностью разобранный пошаговый пример, затем объясни общий принцип."
+                "guided_practice" -> "Объясни решение через короткие последовательные подсказки, не пропуская шаги."
+                "independent_test" -> "Сформулируй новый независимый проверочный пример без подсказки ответа."
+                "spaced_review" -> "Подготовь короткое задание для последующего повторения и укажи, что материал пока требует закрепления."
+                "simplify" -> "Объясни ту же идею проще, используя бытовое сравнение и короткие предложения."
+                else -> "Дай ясное объяснение причины ошибки и правильного принципа."
+            }
+            if (policyAction != null) {
+                teacherProgress = "NCUL выбрала педагогическую стратегию «$policyAction». Qwen готовит объяснение…"
+                teacherManager.setTrainingProgress(teacherProgress)
+            }
+            val adaptiveExplanation = if (policyAction != null) withContext(Dispatchers.IO) {
+                teacherManager.generateChat(
+                    "Ты учитель NeuroCore. " + strategyInstruction +
+                        " Предмет: " + card.subject + ". Вопрос: " + card.question +
+                        ". Эталонный ответ: " + card.answer +
+                        ". Ответ ученика: " + studentAnswer +
+                        ". Предыдущая оценка: " + explanation +
+                        ". Дай только объяснение и учебный пример, не объявляй тему освоенной."
+                )
+            } else ""
+            val teachingExplanation = adaptiveExplanation.ifBlank {
+                explanation.ifBlank { "Разберём проще. Правильный ответ: " + card.answer }
+            }
             val reinforced = teachAtStrength(
                 card.question + "\nОбъяснение учителя: " + teachingExplanation,
                 corrected
@@ -402,12 +457,172 @@ fun LearningWorkbenchScreen() {
                 }
             }
         }
+        if (nculMedia.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Визуальные материалы NCUL", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Изображения и видео загружаются из установленного обучающего пакета. Файлы проверены по SHA-256 и остаются внутри папки версии NCUL.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    nculMedia.forEach { media ->
+                        val mediaPath = media.optString("absolute_path")
+                        val mediaType = media.optString("media_type")
+                        val label = media.optString("title").ifBlank {
+                            media.optString("path").substringAfterLast('/')
+                        }
+                        Text(label, style = MaterialTheme.typography.labelLarge)
+                        if (mediaType.startsWith("image/")) {
+                            AndroidView(
+                                factory = { viewContext ->
+                                    ImageView(viewContext).apply {
+                                        adjustViewBounds = true
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                        setImageBitmap(BitmapFactory.decodeFile(mediaPath))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)
+                            )
+                        } else if (mediaType == "video/mp4") {
+                            AndroidView(
+                                factory = { viewContext ->
+                                    VideoView(viewContext).apply {
+                                        setVideoURI(Uri.fromFile(java.io.File(mediaPath)))
+                                        setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                                        setOnPreparedListener { player -> player.isLooping = true; start() }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(220.dp)
+                            )
+                        } else {
+                            Text("Формат пока не поддерживается этим просмотрщиком: $mediaType")
+                        }
+                        var processingMedia by remember(mediaPath) { mutableStateOf(false) }
+                        var mediaTrainingStatus by remember(mediaPath) { mutableStateOf("") }
+                        var mediaLabel by remember(mediaPath) { mutableStateOf("") }
+                        var lastVisualTrackId by remember(mediaPath) { mutableLongStateOf(0L) }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    processingMedia = true
+                                    mediaTrainingStatus = "Передаю визуальные кадры в импульсное ядро…"
+                                    try {
+                                        val result = NculVisualMediaTrainer.process(java.io.File(mediaPath), mediaType)
+                                        lastVisualTrackId = result.lastVisualTrackId
+                                        val persisted = withContext(Dispatchers.IO) { BrainStateStore.save(appContext) }
+                                        mediaTrainingStatus = "NeuroCore обработал кадров: " + result.frameCount + ". " +
+                                            (if (persisted) "Визуальное состояние сохранено." else "Не удалось подтвердить сохранение визуального состояния.") +
+                                            " Это обучение низкоуровневым визуальным признакам и движению, а не готовая подпись объекта."
+                                    } catch (error: Exception) {
+                                        mediaTrainingStatus = "Не удалось обработать материал: " + (error.message ?: "ошибка декодирования")
+                                    } finally {
+                                        processingMedia = false
+                                    }
+                                }
+                            },
+                            enabled = !processingMedia,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (processingMedia) "Обработка…" else "Показать материал NeuroCore и обучить зрение")
+                        }
+                        if (mediaTrainingStatus.isNotBlank()) {
+                            Text(mediaTrainingStatus, style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedTextField(
+                            value = mediaLabel,
+                            onValueChange = { mediaLabel = it },
+                            label = { Text("Подпись для последнего визуального образца") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val id = NeuroCoreBridge.teachVisualRegion(mediaLabel.trim(), lastVisualTrackId)
+                                scope.launch {
+                                    val saved = id > 0L && withContext(Dispatchers.IO) { BrainStateStore.save(appContext) }
+                                    mediaTrainingStatus = if (saved) {
+                                        "Визуальный образец сохранён с подписью «" + mediaLabel.trim() + "»."
+                                    } else {
+                                        "Не удалось связать подпись с последним визуальным образом. Сначала обработай изображение или видео и проверь, что образец был зафиксирован."
+                                    }
+                                }
+                            },
+                            enabled = mediaLabel.isNotBlank() && lastVisualTrackId > 0L && !processingMedia,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Сохранить подпись визуального образца") }
+                    }
+                }
+            }
+        } else if (nculVersion != null) {
+            Text("В установленной версии NCUL пока нет мультимедийных примеров. Они появятся после установки пакета с файлами media/.", style = MaterialTheme.typography.bodySmall)
+        }
+
+        selectedTrackDetails?.let { track ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
+                    Text(track.title, style = MaterialTheme.typography.titleSmall)
+                    if (track.description.isNotBlank()) Text(track.description, style = MaterialTheme.typography.bodySmall)
+                    val objectives = track.raw.optJSONArray("objectives")
+                    if (objectives != null && objectives.length() > 0) {
+                        Text("Цели обучения", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until objectives.length()) {
+                            val value = objectives.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val activities = track.raw.optJSONArray("activities")
+                    if (activities != null && activities.length() > 0) {
+                        Text("Практические действия", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until activities.length()) {
+                            val value = activities.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val topics = track.raw.optJSONArray("topics")
+                    if (topics != null && topics.length() > 0) {
+                        Text("Темы", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until topics.length()) {
+                            val value = topics.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val evaluations = track.raw.optJSONArray("evaluation")
+                    if (evaluations != null && evaluations.length() > 0) {
+                        Text("Критерии проверки", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until evaluations.length()) {
+                            val value = evaluations.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (track.stages.isNotEmpty()) {
+                        Text("Этапы", style = MaterialTheme.typography.labelLarge)
+                        track.stages.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    val mediaExamples = track.raw.optJSONArray("media_examples")
+                    if (mediaExamples != null && mediaExamples.length() > 0) {
+                        Text("Мультимедийные уроки", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until mediaExamples.length()) {
+                            val item = mediaExamples.optJSONObject(index) ?: continue
+                            Text(
+                                "• " + item.optString("title") + " — " + item.optString("task"),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Text("Выбери несколько предметов для параллельного обучения:")
         availableSubjects.chunked(3).forEach { group ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 group.forEach { name ->
                     FilterChip(selected = name in selectedSubjects, onClick = {
-                        selectedSubjects = if (name in selectedSubjects) selectedSubjects - name else selectedSubjects + name
+                        val updated = if (name in selectedSubjects) selectedSubjects - name else selectedSubjects + name
+                        selectedSubjects = updated
+                        val ids = nculCatalog.flatMap { it.second }.filter { it.title in updated }.map { it.id }.toSet()
+                        NculPackageManager.saveSelectedTrackIds(appContext, activeNetworkId, ids)
                     }, label = { Text(name, maxLines = 1) })
                 }
             }

@@ -250,42 +250,6 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         tested
     }
 
-    /**
-     * Qwen is a separate offline teacher for the auditory-training workflow.
-     * It receives the user's verified spelling, optional ASR hint and numeric
-     * acoustic metadata. Raw waveform remains with NeuroCore and is never
-     * converted into teacher text or replaced by the ASR transcript.
-     */
-    suspend fun generateAuditoryTrainingPlan(
-        correctForm: String,
-        recognitionHint: String,
-        acousticFrameCount: Int,
-        durationMs: Long
-    ): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
-        val prompt = "Ты отдельный офлайн-учитель Qwen для обучения слуховой системы NeuroCore. " +
-            "Пользователь произнёс звук/слово, сам проверил распознавание и ввёл правильную форму. " +
-            "Твоя задача — выступить учителем: показать правильную письменную форму, разобрать её на буквы и слоги, " +
-            "дать понятные шаги соответствия букв и звуков, краткую инструкцию произношения и план закрепления. " +
-            "Не утверждай, что слышал аудио: исходную волну и импульсные признаки самостоятельно обрабатывает NeuroCore. " +
-            "Подсказка распознавания может быть ошибочной; правильная форма всегда та, которую ввёл пользователь. " +
-            "Не выдумывай сведения о реально услышанных фонемах, но можешь объяснить нормативное чтение введённого слова. " +
-            "Верни только JSON без Markdown: {\"ready\":true,\"teacher_note\":\"краткое объяснение\",\"letter_sound_steps\":\"разбор букв и слогов с правильным чтением\",\"pronunciation_guide\":\"как правильно произнести слово\",\"practice_focus\":\"что закрепить\",\"recommended_repetitions\":3}. " +
-            "Правильная форма пользователя: «" + correctForm.take(160) + "». " +
-            "Подсказка локального распознавания (может быть ошибочной): «" + recognitionHint.take(160) + "». " +
-            "Количество импульсных признаков: " + acousticFrameCount.coerceIn(0, 100000) + ". " +
-            "Длительность записи в миллисекундах: " + durationMs.coerceIn(0, 120000) + "."
-        val result = OfflineTeacherRuntime.generate(prompt, 260).trim()
-        if (result.isBlank()) {
-            mutableState.value = state.value.copy(
-                ready = false,
-                loading = false,
-                message = "Qwen не вернул план слухового обучения."
-            )
-        }
-        result
-    }
-
     suspend fun generateChat(
         userMessage: String,
         recentContext: List<Pair<String, String>> = emptyList()
@@ -348,8 +312,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             "Сначала дай ясное объяснение с несколькими примерами в поле lesson, затем сформулируй проверочный вопрос " +
             "и точный самодостаточный ответ. Создай 3-5 разных карточек, от простого к сложному; не повторяй один и тот же факт. " +
             "Для языковой основы не используй готовый словарь как уже известное знание: вводи каждый пример через наблюдение, " +
-            "звук/символ/предмет и практику. Для слуховых разделов обязательно укажи, что проверка звуков требует настоящего " +
-            "аудиосэмпла с микрофона; не выдавай текстовую карточку за обучение акустике. Верни только JSON без Markdown: " +
+            "символ/предмет и практику. Верни только JSON без Markdown: " +
             "{\"lessons\":[{\"question\":\"новый вопрос\",\"answer\":\"правильный ответ\",\"lesson\":\"объяснение и примеры\",\"topic\":\"тема карточки\"}]}. " +
             "Не включай ответы в формулировку вопроса."
         val raw = OfflineTeacherRuntime.generate(prompt, 1400).trim()

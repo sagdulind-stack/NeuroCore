@@ -4,9 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.os.Bundle
 import android.os.BatteryManager
 import android.os.Debug
@@ -52,7 +49,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
-import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private var micEnabled by mutableStateOf(false)
@@ -60,22 +56,14 @@ class MainActivity : ComponentActivity() {
     private var engineStatus by mutableStateOf("")
     private var backupStatus by mutableStateOf("")
     private var cameraEnabled by mutableStateOf(false)
-    private var selfSpeechEnabled by mutableStateOf(false)
     private var cameraStatus by mutableStateOf("Камера выключена; изображения не сохраняются.")
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraPreview: Preview? = null
     private var cameraPreviewView: PreviewView? = null
     private var cameraExecutor: ExecutorService? = null
-    private var permissionRequestedForTraining = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val wasTrainingRequest = permissionRequestedForTraining
-        permissionRequestedForTraining = false
-        if (granted && !wasTrainingRequest) {
-            startWithMicrophone()
-        } else if (!granted) {
-            micEnabled = false
-        }
+        if (granted) startWithMicrophone() else micEnabled = false
     }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -102,16 +90,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        micEnabled = BrainService.currentMicEnabled
-        selfSpeechEnabled = BrainService.currentSelfSpeechEnabled
+        if (BrainService.currentMicEnabled) {
+            startService(Intent(this, BrainService::class.java).setAction(BrainService.STOP_MIC))
+        }
         brainRunning = BrainService.currentBrainRunning
         engineStatus = NeuroCoreBridge.status()
         setContent {
             var activeModel by remember { mutableStateOf(ModelProfileStore.active(this@MainActivity)) }
-            var teachingLabel by remember { mutableStateOf("") }
-            var writtenForm by remember { mutableStateOf("") }
-            var phraseMeaning by remember { mutableStateOf("") }
-            var writtenSpeechInput by remember { mutableStateOf("") }
             var visualTrackInput by remember { mutableStateOf("") }
             var visualRegionLabel by remember { mutableStateOf("") }
             var visualRegionText by remember { mutableStateOf("Объекты пока не выделены.") }
@@ -120,38 +105,14 @@ class MainActivity : ComponentActivity() {
             var dialogueContextInput by remember(activeModel.id) { mutableStateOf(NeuroCoreBridge.dialogueContext().toString()) }
             var dialogueContextTouched by remember(activeModel.id) { mutableStateOf(false) }
             var dialogueContextDisplay by remember(activeModel.id) { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
-            var teachingResponseMode by remember { mutableStateOf(false) }
-            var cue by remember { mutableStateOf(intArrayOf()) }
-            val initialAudioArchive = remember(activeModel.id) { TrainingAudioArchive.list(this@MainActivity) }
-            var trainingAudioPreview by remember(activeModel.id) {
-                mutableStateOf(initialAudioArchive.firstOrNull()?.let {
-                    runCatching { TrainingAudioArchive.read(this@MainActivity, it) }.getOrNull()
-                } ?: shortArrayOf())
-            }
-            var trainingClipReviewVisible by remember { mutableStateOf(false) }
-            var trainingAudioRevision by remember(activeModel.id) { mutableLongStateOf(0L) }
-            var trainingCapturePending by remember { mutableStateOf(false) }
-            var trainingRecordingHeld by remember { mutableStateOf(false) }
-            var recognizedSpeechText by remember { mutableStateOf(initialAudioArchive.firstOrNull()?.transcript?.ifBlank { "Последняя запись загружена из архива. Расшифровка ещё не сохранена." } ?: "Ожидаю новую аудиозапись.") }
-            var recognitionStatus by remember { mutableStateOf("Распознавание используется только во вкладке обучения слуху.") }
-            var trainingAudioPlaying by remember { mutableStateOf(false) }
-            var audioArchiveRecords by remember(activeModel.id) { mutableStateOf(initialAudioArchive) }
-            var currentAudioRecordId by remember(activeModel.id) { mutableStateOf(initialAudioArchive.firstOrNull()?.id.orEmpty()) }
-            var qwenTrainingStatus by remember { mutableStateOf("Qwen подключается только как отдельный офлайн-учитель.") }
-            var qwenTrainingBusy by remember { mutableStateOf(false) }
-            var teachingMessage by remember { mutableStateOf("Включи микрофон, произнеси одно слово или короткую фразу отдельно, подожди около полсекунды тишины, введи её написание и обучи мозг.") }
             var memorySummary by remember { mutableStateOf("") }
+            var teachingMessage by remember { mutableStateOf("") }
             var memorySearch by remember { mutableStateOf("") }
             var memoryPage by remember { mutableIntStateOf(0) }
             var memoryEditId by remember { mutableStateOf("") }
             var memoryEditLabel by remember { mutableStateOf("") }
             var showForgetMemoryConfirm by remember { mutableStateOf(false) }
             var memoryEditMessage by remember { mutableStateOf("") }
-            var liveRecognition by remember { mutableStateOf("Ожидаю включения микрофона.") }
-            var liveSequence by remember { mutableStateOf("") }
-            var liveSpelling by remember { mutableStateOf("") }
-            var liveCueCount by remember { mutableIntStateOf(0) }
-            var voiceMessage by remember { mutableStateOf("NeuroCore синтезирует речь из обученных акустических фрагментов; качество зависит от того, какие звуки ты ему показал.") }
             var storageMessage by remember { mutableStateOf(BrainStateStore.status(this@MainActivity)) }
             var performanceText by remember { mutableStateOf("Собираю показатели устройства…") }
             var graphSnapshot by remember { mutableStateOf(floatArrayOf()) }
@@ -172,10 +133,8 @@ class MainActivity : ComponentActivity() {
             val navItems = listOf(
                 Triple("⌂", "Обзор", 0),
                 Triple("⚙", "Настройки", 1),
-                Triple("♫", "Обучение слуху", 2),
                 Triple("▤", "Память", 3),
                 Triple("⌘", "Сеть и производительность", 4),
-                Triple("〰", "Голос", 5),
                 Triple("✎", "Обучение рисованию", 6),
                 Triple("◉", "Тело и мир", 7),
                 Triple("▣", "Школьное обучение", 8),
@@ -184,7 +143,7 @@ class MainActivity : ComponentActivity() {
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
+            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
             val switchModel: (ModelProfileStore.Profile) -> Unit = { profile ->
                 if (profile.id == activeModel.id) {
                     uiScope.launch { drawerState.close() }
@@ -192,7 +151,6 @@ class MainActivity : ComponentActivity() {
                     uiScope.launch {
                         val wasRunning = brainRunning
                         val wasMic = micEnabled
-                        val wasSelfSpeech = selfSpeechEnabled
                         val saved = if (wasRunning) withContext(Dispatchers.IO) {
                             BrainStateStore.save(this@MainActivity, archiveSnapshots = true)
                         } else true
@@ -204,7 +162,6 @@ class MainActivity : ComponentActivity() {
                             stopService(Intent(this@MainActivity, BrainService::class.java))
                             brainRunning = false
                             micEnabled = false
-                            selfSpeechEnabled = false
                             val loaded = withContext(Dispatchers.IO) {
                                 var waitedMs = 0
                                 while (!BrainService.currentServiceDestroyed && waitedMs < 4000) {
@@ -232,7 +189,6 @@ class MainActivity : ComponentActivity() {
                                     if (wasMic && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                                         startWithMicrophone()
                                     else startBrain()
-                                    if (wasSelfSpeech) startService(Intent(this@MainActivity, BrainService::class.java).setAction(BrainService.SELF_SPEECH_ON))
                                 }
                             }
                         }
@@ -322,114 +278,6 @@ class MainActivity : ComponentActivity() {
                             " · оценка энергии за сеанс: " + String.format("%.3f мВт·ч", estimatedEnergyMwh) +
                             " · температура батареи: $temperature · тепловой статус: $thermal" +
                             " · задержки ядра: " + NeuroCoreBridge.timingSummary()
-                    }
-                }
-                LaunchedEffect(micEnabled, brainRunning, teachingResponseMode, cameraEnabled) {
-                    if (!micEnabled || !brainRunning) {
-                        liveRecognition = "Микрофон выключен. Для обучения слуху удерживай кнопку записи."
-                        liveCueCount = 0
-                    } else {
-                        liveRecognition = "Микрофон активен только в текущем режиме захвата."
-                        while (micEnabled && brainRunning) {
-                            val currentCue = NeuroCoreBridge.recentCue()
-                            liveSequence = NeuroCoreBridge.recentSequence()
-                            liveSpelling = NeuroCoreBridge.recentSpelling()
-                            liveCueCount = currentCue.size
-                            if (currentCue.isNotEmpty()) {
-                                val parts = (if (teachingResponseMode)
-                                    NeuroCoreBridge.recallTemporalAssociation(currentCue)
-                                else
-                                    NeuroCoreBridge.recallTemporalMemory(currentCue)).split("|", limit = 3)
-                                val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                                val score = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
-                                val label = parts.getOrNull(2).orEmpty()
-                                val visualParts = if (cameraEnabled)
-                                    NeuroCoreBridge.recognizeVisual(currentCue).split("|", limit = 3)
-                                else emptyList()
-                                val visualId = visualParts.getOrNull(0)?.toLongOrNull() ?: 0L
-                                val visualLabel = visualParts.getOrNull(2).orEmpty()
-                                val visualText = if (visualId > 0L) " · зрительный образ: «$visualLabel»" else ""
-                                val segmentParts = NeuroCoreBridge.recognizeRecentSegment().split("|", limit = 4)
-                                val segmentId = segmentParts.getOrNull(0)?.toLongOrNull() ?: 0L
-                                val segmentScore = ((segmentParts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
-                                val segmentLabel = segmentParts.getOrNull(2).orEmpty()
-                                val segmentText = if (segmentId > 0L) " · акустический фрагмент: «$segmentLabel» ($segmentScore%)" else ""
-                                liveRecognition = (if (found > 0L) {
-                                    if (teachingResponseMode)
-                                        "Выученный ответ: «$label» · сходство временной последовательности \${(score * 100).toInt()}%"
-                                    else
-                                        "Похоже на «$label» · сходство признаков \${(score * 100).toInt()}%"
-                                } else {
-                                    if (teachingResponseMode)
-                                        "Для этой фразы ещё не обучен ответ · сходство \${(score * 100).toInt()}%"
-                                    else
-                                        "Новый или пока неизвестный звуковой образ · сходство \${(score * 100).toInt()}%"
-                                }) + visualText + segmentText
-                            } else {
-                                liveRecognition = "Слушаю. Пока не обнаружено достаточно выраженных звуковых признаков."
-                            }
-                            delay(450)
-                        }
-                    }
-                }
-                LaunchedEffect(trainingCapturePending, selectedTab, brainRunning) {
-                    if (!trainingCapturePending || selectedTab != 2 || !brainRunning) return@LaunchedEffect
-                    while (trainingCapturePending && selectedTab == 2 && brainRunning) {
-                        val sampleRevision = NeuroCoreBridge.latestUtteranceRevision()
-                        if (sampleRevision > trainingAudioRevision) {
-                            trainingAudioPreview = NeuroCoreBridge.latestUtteranceAudio()
-                            trainingAudioRevision = sampleRevision
-                            cue = NeuroCoreBridge.latestUtteranceCue()
-                            val archived = if (trainingAudioPreview.isNotEmpty())
-                                runCatching { TrainingAudioArchive.save(this@MainActivity, trainingAudioPreview) }.getOrNull()
-                            else null
-                            if (trainingAudioPreview.isNotEmpty()) {
-                                currentAudioRecordId = archived?.id.orEmpty()
-                                audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
-                                if (archived == null) teachingMessage = "Запись получена, но не удалось записать её в постоянный архив. Проверь свободное место."
-                            }
-                            teachingMessage = if (trainingAudioPreview.isNotEmpty() && archived != null) "Аудиозапись сохранена в архив. Сейчас покажу распознанный текст." else if (trainingAudioPreview.isNotEmpty()) "Звук получен, но архив не подтвердил сохранение. Повтори запись после проверки хранилища." else "Не удалось получить звуковой фрагмент. Проверь разрешение микрофона и повтори запись."
-                            if (trainingAudioPreview.isNotEmpty()) {
-                                recognizedSpeechText = "Распознаю произнесённое слово…"
-                                recognitionStatus = "Локальная модель GigaAM-v3 обрабатывает сохранённую запись."
-                                val audioForRecognition = trainingAudioPreview.copyOf()
-                                try {
-                                    val recognized = RussianSpeechRecognition.transcribe(applicationContext, audioForRecognition) { status ->
-                                        runOnUiThread { recognitionStatus = status }
-                                    }
-                                    recognizedSpeechText = recognized.ifBlank { "Не удалось уверенно распознать слово." }
-                                    currentAudioRecordId.takeIf { it.isNotBlank() }?.let {
-                                        TrainingAudioArchive.setTranscript(this@MainActivity, it, recognizedSpeechText)
-                                        audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
-                                    }
-                                    recognitionStatus = if (recognized.isBlank()) "Распознавание завершено без результата. Введи письменную форму вручную."
-                                        else "Распознано локально моделью GigaAM-v3. Проверь результат и введи правильную форму во втором поле."
-                                } catch (error: Exception) {
-                                    recognizedSpeechText = "Распознавание недоступно."
-                                    recognitionStatus = "Ошибка модели: ${error.message ?: "неизвестная ошибка"}. Можно продолжить ручное обучение."
-                                }
-                            }
-                            trainingCapturePending = false
-                            break
-                        }
-                        if (!trainingRecordingHeld) {
-                            delay(900)
-                            if (!trainingRecordingHeld && NeuroCoreBridge.latestUtteranceRevision() <= trainingAudioRevision) {
-                                trainingCapturePending = false
-                                recognizedSpeechText = "Звук не обнаружен."
-                                recognitionStatus = "Нажми и удерживай кнопку, произнеси слово, затем отпусти."
-                                teachingMessage = "Запись не получена. Попробуй ещё раз."
-                                break
-                            }
-                        } else delay(100)
-                    }
-                }
-                LaunchedEffect(selectedTab) {
-                    if (selectedTab != 2 && trainingRecordingHeld) {
-                        trainingRecordingHeld = false
-                        trainingCapturePending = false
-                        NeuroCoreBridge.setPushToTalkCapture(false)
-                        stopMic()
                     }
                 }
                 ModalNavigationDrawer(
@@ -574,28 +422,16 @@ class MainActivity : ComponentActivity() {
                                     Text("Экспериментальный искусственный мозг")
                                     Text(if (brainRunning) "Мозг работает" else "Мозг остановлен")
                                     Text(engineStatus)
-                                    Text("Первое обучение не требует текста: включи слух и оставь NeuroCore воспринимать звуки. После каждой завершённой фразы он автоматически сохраняет компактные акустические последовательности. Подпись, букву или слово можно добавить позже — это необязательная подсказка.")
-                                    OutlinedButton(
-                                        onClick = { requestMic() },
-                                        enabled = !micEnabled,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text(if (micEnabled) "Микрофон уже включён" else "Начать обучение — включить микрофон") }
+                                    Text("Основной импульсный мозг работает локально. Микрофон не запускается автоматически и используется только в отдельном голосовом режиме чата.")
                                 }
                             }
                             Text("Возможности NeuroCore", style = MaterialTheme.typography.titleLarge)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Card(onClick = { selectedTab = 2 }, modifier = Modifier.weight(1f)) {
+                                Card(onClick = { selectedTab = 9 }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("🎓", style = MaterialTheme.typography.headlineSmall)
-                                        Text("Обучение", style = MaterialTheme.typography.titleSmall)
-                                        Text("Учись с нуля", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                Card(onClick = { selectedTab = 2 }, modifier = Modifier.weight(1f)) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("♫", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text("Слух", style = MaterialTheme.typography.titleSmall)
-                                        Text("Распознавание звука", style = MaterialTheme.typography.bodySmall)
+                                        Text("▣", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("Обучающая программа", style = MaterialTheme.typography.titleSmall)
+                                        Text("Загрузи NCUL и выбери предметы для обучения", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -616,14 +452,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Card(onClick = { selectedTab = 5 }, modifier = Modifier.weight(1f)) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("〰", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text("Голос", style = MaterialTheme.typography.titleSmall)
-                                        Text("Синтез звука", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                Card(onClick = { selectedTab = 1 }, modifier = Modifier.weight(1f)) {
+                                Card(onClick = { selectedTab = 1 }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("⚙", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
                                         Text("Настройки", style = MaterialTheme.typography.titleSmall)
@@ -676,482 +505,8 @@ class MainActivity : ComponentActivity() {
                                     else "Не удалось обучить область: проверь ID активного трека и подпись."
                             }, enabled = cameraEnabled && visualTrackInput.isNotBlank() && visualRegionLabel.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()) { Text("Обучить выделенную визуальную область") }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Слуховой вход — микрофон")
-                                Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Самостоятельное произнесение")
-                                Switch(selfSpeechEnabled, onCheckedChange = { enabled ->
-                                    selfSpeechEnabled = enabled
-                                    val action = if (enabled) BrainService.SELF_SPEECH_ON else BrainService.SELF_SPEECH_OFF
-                                    ContextCompat.startForegroundService(this@MainActivity,
-                                        Intent(this@MainActivity, BrainService::class.java).setAction(action))
-                                })
-                            }
-                            Text("Когда самостоятельная речь включена, NeuroCore может впервые попробовать воспроизвести акустическую единицу после трёх похожих наблюдений. Во время воспроизведения микрофон кратко приостанавливается, чтобы не заучивать собственное эхо.", style = MaterialTheme.typography.bodySmall)
                             Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
-                            }
-                            HorizontalDivider()
-    
-                                }
-                            }
-                        }
-                        if (selectedTab == 2) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                            Text("Запись и обучение слуха", style = MaterialTheme.typography.titleLarge)
-                            Text("Запись работает только пока ты удерживаешь кнопку. Как только отпускаешь её, микрофон останавливается, фрагмент сохраняется и распознаётся. Без нового нажатия запись не возобновляется.")
-                            Text(
-                                when {
-                                    trainingRecordingHeld -> "Идёт запись… удерживай кнопку и говори."
-                                    trainingCapturePending -> "Останавливаю микрофон и сохраняю запись…"
-                                    trainingAudioPreview.isNotEmpty() -> "Запись сохранена. Микрофон выключен."
-                                    else -> "Ожидаю нажатия и удерживания кнопки."
-                                },
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Box(
-                                contentAlignment = androidx.compose.ui.Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(ButtonDefaults.shape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .pointerInput(selectedTab) {
-                                        detectTapGestures(onPress = {
-                                            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                                permissionRequestedForTraining = true
-                                                micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                                recognitionStatus = "Разреши доступ к микрофону, затем снова нажми и удерживай кнопку."
-                                                return@detectTapGestures
-                                            }
-                                            trainingAudioRevision = NeuroCoreBridge.latestUtteranceRevision()
-                                            trainingCapturePending = true
-                                            trainingRecordingHeld = true
-                                            recognizedSpeechText = "Запись ещё не завершена."
-                                            recognitionStatus = "Запускаю микрофон…"
-                                            teachingMessage = "Удерживай кнопку и произнеси звук или букву."
-                                            NeuroCoreBridge.setPushToTalkCapture(true)
-                                            startWithMicrophone()
-                                            try {
-                                                tryAwaitRelease()
-                                            } finally {
-                                                trainingRecordingHeld = false
-                                                NeuroCoreBridge.setPushToTalkCapture(false)
-                                                stopMic()
-                                                recognitionStatus = "Кнопка отпущена. Проверяю и сохраняю полученный звук…"
-                                            }
-                                        })
-                                    }
-                                    .padding(vertical = 16.dp, horizontal = 12.dp)
-                            ) {
-                                Text(
-                                    if (trainingRecordingHeld) "Отпусти кнопку, чтобы сохранить" else "Удерживай, чтобы записать",
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                            val hasTrainingRecording = trainingAudioPreview.isNotEmpty()
-                            val recordingDurationMs = trainingAudioPreview.size * 1000L / 16000L
-
-                            // Отдельное меню №1: оригинальная аудиозапись и её прослушивание.
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("1. Моя аудиозапись", style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        if (hasTrainingRecording) "Запись сохранена · ${"%.2f".format(recordingDurationMs / 1000.0)} сек. · моно · 16 кГц"
-                                        else "Здесь появится оригинальная запись после того, как ты произнесёшь звук и отпустишь кнопку записи.",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    OutlinedButton(
-                                        enabled = hasTrainingRecording && !trainingAudioPlaying,
-                                        onClick = {
-                                            val sampleCopy = trainingAudioPreview.copyOf()
-                                            uiScope.launch {
-                                                trainingAudioPlaying = true
-                                                try {
-                                                    withContext(Dispatchers.IO) {
-                                                        val track = AudioTrack.Builder()
-                                                            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                                                            .setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                                                            .setBufferSizeInBytes(sampleCopy.size * 2)
-                                                            .setTransferMode(AudioTrack.MODE_STATIC)
-                                                            .build()
-                                                        try {
-                                                            track.write(sampleCopy, 0, sampleCopy.size, AudioTrack.WRITE_BLOCKING)
-                                                            track.play()
-                                                            delay(sampleCopy.size * 1000L / 16000L + 120L)
-                                                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
-                                                        } finally { track.release() }
-                                                    }
-                                                } finally { trainingAudioPlaying = false }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text(if (trainingAudioPlaying) "Воспроизведение…" else "Прослушать мою запись") }
-                                    if (hasTrainingRecording) {
-                                        Text("Запись №$trainingAudioRevision · ${trainingAudioPreview.size} отсчётов", style = MaterialTheme.typography.bodySmall)
-                                        Text("NeuroCore получает исходный звуковой сигнал и ${cue.size} импульсных признаков.", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-
-                            // Отдельное меню №2: текстовое представление той же записи от GigaAM-v3.
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("2. Что я произнёс (распознавание буквами)", style = MaterialTheme.typography.titleMedium)
-                                    OutlinedTextField(
-                                        value = if (hasTrainingRecording || trainingCapturePending || trainingRecordingHeld) recognizedSpeechText else "После записи модель преобразует произнесённую речь в текст, и он появится здесь.",
-                                        onValueChange = {},
-                                        readOnly = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("Распознанный текст — только просмотр") },
-                                        supportingText = { Text(recognitionStatus) }
-                                    )
-                                    Text("Текст выводится моделью GigaAM-v3 из этой записи. Он не подменяет звуковой образ, на котором учится NeuroCore.", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-
-                            // Поле и кнопка всегда остаются на экране. Кнопка активируется
-                            // только когда получен новый звуковой образ текущей записи.
-                            OutlinedTextField(
-                                value = writtenForm,
-                                onValueChange = { writtenForm = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Введи правильную письменную форму произнесённого звука") }
-                            )
-                            Button(
-                                onClick = {
-                                    val correctForm = writtenForm.trim()
-                                    val latestCue = NeuroCoreBridge.latestUtteranceCue()
-                                    cue = latestCue
-                                    if (trainingAudioPreview.isEmpty()) {
-                                        teachingMessage = "Сначала произнеси звук и дождись результата записи."
-                                    } else if (correctForm.isBlank()) {
-                                        teachingMessage = "Впиши правильное написание."
-                                    } else if (latestCue.isEmpty()) {
-                                        teachingMessage = "Для последней записи пока нет импульсного образа. Повтори запись."
-                                    } else if (qwenTrainingBusy) {
-                                        teachingMessage = "Qwen уже готовит план обучения."
-                                    } else if (!OfflineTeacherModelManager.get(applicationContext).state.value.ready) {
-                                        qwenTrainingStatus = "Qwen сейчас не запущен. Открой «Ресурсы» и нажми «Запустить Qwen»."
-                                        teachingMessage = "Запусти Qwen отдельно в меню «Ресурсы», затем вернись сюда и нажми «Обучить». Запись сохранена."
-                                    } else {
-                                        qwenTrainingBusy = true
-                                        qwenTrainingStatus = "Qwen готовит учебное объяснение…"
-                                        uiScope.launch {
-                                            try {
-                                                val teacher = OfflineTeacherModelManager.get(applicationContext)
-                                                val planText = teacher.generateAuditoryTrainingPlan(
-                                                        correctForm,
-                                                        recognizedSpeechText,
-                                                        latestCue.size,
-                                                        trainingAudioPreview.size * 1000L / 16000L
-                                                    )
-                                                    val plan = org.json.JSONObject(planText.substring(planText.indexOf('{').coerceAtLeast(0), planText.lastIndexOf('}') + 1))
-                                                    if (!plan.optBoolean("ready", false)) {
-                                                        throw IllegalStateException("Qwen не подтвердил готовность плана обучения.")
-                                                    }
-                                                    val repetitions = plan.optInt("recommended_repetitions", 2).coerceIn(1, 5)
-                                                    qwenTrainingStatus = "План готов. NeuroCore самостоятельно закрепляет исходный акустический образ ($repetitions повторения)…"
-                                                    teacher.setTrainingProgress("Передаю план в импульсное ядро NeuroCore.")
-                                                    var soundId = 0L
-                                                    var memoryId = 0L
-                                                    repeat(repetitions) {
-                                                        soundId = NeuroCoreBridge.teachRecentSegment(correctForm, correctForm)
-                                                        memoryId = NeuroCoreBridge.teachTemporalMemory(correctForm, latestCue)
-                                                    }
-                                                    val saved = (soundId > 0L || memoryId > 0L) && BrainStateStore.save(this@MainActivity)
-                                                    storageMessage = BrainStateStore.status(this@MainActivity)
-                                                    if (saved) {
-                                                        currentAudioRecordId.takeIf { it.isNotBlank() }?.let {
-                                                            TrainingAudioArchive.setLabel(this@MainActivity, it, correctForm)
-                                                        }
-                                                        audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
-                                                        LanguageAudioProgress.record(this@MainActivity, correctForm)
-                                                        val note = plan.optString("teacher_note").take(180)
-                                                        val letterSteps = plan.optString("letter_sound_steps").take(500)
-                                                        val pronunciation = plan.optString("pronunciation_guide").take(350)
-                                                        qwenTrainingStatus = listOf(note, letterSteps, pronunciation).filter { it.isNotBlank() }.joinToString("\n")
-                                                        teachingMessage = "Обучение завершено. NeuroCore сохранил «$correctForm» вместе с акустическим образцом в собственной долговременной памяти. Qwen подготовил разбор написания и произношения. Акустическая память №$soundId."
-                                                        qwenTrainingStatus = listOf(
-                                                            "Qwen подготовил разбор; NeuroCore сохранил обучение независимо.",
-                                                            note,
-                                                            letterSteps,
-                                                            pronunciation
-                                                        ).filter { it.isNotBlank() }.joinToString("\n")
-                                                        teacher.setTrainingProgress("Пример «$correctForm» закреплён в NeuroCore.")
-                                                    } else {
-                                                        teachingMessage = "Не удалось подтвердить сохранение обучения. Запись и правильная форма оставлены для повторной попытки."
-                                                    }
-                                            } catch (error: Exception) {
-                                                qwenTrainingStatus = "Ошибка Qwen: ${error.message ?: "неизвестная ошибка"}"
-                                                teachingMessage = "Qwen не завершил подготовку. NeuroCore не получил ложное подтверждение обучения; аудиозапись осталась в архиве."
-                                            } finally {
-                                                qwenTrainingBusy = false
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = trainingAudioPreview.isNotEmpty() && cue.isNotEmpty() && writtenForm.isNotBlank() && !trainingAudioPlaying && !trainingCapturePending && !trainingRecordingHeld && !qwenTrainingBusy,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (qwenTrainingBusy) "Qwen обучает…" else "Обучить NeuroCore этому звуку") }
-                            Text("Модель распознавания лишь показывает свою версию. NeuroCore обучается только после твоего нажатия «Обучить» и получает исходный звуковой образ вместе с введённой тобой письменной формой.", style = MaterialTheme.typography.bodyMedium)
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("3. Отдельный учитель Qwen", style = MaterialTheme.typography.titleMedium)
-                                    Text(qwenTrainingStatus, style = MaterialTheme.typography.bodySmall)
-                                    if (qwenTrainingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    Text("Qwen готовит учебный план и число закреплений. Сам звуковой образ обрабатывает NeuroCore; распознанный текст не подменяет аудио.", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                            Text("Удерживай кнопку на протяжении всего произнесения. Паузы внутри удерживания не завершают запись; её завершает только отпускание кнопки.")
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Хранилище аудиозаписей", style = MaterialTheme.typography.titleMedium)
-                                    Text("Все оригинальные записи хранятся отдельно от памяти NeuroCore бессрочно. Они удаляются только вручную.", style = MaterialTheme.typography.bodySmall)
-                                    Text("Записей в архиве: ${audioArchiveRecords.size}")
-                                    OutlinedButton(
-                                        enabled = audioArchiveRecords.any { it.label.isNotBlank() } && !qwenTrainingBusy,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = {
-                                            uiScope.launch {
-                                                qwenTrainingBusy = true
-                                                try {
-                                                    val labeled = audioArchiveRecords.filter { it.label.isNotBlank() }
-                                                    var restored = 0
-                                                    labeled.forEachIndexed { index, record ->
-                                                        qwenTrainingStatus = "Восстановление обучения без Qwen: ${index + 1}/${labeled.size} — ${record.label}"
-                                                        val samples = withContext(Dispatchers.IO) { TrainingAudioArchive.read(this@MainActivity, record) }
-                                                        NeuroCoreBridge.setPushToTalkCapture(true)
-                                                        samples.indices.step(320).forEach { offset ->
-                                                            val end = minOf(offset + 320, samples.size)
-                                                            val frame = FloatArray(end - offset) { samples[offset + it] / 32768.0f }
-                                                            NeuroCoreBridge.processAudioFrame(frame, frame.size)
-                                                        }
-                                                        NeuroCoreBridge.setPushToTalkCapture(false)
-                                                        val replayCue = NeuroCoreBridge.latestUtteranceCue()
-                                                        if (replayCue.isNotEmpty()) {
-                                                            val sound = NeuroCoreBridge.teachRecentSegment(record.label, record.label)
-                                                            val temporal = NeuroCoreBridge.teachTemporalMemory(record.label, replayCue)
-                                                            if (sound > 0L || temporal > 0L) restored++
-                                                        }
-                                                    }
-                                                    val saved = restored > 0 && BrainStateStore.save(this@MainActivity)
-                                                    storageMessage = BrainStateStore.status(this@MainActivity)
-                                                    teachingMessage = if (saved) "Восстановление завершено без Qwen: NeuroCore повторно обработал $restored из ${labeled.size} подписанных записей и сохранил память."
-                                                        else "Не удалось восстановить обучающие данные. Исходные аудиозаписи остались в архиве."
-                                                    qwenTrainingStatus = "Повторное обучение по архиву выполняется самим NeuroCore, без вызова Qwen."
-                                                } catch (error: Exception) {
-                                                    teachingMessage = "Ошибка восстановления: ${error.message ?: "неизвестная ошибка"}"
-                                                } finally {
-                                                    qwenTrainingBusy = false
-                                                }
-                                            }
-                                        }
-                                    ) { Text("Восстановить обучение по архиву без Qwen") }
-                                    audioArchiveRecords.forEach { record ->
-                                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(
-                                                (record.label.ifBlank { "Без подписи" }) + " · " +
-                                                    String.format("%.2f", record.durationMs / 1000.0) + " сек. · " +
-                                                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(record.createdAt)),
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                OutlinedButton(
-                                                    modifier = Modifier.weight(1f),
-                                                    enabled = !trainingAudioPlaying,
-                                                    onClick = {
-                                                        uiScope.launch {
-                                                            trainingAudioPlaying = true
-                                                            try {
-                                                                val samples = withContext(Dispatchers.IO) { TrainingAudioArchive.read(this@MainActivity, record) }
-                                                                withContext(Dispatchers.IO) {
-                                                                    val track = AudioTrack.Builder()
-                                                                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                                                                        .setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                                                                        .setBufferSizeInBytes(samples.size * 2)
-                                                                        .setTransferMode(AudioTrack.MODE_STATIC).build()
-                                                                    try {
-                                                                        track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                                                                        track.play()
-                                                                        delay(samples.size * 1000L / 16000L + 120L)
-                                                                        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
-                                                                    } finally { track.release() }
-                                                                }
-                                                            } finally { trainingAudioPlaying = false }
-                                                        }
-                                                    }
-                                                ) { Text("Прослушать") }
-                                                OutlinedButton(
-                                                    modifier = Modifier.weight(1f),
-                                                    onClick = {
-                                                        if (TrainingAudioArchive.delete(this@MainActivity, record.id)) {
-                                                            audioArchiveRecords = TrainingAudioArchive.list(this@MainActivity)
-                                                            if (currentAudioRecordId == record.id) currentAudioRecordId = ""
-                                                        }
-                                                    }
-                                                ) { Text("Удалить") }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Text("Активных слуховых и зрительных признаков: $liveCueCount (до 512)",
-                                style = MaterialTheme.typography.bodySmall)
-                            HorizontalDivider()
-                            Text("Обучение слуховой памяти", style = MaterialTheme.typography.titleLarge)
-                            Text("Произнеси один звук, букву или слово и дождись появления записи. Прослушай именно тот фрагмент, который будет передан в обучение. Затем впиши его письменную форму и сам нажми «Обучить». До нажатия кнопки звуковой образ не связывается с этим словом.")
-                            OutlinedButton(
-                                onClick = {
-                                    cue = NeuroCoreBridge.recentCue()
-                                    teachingMessage = if (cue.isEmpty()) "Пока нет выраженного слухового образа. Проверь микрофон и произнеси слово ещё раз."
-                                        else "Собрано признаков отдельного произнесения: ${cue.size}. Если слово было произнесено вместе с другими, повтори его отдельно."
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Обновить слуховой образ") }
-                            Text("Признаков в образе: ${cue.size}")
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { teachingResponseMode = false }) {
-                                    Text(if (!teachingResponseMode) "✓ Учить слово" else "Учить слово")
-                                }
-                                OutlinedButton(onClick = { teachingResponseMode = true }) {
-                                    Text(if (teachingResponseMode) "✓ Учить ответ" else "Учить ответ")
-                                }
-                            }
-                            Text(
-                                if (teachingResponseMode)
-                                    "Режим ассоциации: произнеси фразу-вопрос или сигнал, а в поле ниже введи ответ, которому ты обучаешь мозг. Ответ сохраняется как пользовательское знание, а не берётся из готового словаря. Если камера включена, к звуковой последовательности добавляется текущий зрительный образ."
-                                else
-                                    "Режим обучения с нуля: произнеси отдельный звук, слог или слово и введи его подпись. Никаких заранее загруженных слов нет. Временной порядок звуковых кадров сохраняется. Автоматического деления непрерывной речи на фонемы пока нет. При включённой камере к образу добавляются визуальные признаки."
-                            )
-                            if (teachingResponseMode) {
-                                OutlinedTextField(value = teachingLabel, onValueChange = { teachingLabel = it }, label = { Text("Как NeuroCore должен ответить?") }, singleLine = false, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                            }
-                            if (teachingResponseMode) Button(
-                                onClick = {
-                                    val label = teachingLabel.trim()
-                                    if (teachingResponseMode && label.isEmpty()) {
-                                        teachingMessage = "Для обучения ответа введи сам ответ. Обычное слуховое обучение текста не требует."
-                                    } else if (teachingResponseMode && cue.isEmpty()) {
-                                        teachingMessage = "Для ассоциации ответа сначала произнеси сигнал или фразу."
-                                    } else if (!teachingResponseMode && writtenForm.isBlank()) {
-                                        teachingMessage = "Сначала впиши письменную форму произнесённого звука или слова."
-                                    } else if (!teachingResponseMode && trainingAudioPreview.isEmpty()) {
-                                        teachingMessage = "Сначала произнеси звук или слово и дождись появления записи для проверки."
-                                    } else if (cue.isEmpty()) {
-                                        teachingMessage = "Сначала обнови слуховой образ после произнесения звука."
-                                    } else {
-                                        val effectiveLabel = if (teachingResponseMode) label else writtenForm.trim()
-                                        // The user explicitly pairs the reviewed recording with its written form.
-                                        val soundId = if (teachingResponseMode) 0L else
-                                            NeuroCoreBridge.teachRecentSegment(effectiveLabel, writtenForm.trim())
-                                        val id = if (teachingResponseMode) NeuroCoreBridge.teachTemporalAssociation(effectiveLabel, cue)
-                                            else NeuroCoreBridge.teachTemporalMemory(effectiveLabel, cue)
-                                        teachingMessage = if (id > 0L || soundId > 0L) {
-                                            cue = intArrayOf()
-                                            memorySummary = NeuroCoreBridge.memorySummary()
-                                            val persisted = BrainStateStore.save(this@MainActivity)
-                                            if (persisted && !teachingResponseMode) {
-                                                trainingAudioPreview = shortArrayOf()
-                                                                    recognizedSpeechText = "Ожидаю новую аудиозапись."
-                                                recognitionStatus = "Предыдущая запись обучена и очищена."
-                                                NeuroCoreBridge.clearLatestUtteranceAudio()
-                                                NeuroCoreBridge.clearCue()
-                                            }
-                                            if (persisted && soundId > 0L) {
-                                                LanguageAudioProgress.record(this@MainActivity, effectiveLabel)
-                                            }
-                                            storageMessage = BrainStateStore.status(this@MainActivity)
-                                            if (!persisted) {
-                                                "Обучение принято в памяти процесса, но резервное сохранение не подтвердилось. Не закрывай приложение; проверь хранилище."
-                                            } else if (teachingResponseMode) {
-                                                "Последовательность звуковых признаков → ответ сохранена в темпоральной памяти №" + id + ". Повтори исходную фразу для проверки."
-                                            } else if (id > 0L && soundId > 0L) {
-                                                "Сохранены нейронный энграм №" + id + ", акустическая последовательность №" + soundId +
-                                                    " и письменная форма «" + writtenForm.trim().ifBlank { "не задана" } + "». Повтори звук для укрепления."
-                                            } else if (id > 0L) {
-                                                "Нейронный образ №" + id + " сохранён. Акустический фрагмент не выделился — повтори произнесение и обучи последний фрагмент отдельно."
-                                            } else {
-                                                "Акустический образ №" + soundId + " сохранён; письменная форма " + (if (writtenForm.isBlank()) "не задавалась" else "сохранена") + ", но нейронный энграм не создался."
-                                            }
-                                        } else "Не удалось создать память. Убедись, что нативное ядро доступно и образ не пуст."
-                                    }
-                                },
-                                enabled = teachingResponseMode,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (teachingResponseMode) "Запомнить фразу и ответ" else "Обучить") }
-                            OutlinedButton(
-                                onClick = {
-                                    val parts = (if (teachingResponseMode) NeuroCoreBridge.recallTemporalAssociation(cue) else NeuroCoreBridge.recallTemporalMemory(cue)).split("|", limit = 3)
-                                    val found = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                                    val confidence = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
-                                    val label = parts.getOrNull(2).orEmpty()
-                                    teachingMessage = if (found > 0L) "Возможное совпадение: «$label» (память №$found), сходство ${if (teachingResponseMode) "временной последовательности" else "признаков"} $confidence%. Это экспериментальная оценка, а не понимание слова."
-                                        else "Уверенного совпадения нет. Лучшее сходство: $confidence%. NeuroCore пока не знает этот образ — можно обучить его."
-                                },
-                                enabled = cue.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Проверить знакомую память") }
-                            OutlinedButton(
-                                onClick = {
-                                    NeuroCoreBridge.clearCue()
-                                    cue = intArrayOf()
-                                    teachingMessage = "Окно слухового образа очищено. Произнеси новый пример."
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Очистить слуховой образ") }
-                            Text("Автоматически выделенных акустических фрагментов: ${NeuroCoreBridge.recentSegmentStatus()}")
-                            OutlinedButton(onClick = {
-                                val label = teachingLabel.trim()
-                                val id = if (label.isNotEmpty()) NeuroCoreBridge.teachRecentSegment(label, writtenForm.trim().ifBlank { label }) else 0L
-                                val saved = id > 0L && BrainStateStore.save(this@MainActivity)
-                                if (saved) LanguageAudioProgress.record(this@MainActivity, label)
-                                storageMessage = BrainStateStore.status(this@MainActivity)
-                                teachingMessage = if (saved) "Акустический образ и импульсная связь со словом «${writtenForm.trim().ifBlank { label }}» обучены (№$id). Граница найдена по изменению акустических признаков, а не гарантированно по фонеме."
-                                    else "Нет готового фрагмента. Включи микрофон, произнеси звук и сделай паузу."
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Обучить последний выделенный фрагмент") }
-                            HorizontalDivider()
-                            if (cameraEnabled) {
-                                OutlinedButton(onClick = {
-                                    val label = teachingLabel.trim()
-                                    val id = if (label.isNotEmpty() && cue.isNotEmpty()) NeuroCoreBridge.teachVisual(label, cue) else 0L
-                                    val saved = id > 0L && BrainStateStore.save(this@MainActivity)
-                                    storageMessage = BrainStateStore.status(this@MainActivity)
-                                    teachingMessage = if (saved) "Текущий визуальный дескриптор сохранён как «$label» (№$id). Это низкоуровневый образ, не распознавание объекта."
-                                        else "Не удалось обучить визуальный образ: включи камеру, обнови слуховой образ и введи подпись."
-                                }, enabled = cue.isNotEmpty() && teachingLabel.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                                    Text("Обучить текущий визуальный образ")
-                                }
-                            }
-                            Text("Обучение последовательностям знакомых слов", style = MaterialTheme.typography.titleLarge)
-                            Text("Произнеси минимум два уже обученных звука/слова по очереди с паузами, затем задай смысл всей последовательности.")
-                            OutlinedTextField(value = phraseMeaning, onValueChange = { phraseMeaning = it },
-                                label = { Text("Значение последовательности") }, modifier = Modifier.fillMaxWidth())
-                            OutlinedButton(onClick = {
-                                val id = if (phraseMeaning.isNotBlank()) NeuroCoreBridge.teachRecentPhrase(phraseMeaning.trim()) else 0L
-                                val saved = id > 0L && BrainStateStore.save(this@MainActivity)
-                                storageMessage = BrainStateStore.status(this@MainActivity)
-                                teachingMessage = if (saved) "Последовательность сохранена как пользовательская фраза №$id."
-                                    else "Не удалось обучить фразу: нужны минимум два уже знакомых слова и их отдельные произнесения."
-                            }, enabled = phraseMeaning.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                                Text("Обучить последовательность последних слов")
-                            }
-                            OutlinedButton(onClick = {
-                                val parts = NeuroCoreBridge.recognizeRecentPhrase().split("|", limit = 3)
-                                val id = parts.getOrNull(0)?.toLongOrNull() ?: 0L
-                                val score = ((parts.getOrNull(1)?.toFloatOrNull() ?: 0f) * 100).toInt()
-                                val meaning = parts.getOrNull(2).orEmpty()
-                                teachingMessage = if (id > 0L) "Выученная последовательность: «$meaning» (№$id), сходство $score%."
-                                    else "Текущая последовательность ещё не совпадает с обученной фразой."
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Проверить последние слова как фразу")
                             }
                             HorizontalDivider()
     
@@ -1395,86 +750,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (selectedTab == 5) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                            Text("Собственный голос", style = MaterialTheme.typography.titleLarge)
-                            Text("Голос собирает последовательность из выученных временных акустических кадров, сохраняя изменения спектра и высоты тона и сглаживая стыки. Это позволяет пробовать произносить выученные звуки и их последовательности без готового TTS, но пока не даёт естественной артикуляции или произвольного чтения любого текста.")
-                            Button(
-                                onClick = {
-                                    val samples = NeuroCoreBridge.generateVoice(700)
-                                    if (samples.isEmpty()) {
-                                        voiceMessage = "Голосовое ядро станет доступно после разрешённой сборки приложения."
-                                    } else {
-                                        voiceMessage = "Генерирую первый собственный гласный звук…"
-                                        thread(name = "NeuroCore-Voice") {
-                                            try {
-                                                val format = AudioFormat.Builder()
-                                                    .setSampleRate(16000)
-                                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                                    .build()
-                                                val attributes = AudioAttributes.Builder()
-                                                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                                    .build()
-                                                val track = AudioTrack.Builder()
-                                                    .setAudioAttributes(attributes)
-                                                    .setAudioFormat(format)
-                                                    .setTransferMode(AudioTrack.MODE_STATIC)
-                                                    .setBufferSizeInBytes(samples.size * 2)
-                                                    .build()
-                                                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                                                track.play()
-                                                Thread.sleep(800)
-                                                track.stop()
-                                                track.release()
-                                                runOnUiThread {
-                                                    voiceMessage = "Процедурный демонстрационный гласный воспроизведён. Для собственного произношения обучай акустические единицы и повторяй их последовательности."
-                                                }
-                                            } catch (error: Exception) {
-                                                runOnUiThread {
-                                                    voiceMessage = "Не удалось воспроизвести звук: ${error.message ?: "ошибка AudioTrack"}"
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Произнести первый звук «А»") }
-                            Text(voiceMessage, style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = {
-                                val samples = NeuroCoreBridge.generateRecentSegment()
-                                playGeneratedAudio(samples) { voiceMessage = it }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последний обученный звук или слог") }
-                            OutlinedButton(onClick = {
-                                val samples = NeuroCoreBridge.generateRecentPhrase()
-                                playGeneratedAudio(samples) { voiceMessage = it }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Произнести последнюю выученную последовательность") }
-                            OutlinedTextField(
-                                value = writtenSpeechInput,
-                                onValueChange = { writtenSpeechInput = it },
-                                label = { Text("Слово из выученных письменных форм (необязательно)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    val samples = NeuroCoreBridge.generateWrittenForm(writtenSpeechInput.trim())
-                                    playGeneratedAudio(samples) { voiceMessage = it }
-                                },
-                                enabled = writtenSpeechInput.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Произнести слово из выученных звуков") }
-                            HorizontalDivider()
-                            Text("Полное выключение останавливает симуляцию и сенсоры, но не должно удалять сохранённые знания.")
-                            Text("Камера обрабатывает уменьшенные серые кадры и отслеживает до 16 визуальных областей между кадрами. Восьмикадровые временные образцы сохраняют изменения сцены и траектории областей; при одновременно включённых камере и микрофоне образцы связываются с совпавшими звуковыми единицами. Это низкоуровневое обучение движениям и совместным событиям, а не готовое семантическое распознавание объектов. Фото и видеофайлы не создаются. Камера работает только пока приложение открыто на экране.")
-                                }
-                            }
-                        }
                         if (selectedTab == 6) {
                             DrawingLessonScreen()
                         }
@@ -1565,34 +840,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-
-    private fun playGeneratedAudio(samples: ShortArray, onResult: (String) -> Unit) {
-        if (samples.isEmpty()) {
-            onResult("Нет подходящего обученного звука. Сначала обучи звуковой фрагмент или отдельные слова.")
-            return
-        }
-        thread(name = "NeuroCore-LearnedVoice") {
-            var track: AudioTrack? = null
-            try {
-                val format = AudioFormat.Builder().setSampleRate(16000)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
-                val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-                track = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
-                    .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
-                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                track.play()
-                Thread.sleep((samples.size * 1000L / 16000L) + 100L)
-                track.stop()
-                runOnUiThread { onResult("Звук сформирован из пользовательского акустического образца. Это приблизительный синтез, не естественная речь.") }
-            } catch (error: Exception) {
-                runOnUiThread { onResult("Не удалось воспроизвести обученный звук: " + (error.message ?: "ошибка AudioTrack")) }
-            } finally {
-                try { track?.release() } catch (_: Exception) { }
-            }
-        }
-    }
 
     private fun requestCamera() {
         if (!brainRunning) startBrain()
@@ -1694,7 +941,6 @@ class MainActivity : ComponentActivity() {
     private fun stopBrain() {
         stopCamera()
         micEnabled = false
-        selfSpeechEnabled = false
         brainRunning = false
         stopService(Intent(this, BrainService::class.java))
     }
