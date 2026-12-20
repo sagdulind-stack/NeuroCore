@@ -172,7 +172,6 @@ class MainActivity : ComponentActivity() {
             val navItems = listOf(
                 Triple("⌂", "Обзор", 0),
                 Triple("⚙", "Настройки", 1),
-                Triple("♫", "Обучение слуху", 2),
                 Triple("▤", "Память", 3),
                 Triple("⌘", "Сеть и производительность", 4),
                 Triple("〰", "Голос", 5),
@@ -184,7 +183,7 @@ class MainActivity : ComponentActivity() {
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "Обучение слуху", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
+            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
             val switchModel: (ModelProfileStore.Profile) -> Unit = { profile ->
                 if (profile.id == activeModel.id) {
                     uiScope.launch { drawerState.close() }
@@ -584,18 +583,11 @@ class MainActivity : ComponentActivity() {
                             }
                             Text("Возможности NeuroCore", style = MaterialTheme.typography.titleLarge)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Card(onClick = { selectedTab = 2 }, modifier = Modifier.weight(1f)) {
+                                Card(onClick = { selectedTab = 9 }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("🎓", style = MaterialTheme.typography.headlineSmall)
-                                        Text("Обучение", style = MaterialTheme.typography.titleSmall)
-                                        Text("Учись с нуля", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                Card(onClick = { selectedTab = 2 }, modifier = Modifier.weight(1f)) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("♫", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text("Слух", style = MaterialTheme.typography.titleSmall)
-                                        Text("Распознавание звука", style = MaterialTheme.typography.bodySmall)
+                                        Text("▣", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("Обучающая программа", style = MaterialTheme.typography.titleSmall)
+                                        Text("Загрузи NCUL и выбери предметы для обучения", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -676,20 +668,6 @@ class MainActivity : ComponentActivity() {
                                     else "Не удалось обучить область: проверь ID активного трека и подпись."
                             }, enabled = cameraEnabled && visualTrackInput.isNotBlank() && visualRegionLabel.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()) { Text("Обучить выделенную визуальную область") }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Слуховой вход — микрофон")
-                                Switch(micEnabled, onCheckedChange = { if (it) requestMic() else stopMic() })
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Самостоятельное произнесение")
-                                Switch(selfSpeechEnabled, onCheckedChange = { enabled ->
-                                    selfSpeechEnabled = enabled
-                                    val action = if (enabled) BrainService.SELF_SPEECH_ON else BrainService.SELF_SPEECH_OFF
-                                    ContextCompat.startForegroundService(this@MainActivity,
-                                        Intent(this@MainActivity, BrainService::class.java).setAction(action))
-                                })
-                            }
-                            Text("Когда самостоятельная речь включена, NeuroCore может впервые попробовать воспроизвести акустическую единицу после трёх похожих наблюдений. Во время воспроизведения микрофон кратко приостанавливается, чтобы не заучивать собственное эхо.", style = MaterialTheme.typography.bodySmall)
                             Button(onClick = { if (brainRunning) stopBrain() else startBrain() }, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (brainRunning) "Полностью выключить мозг" else "Запустить мозг")
                             }
