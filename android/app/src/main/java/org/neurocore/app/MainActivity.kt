@@ -102,7 +102,8 @@ class MainActivity : ComponentActivity() {
             var dialogueContextInput by remember(activeModel.id) { mutableStateOf(NeuroCoreBridge.dialogueContext().toString()) }
             var dialogueContextTouched by remember(activeModel.id) { mutableStateOf(false) }
             var dialogueContextDisplay by remember(activeModel.id) { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
-            var memorySummary by remember { mutableStateOf("") }\n            var teachingMessage by remember { mutableStateOf("") }
+            var memorySummary by remember { mutableStateOf("") }
+            var teachingMessage by remember { mutableStateOf("") }
             var memorySearch by remember { mutableStateOf("") }
             var memoryPage by remember { mutableIntStateOf(0) }
             var memoryEditId by remember { mutableStateOf("") }
