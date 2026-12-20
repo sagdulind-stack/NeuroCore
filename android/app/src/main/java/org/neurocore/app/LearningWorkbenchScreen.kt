@@ -138,7 +138,19 @@ fun LearningWorkbenchScreen() {
     var strengthLevel by remember(selectedStrengthSubject) {
         mutableStateOf(LearningStrengthStore.get(appContext, selectedStrengthSubject))
     }
+    val activeNetworkId = ModelProfileStore.activeId(appContext)
+    val selectedNculTrackId = nculCatalog.flatMap { it.second }
+        .firstOrNull { it.title == selectedStrengthSubject }?.id.orEmpty()
+    var selectedNculProfileId by remember(activeNetworkId, selectedStrengthSubject, nculVersion, nculProfiles) {
+        mutableStateOf(
+            selectedNculTrackId.takeIf { it.isNotBlank() }?.let {
+                NculPackageManager.selectedLearningProfile(appContext, activeNetworkId, it)
+            }?.takeIf { id -> nculProfiles.any { it.id == id } }
+                ?: nculProfiles.firstOrNull()?.id.orEmpty()
+        )
+    }
     var strengthMenuExpanded by remember { mutableStateOf(false) }
+    var nculProfileMenuExpanded by remember { mutableStateOf(false) }
     var customSubject by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
@@ -320,423 +332,13 @@ fun LearningWorkbenchScreen() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("NeuroCore Universal Learning", style = MaterialTheme.typography.titleMedium)
-                Text("NCUL ${nculVersion ?: "не установлена"} · единая программа слуха, зрения, языка, памяти, мышления, школы, университета и исследований.")
-                if (nculDomains.isNotEmpty()) {
-                    nculDomains.forEach { domain ->
-                        Text(domain.title + ": " + domain.tracks.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                    }
-                } else {
-                    Text("Установи NCUL в разделе «Ресурсы», чтобы добавить расширенные направления и предметы.", style = MaterialTheme.typography.bodySmall)
-                }
-                Text("Уроки и карточки засчитываются только после проверки NeuroCore на новых примерах; установка программы сама по себе не означает освоение предметов.", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Интернет-доступ NeuroCore", style = MaterialTheme.typography.titleMedium)
-                Text(if (internetGate.unlocked) "Открыт: все обязательные предметы и языковая основа освоены."
-                    else "Заблокирован. " + internetGate.reason, color = if (internetGate.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                LinearProgressIndicator(
-                    progress = if (internetGate.totalUnits == 0) 0f else internetGate.completedUnits.toFloat() / internetGate.totalUnits,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Подтверждено разделов: ${internetGate.completedUnits}/${internetGate.totalUnits}. Прерванное или незавершённое обучение не открывает доступ.")
-            }
-        }
-        if (teacherState.trainingActive || teacherBusy || teacherProgress.isNotBlank() || teacherState.trainingProgress.isNotBlank()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Текущий ход обучения", style = MaterialTheme.typography.titleMedium)
-                    if (teacherState.trainingActive || teacherBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text(teacherProgress.ifBlank {
-                        teacherState.trainingProgress.ifBlank {
-                            if (teacherState.trainingActive) "Задача выполняется. Ожидай обновления этапа."
-                            else "Последняя операция обучения завершена."
-                        }
-                    })
-                    Text("Подготовлено разделов: $preparedUnitCount/${courseUnits.size} · карточек с попытками: $attemptedCardCount · освоено карточек: $masteredCardCount/${cards.size}", style = MaterialTheme.typography.bodySmall)
-                    Text("Нулевой процент освоения не означает отсутствие работы: раздел засчитывается только после успешной проверки всех его карточек.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        if (teacherState.installed) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Офлайн-учитель Qwen3 1.7B", style = MaterialTheme.typography.titleMedium)
-                    Text("Файл модели скачан и проверен. Размер около 1,28 ГБ.")
-                    LinearProgressIndicator(progress = 1f, modifier = Modifier.fillMaxWidth())
-                    Text("100% · загрузка завершена")
-                    Button(
-                        enabled = !teacherState.loading && !teacherState.trainingActive,
-                        onClick = {
-                            teacherManager.launchPersistentTraining {
-                                val ready = teacherManager.loadTeacher()
-                                teacherStatus = if (ready) "Qwen3 1.7B запущен офлайн." else "Не удалось запустить Qwen. Проверь свободную память."
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (teacherState.loading) "Запуск Qwen…" else "Запустить офлайн-учителя") }
-                    if (teacherState.ready) {
-                        Button(
-                            enabled = !teacherBusy && !teacherState.trainingActive,
-                            onClick = {
-                                val existing = courseUnits.filter { it.kind == "language" }.map { it.title }.toSet()
-                                val additions = LanguageFoundationCurriculum.units().filter { it.title !in existing }
-                                courseUnits = courseUnits + additions
-                                persistCoursePlan()
-                                teacherStatus = if (additions.isEmpty())
-                                    "Программа языковой основы уже добавлена. Разделы: ${courseUnits.count { it.kind == "language" }}."
-                                else
-                                    "Добавлена программа обучения с нуля: слух, звуки, буквы, слоги, значения, фразы, чтение, письмо и диалог. Qwen будет готовить каждый раздел отдельно."
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Добавить начальное обучение языку с нуля") }
-                        Text(
-                            "Важно: первые три языковых раздела не засчитываются по текстовым карточкам. Нужно обучить слуховую систему реальными записями через вкладку «Обучение слуху» и подписать отдельный аудиопример каждой из 33 русских букв. Сейчас собрано: ${LanguageAudioProgress.count(appContext)}/33.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Button(
-                            enabled = brainReady && !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
-                            onClick = {
-                                teacherBusy = true
-                                val subjects = (selectedSubjects + "Программирование" + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }).distinct()
-                                val started = teacherManager.launchPersistentTraining {
-                                    try {
-                                        subjects.forEach subjectLoop@{ subject ->
-                                            CourseLearningStages.all.forEach stageLoop@{ stage ->
-                                                if (teacherStopRequested || teacherManager.trainingStopRequested) return@stageLoop
-                                                teacherProgress = "Qwen составляет программу: $subject — ${stage.title}…"; teacherManager.setTrainingProgress(teacherProgress)
-                                                val raw = teacherManager.generateCourseOutline(subject, stage.id, stage.title, stage.instruction)
-                                                val parsed = runCatching {
-                                                    val first = raw.indexOf('{')
-                                                    val last = raw.lastIndexOf('}')
-                                                    require(first >= 0 && last > first) { "Не удалось прочитать программу $subject / ${stage.title}." }
-                                                    val arr = JSONObject(raw.substring(first, last + 1)).getJSONArray("units")
-                                                    val currentUnits = mutableListOf<CourseUnit>()
-                                                    for (i in 0 until arr.length()) {
-                                                        val item = arr.optJSONObject(i) ?: continue
-                                                        val title = item.optString("title").trim()
-                                                        val objectives = item.optString("objectives").trim()
-                                                        if (title.isNotBlank() && objectives.isNotBlank()) {
-                                                            currentUnits.add(CourseUnit(
-                                                                subject = subject, title = title, objectives = objectives,
-                                                                order = i + 1, kind = "subject", stage = stage.id
-                                                            ))
-                                                        }
-                                                    }
-                                                    require(currentUnits.size >= 18) { "Неполная программа $subject / ${stage.title}: ${currentUnits.size} разделов вместо минимум 18." }
-                                                    currentUnits
-                                                }.getOrElse { error ->
-                                                    teacherStatus = "Ошибка программы $subject / ${stage.title}: ${error.message}"
-                                                    emptyList()
-                                                }
-                                                if (parsed.isNotEmpty()) {
-                                                    val previous = courseUnits.filter { it.subject == subject && it.kind == "subject" && it.stage == stage.id }
-                                                    val stableUnits = parsed.map { generated ->
-                                                        val prior = previous.firstOrNull { it.title.equals(generated.title, ignoreCase = true) }
-                                                        if (prior != null) generated.copy(id = prior.id) else generated
-                                                    }
-                                                    val retained = courseUnits.filterNot { it.subject == subject && it.kind == "subject" && it.stage == stage.id }
-                                                    courseUnits = retained + stableUnits
-                                                    persistCoursePlan()
-                                                }
-                                            }
-                                        }
-                                        val readySubjects = subjects.filter { name ->
-                                            courseUnits.filter { it.subject == name && it.kind == "subject" }.map { it.stage }.toSet().containsAll(CourseLearningStages.all.map { it.id })
-                                        }
-                                        teacherStatus = if (readySubjects.isNotEmpty())
-                                            "Программы подготовлены для: " + readySubjects.joinToString() +
-                                                ". Для каждого подготовлены этапы: школа, колледж/техникум, университет и профессиональная практика. Разделы будут создаваться по одному, чтобы не перегружать память телефона."
-                                        else
-                                            "Не удалось создать программу ни для одного предмета. Проверь ответ Qwen и попробуй снова."
-                                    } finally {
-                                        teacherBusy = false
-                                        teacherStopRequested = false
-                                    }
-                                }
-                                if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Составить полные программы выбранных предметов") }
-                        Button(
-                            enabled = brainReady && !teacherBusy && !teacherState.trainingActive && courseUnits.isNotEmpty(),
-                            onClick = {
-                                val knownLanguageUnits = courseUnits.filter { it.kind == "language" }.map { it.title }.toSet()
-                                val missingLanguageUnits = LanguageFoundationCurriculum.units().filter { it.title !in knownLanguageUnits }
-                                if (missingLanguageUnits.isNotEmpty()) {
-                                    courseUnits = courseUnits + missingLanguageUnits
-                                    persistCoursePlan()
-                                }
-                                teacherBusy = true
-                                teacherStopRequested = false
-                                val started = teacherManager.launchPersistentTraining {
-                                    var completedCards = 0
-                                    var failedCards = 0
-                                    try {
-                                        val orderedUnits = courseUnits.sortedWith(compareBy<CourseUnit> { if (it.kind == "language") 0 else 1 }.thenBy { it.subject }.thenBy { it.order })
-                                        orderedUnits.forEachIndexed { unitIndex, unit ->
-                                            if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
-                                            if (unitIsMastered(unit)) return@forEachIndexed
-                                            teacherProgress = "Раздел ${unitIndex + 1}/${orderedUnits.size}: ${unit.subject} — ${unit.title}"; teacherManager.setTrainingProgress(teacherProgress)
-                                            var unitCards = cards.filter { it.unitId == unit.id }
-                                            if (unitCards.isEmpty()) {
-                                                val raw = teacherManager.generateUnitLesson(unit)
-                                                val created = runCatching {
-                                                    val first = raw.indexOf('{')
-                                                    val last = raw.lastIndexOf('}')
-                                                    require(first >= 0 && last > first) { "Qwen вернул неверный формат урока." }
-                                                    val arr = JSONObject(raw.substring(first, last + 1)).getJSONArray("lessons")
-                                                    val result = mutableListOf<StudyCard>()
-                                                    for (i in 0 until arr.length()) {
-                                                        val item = arr.optJSONObject(i) ?: continue
-                                                        val q = item.optString("question").trim()
-                                                        val a = item.optString("answer").trim()
-                                                        val lesson = item.optString("lesson").trim()
-                                                        val topic = item.optString("topic").trim().ifBlank { unit.title }
-                                                        if (q.isNotBlank() && a.isNotBlank() && lesson.isNotBlank()) {
-                                                            result.add(StudyCard(
-                                                                subject = unit.subject, question = q, answer = a,
-                                                                unitId = unit.id, topic = topic, lesson = lesson
-                                                            ))
-                                                        }
-                                                    }
-                                                    require(result.size >= 3) { "Раздел должен содержать минимум три полноценных учебных задания." }
-                                                    result
-                                                }.getOrElse { error ->
-                                                    teacherStatus = "Не удалось подготовить раздел ${unit.title}: ${error.message}"
-                                                    emptyList()
-                                                }
-                                                if (created.isEmpty()) { failedCards++; return@forEachIndexed }
-                                                cards.addAll(created)
-                                                persist()
-                                                unitCards = created
-                                            }
-                                            unitCards.filter { !it.teacherMastered }.forEach { card ->
-                                                if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEach
-                                                if (runTeacherCycle(card)) completedCards++ else failedCards++
-                                            }
-                                            persist()
-                                        }
-                                        val doneUnits = courseUnits.count { unitIsMastered(it) }
-                                        teacherStatus = "Программа пройдена: $doneUnits из ${courseUnits.size} разделов. Подтверждено карточек в этом запуске: $completedCards; не завершено: $failedCards. Невыученные разделы остаются в очереди."
-                                    } catch (error: Exception) {
-                                        teacherStatus = "Обучение по программе остановлено: ${error.message ?: error.javaClass.simpleName}"
-                                    } finally {
-                                        teacherBusy = false
-                                        teacherStopRequested = false
-                                    }
-                                }
-                                if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (teacherBusy) "Обучение по программе…" else "Обучить по полной программе") }
-                        Button(
-                            enabled = brainReady && !teacherBusy && !teacherState.trainingActive && selectedSubjects.isNotEmpty(),
-                            onClick = {
-                                teacherBusy = true
-                                val started = teacherManager.launchPersistentTraining {
-                                    teacherBusy = true
-                                    try {
-                                    val subjects = selectedSubjects.toList() + customSubject.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                                    val raw = teacherManager.generateLesson(subjects)
-                                    val count = runCatching {
-                                        val first = raw.indexOf('{')
-                                        val last = raw.lastIndexOf('}')
-                                        require(first >= 0 && last > first) { "Учитель не вернул JSON." }
-                                        val lessons = JSONObject(raw.substring(first, last + 1)).getJSONArray("lessons")
-                                        var added = 0
-                                        val createdCards = mutableListOf<StudyCard>()
-                                        for (i in 0 until lessons.length()) {
-                                            val item = lessons.optJSONObject(i) ?: continue
-                                            val q = item.optString("question").trim()
-                                            val a = item.optString("answer").trim()
-                                            val subject = item.optString("subject").ifBlank { subjects.firstOrNull() ?: "Без предмета" }
-                                            if (q.isNotBlank() && a.isNotBlank() && cards.size < 5000) {
-                                                val card = StudyCard(subject = subject, question = q, answer = a)
-                                                cards.add(card)
-                                                createdCards.add(card)
-                                                added++
-                                            }
-                                        }
-                                        require(added > 0) { "В ответе нет карточек." }
-                                        persist()
-                                        var passed = 0
-                                        createdCards.forEachIndexed { index, card ->
-                                            if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
-                                            teacherProgress = "Qwen обучает по новым карточкам: " + (index + 1) + "/" + createdCards.size; teacherManager.setTrainingProgress(teacherProgress)
-                                            if (runTeacherCycle(card)) passed++
-                                        }
-                                        teacherStatus = "Qwen создал $added карточек. NeuroCore самостоятельно прошёл проверку на " + passed + " карточках; остальные не засчитаны. " + teacherProgress
-                                        added
-                                    }.getOrElse { error ->
-                                        teacherStatus = "Ошибка подготовки урока: " + error.message
-                                        0
-                                    }
-                                    // Detailed result is set by the teacher cycle above; do not overwrite it here.
-                                    } catch (error: Exception) {
-                                        teacherStatus = "Подготовка/обучение остановлено: " + (error.message ?: error.javaClass.simpleName)
-                                    } finally {
-                                        teacherBusy = false
-                                        teacherStopRequested = false
-                                    }
-                                }
-                                if (!started) { teacherBusy = teacherState.trainingActive; teacherStatus = "Другая задача Qwen уже выполняется." }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (teacherBusy) "Qwen готовит карточки…" else "Создать и обучить дополнительные карточки") }
-                        Text(
-                            "Это короткий дополнительный набор. Полный курс создаётся отдельно через «Составить полные программы выбранных предметов».",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        OutlinedButton(
-                            enabled = !teacherBusy && !teacherState.trainingActive,
-                            onClick = { teacherManager.unloadTeacher(); teacherStatus = "Учитель выгружен из оперативной памяти." },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Выгрузить учителя из памяти") }
-                    }
-                    Text(teacherStatus, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        } else {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Офлайн-учитель Qwen3 1.7B", style = MaterialTheme.typography.titleMedium)
-                    Text("Одна основная модель · GGUF · Q4_K_M · загрузка примерно 1,28 ГБ.")
-                    Button(
-                        enabled = !teacherState.downloading,
-                        onClick = { teacherManager.startDownload() },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (teacherState.downloading) "Загрузка модели…" else "Скачать офлайн-учителя") }
-                    if (teacherState.downloading) {
-                        LinearProgressIndicator(
-                            progress = teacherState.progress,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text("${(teacherState.progress * 100).toInt()}% загружено · осталось ${(100 - teacherState.progress * 100).toInt()}% · ${teacherState.receivedMb} / ${teacherState.totalMb} МБ")
-                    }
-                    if (teacherState.message.isNotBlank()) {
-                        Text(teacherState.message, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text("Скачивание можно продолжить после повторного открытия раздела. Модель хранится в приватной памяти приложения.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        if (teacherState.trainingActive) Text("Фоновое обучение продолжается. Можно перейти в другие разделы; вернись сюда, чтобы увидеть обновлённый результат.")
-        if (courseUnits.isNotEmpty()) Text("В программе: ${courseUnits.size} разделов · языковая основа: ${courseUnits.count { it.kind == "language" }} разделов. Прогресс сохраняется на устройстве.")
-        Text("Карточек: ${cards.size} · освоено пользователем: ${cards.count { it.mastered }} · выучено NeuroCore: ${cards.count { it.teacherMastered }}")
-
-        val plannedSubjects = courseUnits.groupBy { it.subject }.toSortedMap()
-        if (plannedSubjects.isNotEmpty()) {
-            Divider()
-            Text("Полный образовательный путь: школа → колледж / техникум → институт / университет → работа и практика", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Показываем два независимых показателя: подготовка материалов и подтверждённое освоение. Подготовленный раздел ещё не считается выученным, пока NeuroCore не пройдёт все проверки.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            plannedSubjects.forEach { (subject, units) ->
-                val completed = units.count { unitIsMastered(it) }
-                val total = units.size
-                val progress = if (total == 0) 0f else completed.toFloat() / total.toFloat()
-                val prepared = units.count { unit -> cards.any { it.unitId == unit.id } }
-                val preparationProgress = if (total == 0) 0f else prepared.toFloat() / total.toFloat()
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(subject, style = MaterialTheme.typography.titleSmall)
-                        Text("Освоено: ${(progress * 100).toInt()}% · $completed/$total", style = MaterialTheme.typography.labelMedium)
-                    }
-                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
-                    Text("Материалы подготовлены: $prepared/$total (${(preparationProgress * 100).toInt()}%)", style = MaterialTheme.typography.labelSmall)
-                    LinearProgressIndicator(progress = preparationProgress, modifier = Modifier.fillMaxWidth())
-                }
-                CourseLearningStages.all.forEach { stage ->
-                    val stageUnits = units.filter { it.stage == stage.id }
-                    if (stageUnits.isNotEmpty()) {
-                        val stageDone = stageUnits.count { unitIsMastered(it) }
-                        val stageTotal = stageUnits.size
-                        Text("${stage.title}: $stageDone/$stageTotal разделов (${if (stageTotal == 0) 0 else stageDone * 100 / stageTotal}%)",
-                            style = MaterialTheme.typography.labelMedium)
-                        LinearProgressIndicator(
-                            progress = if (stageTotal == 0) 0f else stageDone.toFloat() / stageTotal,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-                units.sortedWith(compareBy<CourseUnit> { it.stage }.thenBy { it.order }).forEach { unit ->
-                    val count = cards.count { it.unitId == unit.id }
-                    val mastered = unitIsMastered(unit)
-                    Text(
-                        (if (mastered) "✓ " else if (count == 0) "○ " else "◷ ") +
-                            unit.order + ". " + unit.title +
-                            if (unit.kind == "language" && unit.order <= 3 && LanguageAudioProgress.count(appContext) < 33)
-                                " · аудио-буквы: ${LanguageAudioProgress.count(appContext)}/33"
-                            else if (count == 0) " · материал ещё не подготовлен" else " · " +
-                                cards.count { it.unitId == unit.id && it.teacherMastered } + "/$count карточек",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
-        Text(BrainService.currentBrainError.ifBlank { brainStatus }, style = MaterialTheme.typography.bodySmall)
-        if (teacherState.ready) {
-            Button(
-                enabled = teacherState.trainingActive || (brainReady && cards.isNotEmpty()),
-                onClick = {
-                    if (teacherBusy || teacherState.trainingActive) {
-                        teacherStopRequested = true
-                        teacherManager.requestTrainingStop()
-                        teacherProgress = "Запрошена остановка. Карточка останется незасчитанной, если проверка не завершена."; teacherManager.setTrainingProgress(teacherProgress)
-                    } else {
-                    teacherStopRequested = false
-                    teacherBusy = true
-                    val started = teacherManager.launchPersistentTraining {
-                        teacherBusy = true
-                        var passed = 0
-                        var failed = 0
-                        try {
-                            val snapshot = cards.filter { !it.teacherMastered }
-                            if (snapshot.isEmpty()) {
-                                teacherStatus = "Все карточки уже освоены NeuroCore. Новое обучение не требуется."
-                            } else {
-                                snapshot.forEachIndexed { index, card ->
-                                    if (teacherStopRequested || teacherManager.trainingStopRequested) return@forEachIndexed
-                                    if (!teacherManager.state.value.ready) {
-                                        teacherStopRequested = true
-                                        teacherProgress = "Qwen больше не отвечает. Остановил очередь; незавершённые карточки не засчитаны."; teacherManager.setTrainingProgress(teacherProgress)
-                                        return@forEachIndexed
-                                    }
-                                    teacherProgress = "Qwen обучает по карточкам: " + (index + 1) + "/" + snapshot.size; teacherManager.setTrainingProgress(teacherProgress)
-                                    if (runTeacherCycle(card)) passed++ else failed++
-                                }
-                                persist()
-                                teacherStatus = "Выучено самим NeuroCore: " + cards.count { it.teacherMastered } +
-                                    " из " + cards.size + ". Осталось в очереди: " + cards.count { !it.teacherMastered } +
-                                    ". Ошибочные карточки не засчитываются. Подтверждено в этом запуске: " + passed +
-                                    "; не завершено: " + failed + "."
-                            }
-                        } catch (error: Exception) {
-                            teacherStatus = "Обучение аварийно остановлено: " + (error.message ?: error.javaClass.simpleName) +
-                                ". Карточки не засчитаны без проверки."
-                        } finally {
-                            if (!teacherStopRequested) teacherProgress = ""; teacherManager.setTrainingProgress(teacherProgress)
-                            teacherBusy = false
-                            teacherStopRequested = false
-                        }
-                    }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (teacherBusy || teacherState.trainingActive) "Остановить обучение" else "Обучить всеми карточками") }
-            if (teacherProgress.isNotBlank()) Text(teacherProgress, style = MaterialTheme.typography.bodySmall)
-        }
-
-        Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Сила обучения модели", style = MaterialTheme.typography.titleMedium)
-                Text("Настройка сохраняется отдельно для каждой модели и каждого предмета. Она задаёт число повторных закреплений материала.", style = MaterialTheme.typography.bodySmall)
-                val strengthSubjects = (availableSubjects + courseUnits.map { it.subject } +
+                Text("Профиль глубины обучения", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Выбор сохраняется отдельно для текущей нейросети и предмета. Он не переключается автоматически и меняется только по твоему действию.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                val profileSubjects = (availableSubjects + courseUnits.map { it.subject } +
                     customSubject.split(",").map { it.trim() } + selectedSubjects + listOf(selectedStrengthSubject))
                     .filter { it.isNotBlank() }.distinct().sorted()
                 Box {
@@ -744,7 +346,7 @@ fun LearningWorkbenchScreen() {
                         Text("Предмет: $selectedStrengthSubject")
                     }
                     DropdownMenu(expanded = strengthMenuExpanded, onDismissRequest = { strengthMenuExpanded = false }) {
-                        strengthSubjects.forEach { subjectName ->
+                        profileSubjects.forEach { subjectName ->
                             DropdownMenuItem(
                                 text = { Text(subjectName) },
                                 onClick = {
@@ -756,32 +358,53 @@ fun LearningWorkbenchScreen() {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Уровень $strengthLevel из 5")
-                    Text(LearningStrengthStore.label(strengthLevel), color = MaterialTheme.colorScheme.primary)
-                }
-                Slider(
-                    value = strengthLevel.toFloat(),
-                    onValueChange = { strengthLevel = it.toInt().coerceIn(1, 5) },
-                    onValueChangeFinished = {
-                        if (!LearningStrengthStore.set(appContext, selectedStrengthSubject, strengthLevel)) {
-                            teacherStatus = "Не удалось сохранить силу обучения."
+                val selectedProfile = nculProfiles.firstOrNull { it.id == selectedNculProfileId }
+                if (selectedNculTrackId.isBlank() || nculProfiles.isEmpty()) {
+                    Text(
+                        "Для этого предмета в установленной NCUL пока нет доступного профиля глубины. Загрузи пакет, содержащий профили обучения и этот учебный трек.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    Box {
+                        OutlinedButton(onClick = { nculProfileMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Режим: " + (selectedProfile?.title ?: "Выбрать режим"))
                         }
-                    },
-                    valueRange = 1f..5f,
-                    steps = 3
-                )
-                Text(
-                    when (strengthLevel) {
-                        1 -> "Одно закрепление материала. Меньше затрат времени и ресурсов."
-                        2 -> "Два закрепления. Начальная глубина практики."
-                        3 -> "Три закрепления. Сбалансированный режим по умолчанию."
-                        4 -> "Четыре закрепления. Более интенсивная практика."
-                        else -> "Пять закреплений. Максимальная интенсивность; обучение займёт больше времени и ресурсов."
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text("Сила обучения не подменяет проверку знаний: предмет засчитывается только после самостоятельного ответа и дополнительной проверки.", style = MaterialTheme.typography.bodySmall)
+                        DropdownMenu(expanded = nculProfileMenuExpanded, onDismissRequest = { nculProfileMenuExpanded = false }) {
+                            nculProfiles.forEach { profile ->
+                                DropdownMenuItem(
+                                    text = { Text(profile.title) },
+                                    onClick = {
+                                        selectedNculProfileId = profile.id
+                                        val saved = NculPackageManager.saveLearningProfile(
+                                            appContext, activeNetworkId, selectedNculTrackId, profile.id
+                                        )
+                                        teacherStatus = if (saved) {
+                                            "Профиль «${profile.title}» сохранён для предмета «$selectedStrengthSubject»."
+                                        } else {
+                                            "Не удалось сохранить профиль обучения."
+                                        }
+                                        nculProfileMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    selectedProfile?.let { profile ->
+                        Text(profile.description, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Охват: ${profile.coverage.replace('_', ' ')} · примеров на цель: ${profile.examplesPerObjective} · вариантов практики: ${profile.practiceVariants}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Независимых проверок: ${profile.independentChecks} · отложенных проверок: ${profile.delayedRecallChecks} · новых примеров: ${profile.unseenExamples}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Text(
+                        "Профиль уже сохраняется в настройках этой нейросети. Полное применение всех параметров к автоматическому прохождению NCUL будет завершено вместе с универсальным планировщиком обучения.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
         Text("Выбери несколько предметов для параллельного обучения:")
