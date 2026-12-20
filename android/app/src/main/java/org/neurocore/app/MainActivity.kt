@@ -148,8 +148,10 @@ class MainActivity : ComponentActivity() {
                     uiScope.launch { drawerState.close() }
                 } else {
                     uiScope.launch {
+                        // A profile switch is an explicit stop boundary: finish the current
+                        // training operation and release Qwen before saving/switching neural state.
+                        OfflineTeacherModelManager.get(applicationContext).stopTrainingAndUnloadTeacher()
                         val wasRunning = brainRunning
-                        val wasMic = micEnabled
                         val saved = if (wasRunning) withContext(Dispatchers.IO) {
                             BrainStateStore.save(this@MainActivity, archiveSnapshots = true)
                         } else true
@@ -183,12 +185,9 @@ class MainActivity : ComponentActivity() {
                             if (loaded == BrainStateStore.LoadResult.RECOVERY_REQUIRED) {
                                 engineStatus = "Память модели «${profile.name}» требует восстановления. Её данные не перезаписаны."
                             } else {
-                                engineStatus = NeuroCoreBridge.status()
-                                if (wasRunning) {
-                                    if (wasMic && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                                        startWithMicrophone()
-                                    else startBrain()
-                                }
+                                engineStatus = if (wasRunning) {
+                                    "Модель «${profile.name}» выбрана и загружена в память, но оставлена остановленной. Нажми «Запустить мозг», когда захочешь её включить."
+                                } else NeuroCoreBridge.status()
                             }
                         }
                         drawerState.close()
