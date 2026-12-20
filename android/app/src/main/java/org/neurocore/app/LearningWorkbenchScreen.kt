@@ -146,8 +146,9 @@ fun LearningWorkbenchScreen() {
     var selectedStrengthSubject by remember(availableSubjects) {
         mutableStateOf(availableSubjects.firstOrNull().orEmpty())
     }
-    val selectedNculTrackId = nculCatalog.flatMap { it.second }
-        .firstOrNull { it.title == selectedStrengthSubject }?.id.orEmpty()
+    val selectedTrackDetails = nculCatalog.flatMap { it.second }
+        .firstOrNull { it.title == selectedStrengthSubject }
+    val selectedNculTrackId = selectedTrackDetails?.id.orEmpty()
     var selectedNculProfileId by remember(activeNetworkId, selectedStrengthSubject, nculVersion, nculProfiles) {
         mutableStateOf(
             selectedNculTrackId.takeIf { it.isNotBlank() }?.let {
@@ -501,6 +502,43 @@ fun LearningWorkbenchScreen() {
             }
         } else if (nculVersion != null) {
             Text("В установленной версии NCUL пока нет мультимедийных примеров. Они появятся после установки пакета с файлами media/.", style = MaterialTheme.typography.bodySmall)
+        }
+\n        selectedTrackDetails?.let { track ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
+                    Text(track.title, style = MaterialTheme.typography.titleSmall)
+                    if (track.description.isNotBlank()) Text(track.description, style = MaterialTheme.typography.bodySmall)
+                    fun showArray(key: String, heading: String) {
+                        val array = track.raw.optJSONArray(key) ?: return
+                        if (array.length() == 0) return
+                        Text(heading, style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until array.length()) {
+                            val value = array.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    showArray("objectives", "Цели обучения")
+                    showArray("activities", "Практические действия")
+                    showArray("topics", "Темы")
+                    showArray("evaluation", "Критерии проверки")
+                    if (track.stages.isNotEmpty()) {
+                        Text("Этапы", style = MaterialTheme.typography.labelLarge)
+                        track.stages.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    val mediaExamples = track.raw.optJSONArray("media_examples")
+                    if (mediaExamples != null && mediaExamples.length() > 0) {
+                        Text("Мультимедийные уроки", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until mediaExamples.length()) {
+                            val item = mediaExamples.optJSONObject(index) ?: continue
+                            Text(
+                                "• " + item.optString("title") + " — " + item.optString("task"),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
         }
 \n        Text("Выбери несколько предметов для параллельного обучения:")
         availableSubjects.chunked(3).forEach { group ->
