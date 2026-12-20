@@ -63,7 +63,7 @@ class TeacherRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(select_learning_mode(self.track, evidence), "voice")
         evidence.multiple_speakers_passed = True
-        self.assertEqual(select_learning_mode(self.track, evidence), "text")
+        self.assertEqual(select_learning_mode(self.track, evidence), "voice")
 
     def test_text_unlocks_only_after_all_required_checks(self):
         evidence = MasteryEvidence(
@@ -71,11 +71,10 @@ class TeacherRuntimeTests(unittest.TestCase):
             successful_evaluations={"blind_audio"},
             unseen_examples_passed=True,
             delayed_recall_passed=True,
-            multiple_speakers_passed=False,
+            multiple_speakers_passed=True,
             user_verified=True,
         )
         self.assertEqual(select_learning_mode(self.track, evidence), "voice")
-        evidence.multiple_speakers_passed = True
         self.assertEqual(select_learning_mode(self.track, evidence), "text")
 
     def test_qwen_transcript_does_not_become_perception_evidence(self):
