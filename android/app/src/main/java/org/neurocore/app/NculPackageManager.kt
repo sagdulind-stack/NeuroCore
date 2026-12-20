@@ -96,6 +96,24 @@ object NculPackageManager {
     }
 
     /** Package-declared media resources available to lessons. Paths never escape the installed version. */
+    fun installedTeacherModel(context: Context): JSONObject? {
+        return try {
+            val version = installedVersion(context) ?: return null
+            val root = File(context.filesDir, "ncul/versions/$version")
+            val manifest = JSONObject(File(root, "program.json").readText(Charsets.UTF_8))
+            val descriptor = manifest.optJSONObject("teacher_model") ?: return null
+            val relative = descriptor.optString("path")
+            if (!relative.startsWith("teacher_model/") || relative.contains("..")) return null
+            val file = File(root, relative)
+            if (!file.isFile || !file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())) return null
+            if (!sha256(file).equals(descriptor.optString("sha256"), true)) return null
+            JSONObject(file.readText(Charsets.UTF_8)).takeIf {
+                it.optString("model_id") == descriptor.optString("id") &&
+                    it.optString("purpose") == "select_next_pedagogical_action_only"
+            }
+        } catch (_: Exception) { null }
+    }
+
     fun installedMedia(context: Context): List<JSONObject> {
         return try {
             val version = installedVersion(context) ?: return emptyList()
