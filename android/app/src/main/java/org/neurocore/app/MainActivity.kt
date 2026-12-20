@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
             var dialogueContextInput by remember(activeModel.id) { mutableStateOf(NeuroCoreBridge.dialogueContext().toString()) }
             var dialogueContextTouched by remember(activeModel.id) { mutableStateOf(false) }
             var dialogueContextDisplay by remember(activeModel.id) { mutableLongStateOf(NeuroCoreBridge.dialogueContext()) }
-            var memorySummary by remember { mutableStateOf("") }
+            var memorySummary by remember { mutableStateOf("") }\n            var teachingMessage by remember { mutableStateOf("") }
             var memorySearch by remember { mutableStateOf("") }
             var memoryPage by remember { mutableIntStateOf(0) }
             var memoryEditId by remember { mutableStateOf("") }
@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "Голос", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
+            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "", "Обучение рисованию", "Тело и мир", "Школьное обучение", "Ресурсы", "Чат")
             val switchModel: (ModelProfileStore.Profile) -> Unit = { profile ->
                 if (profile.id == activeModel.id) {
                     uiScope.launch { drawerState.close() }
@@ -448,14 +448,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Card(onClick = { selectedTab = 5 }, modifier = Modifier.weight(1f)) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("〰", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text("Голос", style = MaterialTheme.typography.titleSmall)
-                                        Text("Синтез звука", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                Card(onClick = { selectedTab = 1 }, modifier = Modifier.weight(1f)) {
+                                Card(onClick = { selectedTab = 1 }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("⚙", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.secondary)
                                         Text("Настройки", style = MaterialTheme.typography.titleSmall)
