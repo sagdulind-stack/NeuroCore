@@ -1,9 +1,10 @@
 """NeuroCore's trusted Python teaching coordinator.
 
-This module orchestrates voice-first and text-first lessons. Raw audio perception and
-speech synthesis remain behind NeuroCore's native sensory/output adapters; Qwen is
-a content assistant and never the authority that declares NeuroCore has learned.
-No third-party packages are required.
+Qwen creates lesson content; the separate neurocore_teacher_service.py synthesizes
+that text to PCM and relays it directly to the native AuditoryEncoder input. No
+speaker or physical microphone is part of this teacher-to-brain path. Qwen is not
+the authority that declares NeuroCore has learned.
+No third-party Python packages are required.
 """
 from __future__ import annotations
 

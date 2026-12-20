@@ -694,12 +694,8 @@ fun LearningWorkbenchScreen() {
                 enabled = brainReady && !teacherBusy && chosenTopic.isNotBlank(),
                 onClick = {
                     val track = selectedTrackDetails
-                    val learningStrategy = track.raw.optJSONObject("learning_mode")
-                        ?.optString("strategy").orEmpty().ifBlank { "text_first" }
-                    if (learningStrategy == "voice_first") {
-                        nculTrainingStatus = "Этот предмет требует голосового Python-учителя. Текстовый урок Qwen не будет подменять слуховое обучение. Голосовой runtime ещё подключается."
-                    } else if (!teacherState.ready) {
-                        nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Затем вернись сюда и нажми «Обучить»."
+                    if (!teacherState.ready) {
+                        nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Также должен работать Python TTS relay в Termux; он передаёт цифровой звук напрямую в слуховой тракт NeuroCore, без микрофона и динамика."
                     } else if (cards.size >= 5000) {
                         nculTrainingStatus = "Достигнут предел локальных учебных карточек. Удали ненужные карточки или освободи место."
                     } else {

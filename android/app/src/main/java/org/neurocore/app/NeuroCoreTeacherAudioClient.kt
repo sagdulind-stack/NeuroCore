@@ -28,21 +28,25 @@ internal object NeuroCoreTeacherAudioClient {
             val request = JSONObject().put("text", text).put("voice", "ru").toString().toByteArray(Charsets.UTF_8)
             if (request.size > 8192) return@withContext false
 
-            val pcmBytes = Socket().use { socket ->
-                socket.connect(InetSocketAddress(HOST, PORT), 2500)
-                socket.soTimeout = 60_000
-                val output = DataOutputStream(socket.getOutputStream())
-                output.writeInt(request.size)
-                output.write(request)
-                output.flush()
+            val pcmBytes = try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(HOST, PORT), 2500)
+                    socket.soTimeout = 60_000
+                    val output = DataOutputStream(socket.getOutputStream())
+                    output.writeInt(request.size)
+                    output.write(request)
+                    output.flush()
 
-                val input = DataInputStream(socket.getInputStream())
-                val rate = input.readInt()
-                val count = input.readInt()
-                require(rate == SAMPLE_RATE && count in 1..MAX_AUDIO_SAMPLES) {
-                    "Python TTS вернул неподдерживаемый PCM-поток."
+                    val input = DataInputStream(socket.getInputStream())
+                    val rate = input.readInt()
+                    val count = input.readInt()
+                    require(rate == SAMPLE_RATE && count in 1..MAX_AUDIO_SAMPLES) {
+                        "Python TTS вернул неподдерживаемый PCM-поток."
+                    }
+                    ByteArray(count * 2).also(input::readFully)
                 }
-                ByteArray(count * 2).also(input::readFully)
+            } catch (_: Exception) {
+                return@withContext false
             }
 
             val sampleCount = pcmBytes.size / 2
