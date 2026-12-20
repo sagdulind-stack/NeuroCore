@@ -23,7 +23,6 @@ class BrainService : Service() {
     private var simulationThread: Thread? = null
     @Volatile private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
-    private var observationThread: Thread? = null
     @Volatile private var serviceDestroyed = false
     private var cpuWakeLock: PowerManager.WakeLock? = null
 
@@ -53,9 +52,6 @@ class BrainService : Service() {
         when (intent?.action) {
             STOP_MIC -> {
                 stopAudioCapture()
-                // End a push-to-talk clip only after AudioRecord has fully stopped.
-                NeuroCoreBridge.setPushToTalkCapture(false)
-                NeuroCoreBridge.processAudioFrame(FloatArray(8_000), 8_000)
                 currentMicEnabled = false
                 enterForeground()
             }
@@ -88,7 +84,7 @@ class BrainService : Service() {
             Notification.Builder(this, CHANNEL).setContentTitle("NeuroCore активен")
                 .setContentText(message ?: buildString {
                     append("Мозг работает")
-                    if (micRequested) append(" · слух включён")
+                    if (micRequested) append(" · микрофон включён")
                     if (!micRequested) append(" · микрофон выключен")
                 })
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build()
@@ -153,8 +149,7 @@ class BrainService : Service() {
     }
 
     /**
-     * Reads transient 20 ms PCM frames, immediately converts them to sparse
-     * auditory events in native code, then overwrites the buffers.
+     * Reads transient 20 ms microphone frames for the explicit voice-chat session.
      */
     private fun startAudioCapture() {
         if (audioThread?.isAlive == true) return
@@ -250,10 +245,6 @@ class BrainService : Service() {
         currentBrainRunning = false
         stopAudioCapture()
         running = false
-        observationThread?.interrupt()
-        try { observationThread?.join(500) } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
         val oldSimulation = simulationThread
         oldSimulation?.interrupt()
         if (oldSimulation != null && oldSimulation !== Thread.currentThread()) {
