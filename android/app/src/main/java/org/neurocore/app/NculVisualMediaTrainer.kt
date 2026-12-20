@@ -19,21 +19,23 @@ object NculVisualMediaTrainer {
     suspend fun process(file: File, mediaType: String): Result = withContext(Dispatchers.IO) {
         require(file.isFile) { "Медиафайл не найден." }
         require(NeuroCoreBridge.isLoaded()) { "Нативное ядро NeuroCore ещё не загружено." }
-        when (mediaType) {
+        val frameCount = when (mediaType) {
             "image/png", "image/jpeg", "image/webp" -> {
                 val bitmap = BitmapFactory.decodeFile(file.absolutePath)
                     ?: throw IllegalArgumentException("Не удалось прочитать изображение.")
-                try { Result(1, processBitmap(bitmap)) } finally { bitmap.recycle() }
+                try { processBitmap(bitmap); 1 } finally { bitmap.recycle() }
             }
             "video/mp4" -> processVideo(file)
             else -> throw IllegalArgumentException("Формат $mediaType пока не поддерживается.")
         }
+        val regionTrackId = Regex("track=(\\\\d+)").find(NeuroCoreBridge.visualRegionSummary())
+            ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+        Result(frameCount, regionTrackId)
     }
 
-    private fun processVideo(file: File): Result {
+    private fun processVideo(file: File): Int {
         val retriever = MediaMetadataRetriever()
         var processed = 0
-        var lastTrackId = 0L
         try {
             retriever.setDataSource(file.absolutePath)
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
@@ -46,11 +48,7 @@ object NculVisualMediaTrainer {
                     MediaMetadataRetriever.OPTION_CLOSEST
                 )
                 if (frame != null) {
-                    try {
-                        val observed = processBitmap(frame)
-                        if (observed > 0L) lastTrackId = observed
-                        processed++
-                    } finally { frame.recycle() }
+                    try { processBitmap(frame); processed++ } finally { frame.recycle() }
                 }
                 timeMs += FRAME_INTERVAL_MS
             }
@@ -58,10 +56,10 @@ object NculVisualMediaTrainer {
             retriever.release()
         }
         require(processed > 0) { "В видео не удалось извлечь кадры." }
-        return Result(processed, lastTrackId)
+        return processed
     }
 
-    private fun processBitmap(source: Bitmap): Long {
+    private fun processBitmap(source: Bitmap) {
         val scaled = Bitmap.createScaledBitmap(source, WIDTH, HEIGHT, true)
         try {
             val argb = IntArray(WIDTH * HEIGHT)
@@ -75,7 +73,7 @@ object NculVisualMediaTrainer {
                 grayscale[index] = ((red * 299 + green * 587 + blue * 114) / 1000).toByte()
             }
             NeuroCoreBridge.processVisualFrame(grayscale, WIDTH, HEIGHT)
-            return NeuroCoreBridge.observeVisualFrame()
+            NeuroCoreBridge.observeVisualFrame()
         } finally {
             if (scaled !== source) scaled.recycle()
         }
