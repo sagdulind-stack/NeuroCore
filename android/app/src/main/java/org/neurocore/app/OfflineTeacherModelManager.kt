@@ -57,6 +57,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     private var downloadJob: Job? = null
     private var trainingJob: Job? = null
     @Volatile private var activeProfileId: String = ModelProfileStore.DEFAULT_ID
+    @Volatile private var trainingOwnerProfileId: String? = null
     @Volatile var trainingStopRequested: Boolean = false
         private set
 
@@ -64,6 +65,8 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     @Synchronized fun launchPersistentTraining(block: suspend CoroutineScope.() -> Unit): Boolean {
         if (trainingJob?.isActive == true) return false
         trainingStopRequested = false
+        val ownerProfile = activeProfileId
+        trainingOwnerProfileId = ownerProfile
         trainingJob = managerScope.launch(Dispatchers.Main, block = {
             mutableState.value = state.value.copy(trainingActive = true, trainingProgress = "Запуск учебной задачи…")
             try {
@@ -71,6 +74,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             } finally {
                 mutableState.value = state.value.copy(trainingActive = false)
                 trainingStopRequested = false
+                if (trainingOwnerProfileId == ownerProfile) trainingOwnerProfileId = null
                 trainingJob = null
             }
         })
@@ -90,11 +94,16 @@ class OfflineTeacherModelManager private constructor(context: Context) {
 
     fun setTrainingProgress(message: String) {
         val safeMessage = message.take(500)
+        // A running lesson belongs to the profile that started it, even if the UI
+        // changes selection before cancellation has fully completed.
+        val ownerProfile = trainingOwnerProfileId ?: activeProfileId
         preferences.edit()
-            .putString("training_progress_$activeProfileId", safeMessage)
-            .also { if (activeProfileId == ModelProfileStore.DEFAULT_ID) it.putString("training_progress", safeMessage) }
+            .putString("training_progress_$ownerProfile", safeMessage)
+            .also { if (ownerProfile == ModelProfileStore.DEFAULT_ID) it.putString("training_progress", safeMessage) }
             .apply()
-        mutableState.value = state.value.copy(trainingProgress = safeMessage)
+        if (ownerProfile == activeProfileId) {
+            mutableState.value = state.value.copy(trainingProgress = safeMessage)
+        }
     }
 
     fun requestTrainingStop() { trainingStopRequested = true }
