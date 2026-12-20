@@ -90,12 +90,21 @@ fun BodyWorldScreen() {
     var brainReady by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            if (brainStateFile.exists() && NeuroCoreBridge.validateState(brainStateFile.absolutePath)) {
-                NeuroCoreBridge.loadState(brainStateFile.absolutePath)
+        val ready = withContext(Dispatchers.IO) {
+            if (!NeuroCoreBridge.isLoaded()) {
+                false
+            } else if (BrainService.currentBrainRunning) {
+                // The foreground service already owns the live brain. Never replace its state
+                // merely because the user opened the world screen.
+                true
+            } else if (brainStateFile.isFile && NeuroCoreBridge.validateState(brainStateFile.absolutePath)) {
+                runCatching { NeuroCoreBridge.loadState(brainStateFile.absolutePath) }.getOrDefault(false)
+            } else {
+                true
             }
         }
-        brainReady = true
+        brainReady = ready
+        if (!ready) message = "Импульсное ядро недоступно. Мир можно просматривать, но запуск агента отключён."
     }
 
     fun persist() {
