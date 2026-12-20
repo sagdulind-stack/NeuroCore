@@ -1,5 +1,7 @@
 package org.neurocore.app
 
+import org.neurocore.app.service.BrainService
+
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
