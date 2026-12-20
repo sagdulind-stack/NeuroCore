@@ -509,19 +509,38 @@ fun LearningWorkbenchScreen() {
                     Text("Учебный план NCUL", style = MaterialTheme.typography.titleMedium)
                     Text(track.title, style = MaterialTheme.typography.titleSmall)
                     if (track.description.isNotBlank()) Text(track.description, style = MaterialTheme.typography.bodySmall)
-                    @Composable fun showArray(key: String, heading: String) {
-                        val array = track.raw.optJSONArray(key) ?: return
-                        if (array.length() == 0) return
-                        Text(heading, style = MaterialTheme.typography.labelLarge)
-                        for (index in 0 until array.length()) {
-                            val value = array.optString(index)
+                    val objectives = track.raw.optJSONArray("objectives")
+                    if (objectives != null && objectives.length() > 0) {
+                        Text("Цели обучения", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until objectives.length()) {
+                            val value = objectives.optString(index)
                             if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    showArray("objectives", "Цели обучения")
-                    showArray("activities", "Практические действия")
-                    showArray("topics", "Темы")
-                    showArray("evaluation", "Критерии проверки")
+                    val activities = track.raw.optJSONArray("activities")
+                    if (activities != null && activities.length() > 0) {
+                        Text("Практические действия", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until activities.length()) {
+                            val value = activities.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val topics = track.raw.optJSONArray("topics")
+                    if (topics != null && topics.length() > 0) {
+                        Text("Темы", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until topics.length()) {
+                            val value = topics.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val evaluations = track.raw.optJSONArray("evaluation")
+                    if (evaluations != null && evaluations.length() > 0) {
+                        Text("Критерии проверки", style = MaterialTheme.typography.labelLarge)
+                        for (index in 0 until evaluations.length()) {
+                            val value = evaluations.optString(index)
+                            if (value.isNotBlank()) Text("• $value", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (track.stages.isNotEmpty()) {
                         Text("Этапы", style = MaterialTheme.typography.labelLarge)
                         track.stages.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
