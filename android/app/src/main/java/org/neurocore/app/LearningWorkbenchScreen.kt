@@ -124,12 +124,20 @@ fun LearningWorkbenchScreen() {
     }
     val cards = remember { mutableStateListOf<StudyCard>().apply { addAll(store.load()) } }
     val nculDomains = remember { NculPackageManager.installedDomains(appContext) }
+    val nculCatalog = remember { NculPackageManager.installedCatalog(appContext) }
+    val nculProfiles = remember { NculPackageManager.installedLearningProfiles(appContext) }
     val nculVersion = remember { NculPackageManager.installedVersion(appContext) }
-    val availableSubjects = (listOf("Математика", "Русский язык", "Литература", "Английский язык", "История", "Обществознание", "География", "Биология", "Физика", "Химия", "Информатика", "Программирование", "Высшая математика", "Углублённая физика", "Алгоритмы и структуры данных", "Нейробиология", "Лингвистика", "Машинное обучение", "Обработка сигналов", "Робототехника", "Научный метод", "Тело и мир", "Искусство и изображения") +
-        nculDomains.flatMap { it.tracks }).distinct()
-    var selectedSubjects by remember { mutableStateOf(setOf("Математика")) }
-    var selectedStrengthSubject by remember { mutableStateOf("Математика") }
-    var strengthLevel by remember { mutableStateOf(LearningStrengthStore.get(appContext, "Математика")) }
+    // The installed NCUL package is the source of truth for subjects; the APK has no fixed subject list.
+    val availableSubjects = nculCatalog.flatMap { (_, tracks) -> tracks.map { it.title } }.distinct()
+    var selectedSubjects by remember(availableSubjects) {
+        mutableStateOf(availableSubjects.firstOrNull()?.let { setOf(it) } ?: emptySet())
+    }
+    var selectedStrengthSubject by remember(availableSubjects) {
+        mutableStateOf(availableSubjects.firstOrNull().orEmpty())
+    }
+    var strengthLevel by remember(selectedStrengthSubject) {
+        mutableStateOf(LearningStrengthStore.get(appContext, selectedStrengthSubject))
+    }
     var strengthMenuExpanded by remember { mutableStateOf(false) }
     var customSubject by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("") }
