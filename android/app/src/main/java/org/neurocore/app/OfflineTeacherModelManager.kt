@@ -481,14 +481,16 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         // A single compact retry handles occasional incomplete JSON without unloading
         // the native model or interrupting the whole learning session.
         if (evaluation == null) {
-            val retryPrompt = "Верни только корректный JSON-объект, без Markdown и пояснений. " +
-                "Не обрывай строки. Обязательные поля: correct (boolean), explanation (string), " +
-                "improved_answer (string), follow_up_question (string), follow_up_answer (string). " +
-                "Если ответ не подтверждён или неверен, correct=false. " +
-                "ВОПРОС: " + question.take(350) +
-                "\\nЭТАЛОН: " + expectedAnswer.take(500) +
-                "\\nОТВЕТ: " + neuroCoreAnswer.take(500) +
-                "\\nФормат: {\\"correct\\":false,\\"explanation\\":\\"...\\",\\"improved_answer\\":\\"...\\",\\"follow_up_question\\":\\"...\\",\\"follow_up_answer\\":\\"...\\"}"
+            val retryPrompt = """
+                Верни только корректный JSON-объект, без Markdown и пояснений.
+                Не обрывай строки. Обязательные поля: correct (boolean), explanation (string),
+                improved_answer (string), follow_up_question (string), follow_up_answer (string).
+                Если ответ не подтверждён или неверен, correct=false.
+                ВОПРОС: ${question.take(350)}
+                ЭТАЛОН: ${expectedAnswer.take(500)}
+                ОТВЕТ: ${neuroCoreAnswer.take(500)}
+                Формат: {"correct":false,"explanation":"...","improved_answer":"...","follow_up_question":"...","follow_up_answer":"..."}
+            """.trimIndent()
             raw = OfflineTeacherRuntime.generate(retryPrompt, 900).trim()
             evaluation = if (raw.isNotBlank()) parseTeacherEvaluation(raw, expectedAnswer) else null
         }
