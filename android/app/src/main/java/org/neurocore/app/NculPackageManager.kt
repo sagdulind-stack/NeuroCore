@@ -116,6 +116,25 @@ object NculPackageManager {
         } catch (_: Exception) { null }
     }
 
+    /** Trusted Python runtime files delivered by NCUL; the app must use a compatible host adapter. */
+    fun installedRuntimeAssets(context: Context): List<JSONObject> {
+        return try {
+            val version = installedVersion(context) ?: return emptyList()
+            val root = File(context.filesDir, "ncul/versions/$version")
+            val manifest = JSONObject(File(root, "program.json").readText(Charsets.UTF_8))
+            val items = manifest.optJSONArray("runtime_files") ?: return emptyList()
+            (0 until items.length()).mapNotNull { index ->
+                val item = items.optJSONObject(index) ?: return@mapNotNull null
+                val relative = item.optString("path")
+                if (!relative.startsWith("runtime/") || relative.contains("..")) return@mapNotNull null
+                val file = File(root, relative)
+                if (!file.isFile || !file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())) return@mapNotNull null
+                if (!sha256(file).equals(item.optString("sha256"), true) || item.optLong("size", -1L) != file.length()) return@mapNotNull null
+                JSONObject(item.toString()).put("absolute_path", file.absolutePath)
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
     /** Model weights are data assets; loading requires a compatible, trusted runtime adapter. */
     fun installedModelAssets(context: Context): List<JSONObject> {
         return try {
@@ -289,7 +308,8 @@ object NculPackageManager {
                         val isModel = name.startsWith("models/")
                         val isDataset = name.startsWith("datasets/")
                         val isResource = name.startsWith("resources/")
-                        require(isRootFile || isMedia || isTeacher || isModel || isDataset || isResource) {
+                        val isRuntime = name.startsWith("runtime/")
+                        require(isRootFile || isMedia || isTeacher || isModel || isDataset || isResource || isRuntime) {
                             "Неизвестный тип файла в NCUL: $name"
                         }
                         require(seen.add(name)) { "В архиве повторяется файл $name." }
@@ -420,6 +440,28 @@ object NculPackageManager {
             require(seen.filter { it.startsWith("datasets/") || it.startsWith("resources/") }.toSet()
                 .plus(seen.filter { it.startsWith("teacher_model/") }.toSet()) == declaredResourcePaths) {
                 "Список дополнительных ресурсов не совпадает с содержимым архива."
+            }
+
+            val runtimeAssets = manifest.optJSONArray("runtime_files") ?: org.json.JSONArray()
+            require(runtimeAssets.length() <= 100) { "В пакете слишком много файлов среды выполнения." }
+            val declaredRuntimePaths = mutableSetOf<String>()
+            for (i in 0 until runtimeAssets.length()) {
+                val item = runtimeAssets.optJSONObject(i) ?: throw IllegalArgumentException("Некорректное описание файла среды выполнения.")
+                val relativePath = item.optString("path")
+                require(relativePath.startsWith("runtime/") && !relativePath.contains("..") &&
+                    relativePath.split('/').none { it.isBlank() }) {
+                    "Недопустимый путь файла среды выполнения: $relativePath"
+                }
+                require(declaredRuntimePaths.add(relativePath)) { "Файл среды выполнения объявлен повторно: $relativePath" }
+                val asset = File(staging, relativePath)
+                require(asset.isFile && asset.canonicalFile.toPath().startsWith(staging.canonicalFile.toPath()) &&
+                    item.optString("sha256").equals(sha256(asset), true) &&
+                    item.optLong("size", -1L) == asset.length()) {
+                    "Файл среды выполнения отсутствует или повреждён: $relativePath"
+                }
+            }
+            require(seen.filter { it.startsWith("runtime/") }.toSet() == declaredRuntimePaths) {
+                "Список файлов среды выполнения не совпадает с содержимым архива."
             }
 
             val teacher = manifest.optJSONObject("teacher_model")
