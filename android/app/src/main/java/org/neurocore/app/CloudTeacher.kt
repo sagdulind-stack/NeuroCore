@@ -44,6 +44,8 @@ object CloudTeacher {
         )
     }
 
+    fun isConfigured(context: Context): Boolean = load(context).apiKey.isNotBlank()
+
     fun save(context: Context, config: Config) {
         require(config.endpoint.startsWith("https://")) { "Для облачного учителя разрешён только HTTPS URL." }
         require(config.model.isNotBlank()) { "Укажи название модели." }
