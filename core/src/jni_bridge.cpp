@@ -1043,9 +1043,12 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeInjectImpulseFrame(
     for (jsize i = 0; i < channelCount; ++i) {
         gBrain->enqueueInputSpike(
             static_cast<neurocore::NeuronId>(channels[static_cast<std::size_t>(i)]),
-            strengths[static_cast<std::size_t>(i)] * 2.0F);
+            strengths[static_cast<std::size_t>(i)] * 4.0F);
     }
-    gBrain->step(deltaSeconds);
+    // Deliver the spike at a 1 ms simulation tick so the membrane can cross
+    // threshold before the remainder of the frame interval is simulated.
+    gBrain->step(0.001);
+    if (deltaSeconds > 0.001) gBrain->step(deltaSeconds - 0.001);
     const auto spikesAfter = gBrain->totalSpikes();
     std::ostringstream report;
     report << "{\"accepted\":true,\"impulses\":" << channelCount
