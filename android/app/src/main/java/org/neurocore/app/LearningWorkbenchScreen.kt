@@ -231,8 +231,24 @@ fun LearningWorkbenchScreen() {
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
+            val executionReport = JSONObject()
+                .put("accepted", result.success)
+                .put("frames", result.frames)
+                .put("impulses", result.impulses)
+                .put("association_id", result.associationId)
+                .put("native_spike_delta", result.nativeSpikeDelta)
+                .put("neurons", result.neuronCount)
+                .put("synapses", result.synapseCount)
+                .toString()
+            val nextInstruction = teacherManager.generateChat(
+                "Ты получил отчёт NeuroCore об исполнении NCIP-1: " + executionReport +
+                    ". Учебная цель: " + response.take(256) +
+                    ". Выбери следующий учебный шаг или независимую проверку на новой последовательности. " +
+                    "Не объявляй материал освоенным только по факту доставки импульсов или создания ассоциации."
+            )
             teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
-                result.frames + " кадрах. Ассоциация сохранена; дальше нужна независимая проверка."
+                result.frames + " кадрах; изменение числа спайков: " + result.nativeSpikeDelta +
+                ". Qwen получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
             teacherManager.setTrainingProgress(teacherProgress)
             true
         }
