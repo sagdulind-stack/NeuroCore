@@ -1000,3 +1000,90 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeLoadState(JNIEnv* env, jobject, jst
     }
     return loaded ? JNI_TRUE : JNI_FALSE;
 }
+
+
+/**
+ * Replays one NCIP auditory frame as real input spikes in the shared Brain.
+ * Channels 0..255 are reserved for sensory input. The caller supplies already
+ * validated strengths and the elapsed simulation interval for this frame.
+ */
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeInjectImpulseFrame(
+    JNIEnv* env, jobject, jintArray channelsArray, jfloatArray strengthsArray,
+    jdouble deltaSeconds) {
+    if (!channelsArray || !strengthsArray || !std::isfinite(deltaSeconds) ||
+        deltaSeconds < 0.010 || deltaSeconds > 0.050) {
+        return env->NewStringUTF("{\"accepted\":false,\"error\":\"invalid_frame\"}");
+    }
+    const jsize channelCount = env->GetArrayLength(channelsArray);
+    const jsize strengthCount = env->GetArrayLength(strengthsArray);
+    if (channelCount <= 0 || channelCount > 128 || channelCount != strengthCount) {
+        return env->NewStringUTF("{\"accepted\":false,\"error\":\"invalid_impulse_count\"}");
+    }
+    std::vector<jint> channels(static_cast<std::size_t>(channelCount));
+    std::vector<jfloat> strengths(static_cast<std::size_t>(strengthCount));
+    env->GetIntArrayRegion(channelsArray, 0, channelCount, channels.data());
+    env->GetFloatArrayRegion(strengthsArray, 0, strengthCount, strengths.data());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return env->NewStringUTF("{\"accepted\":false,\"error\":\"array_read_failed\"}");
+    }
+    for (jsize i = 0; i < channelCount; ++i) {
+        if (channels[static_cast<std::size_t>(i)] < 0 ||
+            channels[static_cast<std::size_t>(i)] >= 256 ||
+            !std::isfinite(strengths[static_cast<std::size_t>(i)]) ||
+            strengths[static_cast<std::size_t>(i)] <= 0.0F ||
+            strengths[static_cast<std::size_t>(i)] > 1.0F) {
+            return env->NewStringUTF("{\"accepted\":false,\"error\":\"impulse_out_of_range\"}");
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto spikesBefore = gBrain->totalSpikes();
+    for (jsize i = 0; i < channelCount; ++i) {
+        gBrain->enqueueInputSpike(
+            static_cast<neurocore::NeuronId>(channels[static_cast<std::size_t>(i)]),
+            strengths[static_cast<std::size_t>(i)] * 4.0F);
+    }
+    // Deliver the spike at a 1 ms simulation tick so the membrane can cross
+    // threshold before the remainder of the frame interval is simulated.
+    gBrain->step(0.001);
+    if (deltaSeconds > 0.001) gBrain->step(deltaSeconds - 0.001);
+    const auto spikesAfter = gBrain->totalSpikes();
+    std::ostringstream report;
+    report << "{\"accepted\":true,\"impulses\":" << channelCount
+           << ",\"spikes_before\":" << spikesBefore
+           << ",\"spikes_after\":" << spikesAfter
+           << ",\"spikes_delta\":" << (spikesAfter - spikesBefore)
+           << ",\"neurons\":" << gBrain->neurons().size()
+           << ",\"synapses\":" << gBrain->synapses().size() << "}";
+    const auto value = report.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachImpulseAssociation(
+    JNIEnv* env, jobject, jstring labelValue, jintArray cueArray) {
+    const auto label = toUtf8(env, labelValue);
+    const auto cue = toCue(env, cueArray);
+    if (label.empty() || label.size() > 256 || cue.empty()) return 0;
+    for (const auto id : cue) if (id >= 256) return 0;
+    std::lock_guard<std::mutex> lock(gMutex);
+    return static_cast<jlong>(gBrain->teachAssociation(label, cue));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecallImpulseAssociation(
+    JNIEnv* env, jobject, jintArray cueArray) {
+    const auto cue = toCue(env, cueArray);
+    if (cue.empty()) return env->NewStringUTF("0|0|");
+    for (const auto id : cue) if (id >= 256) return env->NewStringUTF("0|0|");
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto match = gBrain->matchAssociation(cue);
+    std::ostringstream result;
+    result << match.id << "|" << std::fixed << std::setprecision(3)
+           << match.confidence << "|" << match.response;
+    const auto encoded = result.str();
+    return env->NewStringUTF(encoded.c_str());
+}

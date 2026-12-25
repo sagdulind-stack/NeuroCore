@@ -205,19 +205,84 @@ fun LearningWorkbenchScreen() {
     suspend fun teachSequence(prompt: String, response: String): Boolean =
         withContext(Dispatchers.IO) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) return@withContext false
-            // The Python teacher synthesizes the lesson to PCM. PCM is injected
-            // directly into the native auditory pathway; it is never played or
-            // captured from the physical microphone.
-            val delivered = NeuroCoreTeacherAudioClient.speakAndTeach(
-                appContext,
-                (prompt + ". " + response).take(1600),
-                response.take(256)
-            )
-            if (!delivered) {
-                teacherProgress = "Python TTS relay недоступен или не удалось получить слуховые импульсы. Запусти Python-передатчик в Termux; карточка не засчитывается."
+            val rules = NculPackageManager.installedImpulseInstructions(appContext)
+            if (rules.isNullOrBlank()) {
+                teacherProgress = "В установленной обучающей программе нет правил NCIP. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
             }
-            delivered
+            val impulseCode = teacherManager.generateChat(
+                "Ты кодировщик импульсов NeuroCore. Не объясняй материал обычным текстом и не используй TTS. " +
+                    "Составь NCIP-1 JSON для представления учебного образца мозгу NeuroCore. " +
+                    "Для слуха и речи используй task=teach_sound, для остальных предметов task=teach_pattern. " +
+                    "Правила и ограничения протокола: " + rules +
+                    "\\nУчебный запрос: " + prompt.take(1200) +
+                    "\\nЦелевой образец и метка (не более 128 символов): " + response.take(128) +
+                    "\\nВерни только один JSON-объект NCIP-1 без Markdown и без комментариев. " +
+                    "Используй временную последовательность импульсов, не превышай лимиты протокола."
+            )
+            if (impulseCode.isBlank()) {
+                teacherProgress = "Qwen не создал код импульсов. Карточка не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
+            val result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+            if (!result.success) {
+                val correction = teacherManager.generateChat(
+                    "Твой NCIP-1 код не прошёл проверку или отклонён ядром. Отчёт об ошибке: " +
+                        result.message + ". Исправь последовательность строго по правилам NCUL: " + rules +
+                        ". В следующем ответе верни только исправленный JSON NCIP-1."
+                )
+                teacherProgress = "Код импульсов отклонён: " + result.message +
+                    ". Qwen получил отчёт и подготовил исправление: " + correction.take(220) +
+                    ". Карточка пока не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
+            val blindCode = teacherManager.generateChat(
+                "Создай независимую проверочную последовательность NCIP-1 для той же учебной метки " +
+                    response.take(128) + ". Используй task=test_recall. Правила протокола: " + rules +
+                    "Не копируй предыдущие кадры и каналы буквально; создай новый вариант той же концепции. " +
+                    "Мозгу метка не передаётся, она нужна только проверяющему коду. " +
+                    "Верни только JSON NCIP-1."
+            )
+            if (blindCode.isBlank()) {
+                teacherProgress = "Qwen не подготовил независимую проверку. Материал не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
+            val blindResult = NeuroCoreImpulseClient.execute(appContext, blindCode)
+            val executionReport = JSONObject()
+                .put("accepted", result.success)
+                .put("blind_recall_passed", blindResult.success)
+                .put("blind_recall_label", blindResult.recognizedLabel)
+                .put("blind_recall_confidence", blindResult.recallConfidence)
+                .put("frames", result.frames)
+                .put("impulses", result.impulses)
+                .put("association_id", result.associationId)
+                .put("native_spike_delta", result.nativeSpikeDelta)
+                .put("neurons", result.neuronCount)
+                .put("synapses", result.synapseCount)
+                .toString()
+            val nextInstruction = teacherManager.generateChat(
+                "Ты получил отчёт NeuroCore об исполнении NCIP-1: " + executionReport +
+                    ". Учебная цель: " + response.take(256) +
+                    ". Выбери следующий учебный шаг или независимую проверку на новой последовательности. " +
+                    "Не объявляй материал освоенным только по факту доставки импульсов или создания ассоциации."
+            )
+            teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
+                result.frames + " кадрах; изменение числа спайков: " + result.nativeSpikeDelta +
+                ". Независимая проверка пройдена (" + blindResult.recallConfidence +
+                "). Qwen получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
+            teacherManager.setTrainingProgress(teacherProgress)
+            if (!blindResult.success) {
+                teacherProgress = "Независимая проверка не пройдена: " + blindResult.message +
+                    " Уверенность: " + blindResult.recallConfidence +
+                    ". Qwen получил отчёт и должен изменить последовательность. Карточка не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
+            true
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {

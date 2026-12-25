@@ -116,6 +116,16 @@ object NculPackageManager {
         } catch (_: Exception) { null }
     }
 
+    /** Returns the installed package's signed-off NCIP rules as data for Qwen prompts. */
+    fun installedImpulseInstructions(context: Context): String? = runCatching {
+        val asset = installedRuntimeAssets(context).firstOrNull {
+            it.optString("path") == "runtime/impulse_protocol.json"
+        } ?: return null
+        val file = File(asset.getString("absolute_path"))
+        require(file.isFile && file.length() in 2..65536)
+        file.readText(Charsets.UTF_8)
+    }.getOrNull()
+
     /** Trusted Python runtime files delivered by NCUL; the app must use a compatible host adapter. */
     fun installedRuntimeAssets(context: Context): List<JSONObject> {
         return try {
