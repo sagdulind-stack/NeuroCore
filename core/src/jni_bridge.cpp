@@ -1000,3 +1000,60 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeLoadState(JNIEnv* env, jobject, jst
     }
     return loaded ? JNI_TRUE : JNI_FALSE;
 }
+
+
+/**
+ * Replays one NCIP auditory frame as real input spikes in the shared Brain.
+ * Channels 0..255 are reserved for sensory input. The caller supplies already
+ * validated strengths and the elapsed simulation interval for this frame.
+ */
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeInjectImpulseFrame(
+    JNIEnv* env, jobject, jintArray channelsArray, jfloatArray strengthsArray,
+    jdouble deltaSeconds) {
+    if (!channelsArray || !strengthsArray || !std::isfinite(deltaSeconds) ||
+        deltaSeconds < 0.001 || deltaSeconds > 0.500) {
+        return env->NewStringUTF("{\"accepted\":false,\"error\":\"invalid_frame\"}");
+    }
+    const jsize channelCount = env->GetArrayLength(channelsArray);
+    const jsize strengthCount = env->GetArrayLength(strengthsArray);
+    if (channelCount <= 0 || channelCount > 128 || channelCount != strengthCount) {
+        return env->NewStringUTF("{\"accepted\":false,\"error\":\"invalid_impulse_count\"}");
+    }
+    std::vector<jint> channels(static_cast<std::size_t>(channelCount));
+    std::vector<jfloat> strengths(static_cast<std::size_t>(strengthCount));
+    env->GetIntArrayRegion(channelsArray, 0, channelCount, channels.data());
+    env->GetFloatArrayRegion(strengthsArray, 0, strengthCount, strengths.data());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return env->NewStringUTF("{\"accepted\":false,\"error\":\"array_read_failed\"}");
+    }
+    for (jsize i = 0; i < channelCount; ++i) {
+        if (channels[static_cast<std::size_t>(i)] < 0 ||
+            channels[static_cast<std::size_t>(i)] >= 256 ||
+            !std::isfinite(strengths[static_cast<std::size_t>(i)]) ||
+            strengths[static_cast<std::size_t>(i)] <= 0.0F ||
+            strengths[static_cast<std::size_t>(i)] > 1.0F) {
+            return env->NewStringUTF("{\"accepted\":false,\"error\":\"impulse_out_of_range\"}");
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto spikesBefore = gBrain->totalSpikes();
+    for (jsize i = 0; i < channelCount; ++i) {
+        gBrain->enqueueInputSpike(
+            static_cast<neurocore::NeuronId>(channels[static_cast<std::size_t>(i)]),
+            strengths[static_cast<std::size_t>(i)]);
+    }
+    gBrain->step(deltaSeconds);
+    const auto spikesAfter = gBrain->totalSpikes();
+    std::ostringstream report;
+    report << "{\"accepted\":true,\"impulses\":" << channelCount
+           << ",\"spikes_before\":" << spikesBefore
+           << ",\"spikes_after\":" << spikesAfter
+           << ",\"spikes_delta\":" << (spikesAfter - spikesBefore)
+           << ",\"neurons\":" << gBrain->neurons().size()
+           << ",\"synapses\":" << gBrain->synapses().size() << "}";
+    const auto value = report.str();
+    return env->NewStringUTF(value.c_str());
+}
