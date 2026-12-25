@@ -24,7 +24,8 @@ internal object NeuroCoreImpulseClient {
         val recognizedLabel: String = "",
         val recallConfidence: Float = 0f,
         val uniqueChannels: Int = 0,
-        val durationMs: Int = 0
+        val durationMs: Int = 0,
+        val validationPassed: Boolean = false
     )
 
     private data class ValidatedFrame(
@@ -69,6 +70,7 @@ internal object NeuroCoreImpulseClient {
             ?: return Result(false, "Не найдены правила NCIP в установленной обучающей программе.")
         if (rules.length > 65_536) return Result(false, "Файл правил NCIP слишком большой.")
 
+        var payloadValidated = false
         return try {
             val protocolRules = JSONObject(rules)
             val limits = protocolRules.getJSONObject("limits")
@@ -149,6 +151,7 @@ internal object NeuroCoreImpulseClient {
             }
 
             val durationMs = validatedFrames.last().timeMs
+            payloadValidated = true
             if (task == "test_recall") {
                 // Recall is intentionally not injected and the evaluator label never reaches JNI.
                 val match = NeuroCoreBridge.recallImpulseAssociation(cue.toIntArray()).split("|", limit = 3)
@@ -161,7 +164,7 @@ internal object NeuroCoreImpulseClient {
                     if (passed) "Нативная ассоциация совпала с меткой проверяющего."
                     else "Нативная ассоциация пока не совпала с меткой проверяющего.",
                     frames.length(), impulseCount, matchId, 0L, 0, 0,
-                    recognized, confidence, cue.size, durationMs
+                    recognized, confidence, cue.size, durationMs, validationPassed = true
                 )
             }
 
@@ -191,12 +194,13 @@ internal object NeuroCoreImpulseClient {
                 true,
                 "Весь NCIP-1 прошёл предварительную проверку; кадры приняты нативным ядром и ассоциация сохранена.",
                 frames.length(), impulseCount, associationId, nativeSpikeDelta,
-                neuronCount, synapseCount, uniqueChannels = cue.size, durationMs = durationMs
+                neuronCount, synapseCount, uniqueChannels = cue.size, durationMs = durationMs,
+                validationPassed = true
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Result(false, error.message ?: "Ошибка выполнения NCIP.")
+            Result(false, error.message ?: "Ошибка выполнения NCIP.", validationPassed = payloadValidated)
         }
     }
 
