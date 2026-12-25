@@ -205,19 +205,36 @@ fun LearningWorkbenchScreen() {
     suspend fun teachSequence(prompt: String, response: String): Boolean =
         withContext(Dispatchers.IO) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) return@withContext false
-            // The Python teacher synthesizes the lesson to PCM. PCM is injected
-            // directly into the native auditory pathway; it is never played or
-            // captured from the physical microphone.
-            val delivered = NeuroCoreTeacherAudioClient.speakAndTeach(
-                appContext,
-                (prompt + ". " + response).take(1600),
-                response.take(256)
-            )
-            if (!delivered) {
-                teacherProgress = "Python TTS relay недоступен или не удалось получить слуховые импульсы. Запусти Python-передатчик в Termux; карточка не засчитывается."
+            val rules = NculPackageManager.installedImpulseInstructions(appContext)
+            if (rules.isNullOrBlank()) {
+                teacherProgress = "В установленной обучающей программе нет правил NCIP. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
             }
-            delivered
+            val impulseCode = teacherManager.generateChat(
+                "Ты кодировщик импульсов NeuroCore. Не объясняй материал обычным текстом и не используй TTS. " +
+                    "Составь NCIP-1 JSON для представления учебного образца мозгу NeuroCore. " +
+                    "Правила и ограничения протокола: " + rules +
+                    "\\nУчебный запрос: " + prompt.take(1200) +
+                    "\\nЦелевой образец и метка: " + response.take(256) +
+                    "\\nВерни только один JSON-объект NCIP-1 без Markdown и без комментариев. " +
+                    "Используй временную последовательность импульсов, не превышай лимиты протокола."
+            )
+            if (impulseCode.isBlank()) {
+                teacherProgress = "Qwen не создал код импульсов. Карточка не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
+            val result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+            if (!result.success) {
+                teacherProgress = "Код импульсов отклонён: " + result.message + " Карточка не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
+            teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
+                result.frames + " кадрах. Ассоциация сохранена; дальше нужна независимая проверка."
+            teacherManager.setTrainingProgress(teacherProgress)
+            true
         }
 
     suspend fun runTeacherCycle(card: StudyCard): Boolean {
