@@ -118,8 +118,15 @@ object CloudTeacher {
     private fun request(c: Config, prompt: String, maxTokens: Int): String {
         val gemini = c.provider.equals("gemini", true)
         val endpoint = if (gemini) {
-            val base = if (c.endpoint.trimEnd('/').endsWith("/models")) c.endpoint.trimEnd('/') else c.endpoint.trimEnd('/') + "/models"
-            "$base/${URLEncoder.encode(c.model, "UTF-8").replace("+", "%20")}:generateContent?key=${URLEncoder.encode(c.apiKey, "UTF-8")}"
+            val supplied = c.endpoint.trimEnd('/')
+            val actionUrl = if (supplied.endsWith(":generateContent")) {
+                supplied
+            } else {
+                val base = if (supplied.endsWith("/models")) supplied else "$supplied/models"
+                val modelPath = URLEncoder.encode(c.model, "UTF-8").replace("+", "%20")
+                "$base/$modelPath:generateContent"
+            }
+            actionUrl + "?key=" + URLEncoder.encode(c.apiKey, "UTF-8")
         } else {
             val base = c.endpoint.trimEnd('/')
             if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
