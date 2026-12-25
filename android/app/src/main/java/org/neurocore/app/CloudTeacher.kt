@@ -217,12 +217,13 @@ object CloudTeacher {
                 try {
                     val answer = request(candidate, prompt, maxTokens).trim()
                     if (answer.isNotBlank()) return@withContext answer
-                    cloudFailure = IllegalStateException("Провайдер «\${candidate.name}» вернул пустой ответ.")
+                    cloudFailure = IllegalStateException("Провайдер «${candidate.name}» вернул пустой ответ.")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     cloudFailure = IllegalStateException(
-                        "Провайдер «\${candidate.name}»: \${safeError(error, candidate) ?: "ошибка запроса"}"
+                    val detail = safeError(error, candidate) ?: "ошибка запроса"
+                    cloudFailure = IllegalStateException("Провайдер «${candidate.name}»: $detail")
                     )
                 }
             }
@@ -266,7 +267,7 @@ object CloudTeacher {
             readTimeout = 45_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
-            if (!gemini) setRequestProperty("Authorization", "Bearer \${c.apiKey}")
+            if (!gemini) setRequestProperty("Authorization", "Bearer ${c.apiKey}")
         }
         try {
             val body = if (gemini) {
@@ -361,7 +362,7 @@ fun CloudTeacherSettingsSection() {
                                 CloudTeacher.setPrimaryProfile(context, item.id)
                                 showPrimaryMenu = false
                                 refresh(item.id)
-                                status = "Основной провайдер: \${item.name}."
+                                status = "Основной провайдер: ${item.name}."
                             }
                         )
                     }
@@ -476,11 +477,11 @@ fun CloudTeacherSettingsSection() {
                 enabled = !testing,
                 onClick = {
                     testing = true
-                    status = "Проверяю подключение к \${config.name}…"
+                    status = "Проверяю подключение к ${config.name}…"
                     scope.launch {
                         try {
                             val answer = CloudTeacher.testConnection(config)
-                            status = "Подключение работает. Ответ модели: \${answer.take(120)}"
+                            status = "Подключение работает. Ответ модели: ${answer.take(120)}"
                         } catch (error: Exception) {
                             status = error.message ?: "Не удалось подключиться к облачному провайдеру."
                         } finally {
