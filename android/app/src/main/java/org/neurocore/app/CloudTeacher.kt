@@ -201,10 +201,11 @@ object CloudTeacher {
                 ?: throw IllegalStateException("Сервер ответил, но не вернул текст модели.")
         } catch (cancelled: CancellationException) {
             throw cancelled
-                } catch (error: Exception) {
-                    val detail = safeError(error, candidate) ?: "ошибка запроса"
-                    cloudFailure = IllegalStateException("Провайдер «${candidate.name}»: $detail")
-                }
+        } catch (error: Exception) {
+            throw IllegalStateException(safeError(error, config) ?: "Не удалось проверить подключение.")
+        }
+    }
+
     suspend fun generate(context: Context, prompt: String, maxTokens: Int): String =
         withContext(Dispatchers.IO) {
             val primary = load(context)
@@ -220,13 +221,10 @@ object CloudTeacher {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    cloudFailure = IllegalStateException(
                     val detail = safeError(error, candidate) ?: "ошибка запроса"
                     cloudFailure = IllegalStateException("Провайдер «${candidate.name}»: $detail")
-                    )
                 }
             }
-            // Offline fallback is used only if the local Qwen model is ready.
             if (OfflineTeacherModelManager.get(context).state.value.ready) {
                 val offlineAnswer = OfflineTeacherRuntime.generate(prompt, maxTokens).trim()
                 if (offlineAnswer.isNotBlank()) return@withContext offlineAnswer
@@ -236,7 +234,6 @@ object CloudTeacher {
             }
             throw IllegalStateException(cloudFailure?.message ?: "Облачный учитель не настроен, а локальный Qwen не загружен.")
         }
-
     private fun safeError(error: Exception?, config: Config): String? {
         val message = error?.message?.takeIf { it.isNotBlank() } ?: return null
         val secrets = listOf(config.apiKey, runCatching { URLEncoder.encode(config.apiKey, "UTF-8") }.getOrDefault(""))
