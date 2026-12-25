@@ -228,7 +228,14 @@ fun LearningWorkbenchScreen() {
             }
             val result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
             if (!result.success) {
-                teacherProgress = "Код импульсов отклонён: " + result.message + " Карточка не засчитывается."
+                val correction = teacherManager.generateChat(
+                    "Твой NCIP-1 код не прошёл проверку или отклонён ядром. Отчёт об ошибке: " +
+                        result.message + ". Исправь последовательность строго по правилам NCUL: " + rules +
+                        ". В следующем ответе верни только исправленный JSON NCIP-1."
+                )
+                teacherProgress = "Код импульсов отклонён: " + result.message +
+                    ". Qwen получил отчёт и подготовил исправление: " + correction.take(220) +
+                    ". Карточка пока не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
