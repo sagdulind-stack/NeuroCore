@@ -339,7 +339,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         if (state.value.ready) return@withContext true
         mutableState.value = state.value.copy(loading = true, message = "Загрузка Qwen в оперативную память…")
         val loaded = OfflineTeacherRuntime.load(modelFile.absolutePath)
-        val tested = loaded && CloudTeacher.generate(appContext, 
+        val tested = loaded && OfflineTeacherRuntime.generate(
             "Ответь одним коротким словом: готов.", 64
         ).isNotBlank()
         if (loaded && !tested) OfflineTeacherRuntime.unload()
