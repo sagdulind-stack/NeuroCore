@@ -451,6 +451,7 @@ fun LearningWorkbenchScreen() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
+        CloudTeacherSettingsSection()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Профиль глубины обучения", style = MaterialTheme.typography.titleMedium)
