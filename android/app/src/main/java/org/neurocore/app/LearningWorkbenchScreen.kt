@@ -273,12 +273,12 @@ fun LearningWorkbenchScreen() {
             teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
                 result.frames + " кадрах; изменение числа спайков: " + result.nativeSpikeDelta +
                 ". Независимая проверка пройдена (" + blindResult.recallConfidence +
-                "). Qwen получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
+                "). Учитель получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
             teacherManager.setTrainingProgress(teacherProgress)
             if (!blindResult.success) {
                 teacherProgress = "Независимая проверка не пройдена: " + blindResult.message +
                     " Уверенность: " + blindResult.recallConfidence +
-                    ". Qwen получил отчёт и должен изменить последовательность. Карточка не засчитывается."
+                    ". Учитель получил отчёт и должен изменить последовательность. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
@@ -305,7 +305,7 @@ fun LearningWorkbenchScreen() {
                 teacherStopRequested = true
                 return false
             }
-            if (!teacherManager.state.value.ready) {
+            if (!teacherManager.state.value.ready && !CloudTeacher.isConfigured(appContext)) {
                 teacherProgress = "Офлайн-учитель Qwen не готов. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
                 teacherStopRequested = true
                 return false
@@ -317,7 +317,7 @@ fun LearningWorkbenchScreen() {
                 continue
             }
             if (card.lesson.isNotBlank()) {
-                teacherProgress = "Qwen объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"; teacherManager.setTrainingProgress(teacherProgress)
+                teacherProgress = "Учитель объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"; teacherManager.setTrainingProgress(teacherProgress)
                 if (!teachAtStrength("Урок по теме: " + card.topic + "\\nВопрос: " + card.question, card.lesson)) {
                     teacherProgress = "Не удалось записать объяснение в общий мозг. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
                     delay(15_000)
@@ -339,10 +339,10 @@ fun LearningWorkbenchScreen() {
             val studentAnswer = withContext(Dispatchers.IO) {
                 NeuroCoreBridge.generateText(card.question, 240).trim()
             }
-            teacherProgress = "Карточка «" + card.subject + "»: Qwen проверяет ответ…"; teacherManager.setTrainingProgress(teacherProgress)
+            teacherProgress = "Карточка «" + card.subject + "»: Учитель проверяет ответ…"; teacherManager.setTrainingProgress(teacherProgress)
             val evaluation = teacherManager.evaluateStudentAnswer(card.question, card.answer, studentAnswer)
-            if (evaluation.runtimeError || !teacherManager.state.value.ready) {
-                teacherProgress = evaluation.explanation.ifBlank { "Qwen перестал отвечать. Обучение остановлено, карточка не засчитана." }; teacherManager.setTrainingProgress(teacherProgress)
+            if (evaluation.runtimeError || (!teacherManager.state.value.ready && !CloudTeacher.isConfigured(appContext))) {
+                teacherProgress = evaluation.explanation.ifBlank { "Учитель перестал отвечать. Обучение остановлено, карточка не засчитана." }; teacherManager.setTrainingProgress(teacherProgress)
                 teacherStopRequested = true
                 return false
             }
@@ -352,15 +352,15 @@ fun LearningWorkbenchScreen() {
 
             if (passed && evaluation.followUpQuestion.isNotBlank() && evaluation.followUpAnswer.isNotBlank()) {
                 // Do NOT teach the follow-up answer before asking it: that would leak the answer.
-                teacherProgress = "Qwen проверяет понимание новым вопросом, без подсказки…"; teacherManager.setTrainingProgress(teacherProgress)
+                teacherProgress = "Учитель проверяет понимание новым вопросом, без подсказки…"; teacherManager.setTrainingProgress(teacherProgress)
                 val followUpResponse = withContext(Dispatchers.IO) {
                     NeuroCoreBridge.generateText(evaluation.followUpQuestion, 200).trim()
                 }
                 val followUpCheck = teacherManager.evaluateStudentAnswer(
                     evaluation.followUpQuestion, evaluation.followUpAnswer, followUpResponse
                 )
-                if (followUpCheck.runtimeError || !teacherManager.state.value.ready) {
-                    teacherProgress = followUpCheck.explanation.ifBlank { "Qwen перестал отвечать при дополнительной проверке." }; teacherManager.setTrainingProgress(teacherProgress)
+                if (followUpCheck.runtimeError || (!teacherManager.state.value.ready && !CloudTeacher.isConfigured(appContext))) {
+                    teacherProgress = followUpCheck.explanation.ifBlank { "Учитель перестал отвечать при дополнительной проверке." }; teacherManager.setTrainingProgress(teacherProgress)
                     teacherStopRequested = true
                     return false
                 }
@@ -451,6 +451,7 @@ fun LearningWorkbenchScreen() {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
+        CloudTeacherSettingsSection()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Профиль глубины обучения", style = MaterialTheme.typography.titleMedium)
@@ -764,8 +765,8 @@ fun LearningWorkbenchScreen() {
                 enabled = brainReady && !teacherBusy && chosenTopic.isNotBlank(),
                 onClick = {
                     val track = selectedTrackDetails
-                    if (!teacherState.ready) {
-                        nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Также должен работать Python TTS relay в Termux; он передаёт цифровой звук напрямую в слуховой тракт NeuroCore, без микрофона и динамика."
+                    if (!teacherState.ready && !CloudTeacher.isConfigured(appContext)) {
+                        nculTrainingStatus = "Настрой облачного учителя или запусти локальный Qwen. Также должен работать Python TTS relay в Termux; он передаёт цифровой звук напрямую в слуховой тракт NeuroCore, без микрофона и динамика."
                     } else if (cards.size >= 5000) {
                         nculTrainingStatus = "Достигнут предел локальных учебных карточек. Удали ненужные карточки или освободи место."
                     } else {
@@ -857,9 +858,9 @@ fun LearningWorkbenchScreen() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (teacherBusy) "Обучение…" else "Обучить выбранную тему") }
-            if (!teacherState.ready) {
+            if (!teacherState.ready && !CloudTeacher.isConfigured(appContext)) {
                 Text(
-                    "Для автоматического урока нужен запущенный Qwen. Его можно загрузить и запустить во вкладке «Ресурсы».",
+                    "Для автоматического урока настрой облачного учителя или запусти Qwen во вкладке «Ресурсы».",
                     style = MaterialTheme.typography.bodySmall
                 )
             }

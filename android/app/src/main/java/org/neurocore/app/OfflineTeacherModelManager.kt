@@ -360,7 +360,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         userMessage: String,
         recentContext: List<Pair<String, String>> = emptyList()
     ): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val safeMessage = userMessage.trim().take(1800)
         if (safeMessage.isBlank()) return@withContext ""
         val contextText = recentContext.takeLast(8).joinToString("\n") { (role, text) ->
@@ -370,7 +370,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             "Не утверждай, что ты основное импульсное ядро NeuroCore. Если не уверен в факте, прямо скажи об этом. " +
             (if (contextText.isBlank()) "" else "Предыдущий диалог:\n" + contextText + "\n") +
             "Сообщение пользователя: " + safeMessage + "\nОтвет:"
-        OfflineTeacherRuntime.generate(prompt, 420).trim()
+        CloudTeacher.generate(appContext, prompt, 420).trim()
     }
 
     /**
@@ -378,7 +378,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
      * The app stores the outline; units are generated and taught one at a time to fit phone RAM.
      */
     suspend fun generateCourseOutline(subject: String, stage: String = "SCHOOL", stageTitle: String = "Школа", stageInstruction: String = "Полный школьный курс"): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val research = TeacherInternetResearch.search(subject + " полный школьный курс основные разделы", 8)
         val prompt = "Ты учитель с доступом к интернет-справке. Используй её для проверки полноты и точности курса, не копируй статьи дословно. Источники могут быть неполными.\nИСТОЧНИКИ:\n" + research.take(8500) + "\n" +
             "Составь подробную последовательную учебную программу по предмету «" + subject.take(100) + "», этап «" + stageTitle + "». " +
@@ -395,7 +395,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             "Не объединяй несколько крупных областей в один раздел, не дублируй названия, соблюдай переход от простого к сложному. Верни 20-24 подробных раздела, если предмет и этап это позволяют."
         val programmingRequirements = if (subject.contains("программ", ignoreCase = true)) " Для программирования обязательно охвати компьютерную грамотность и алгоритмическое мышление, переменные и типы, условия и циклы, функции, структуры данных, алгоритмы и сложность, ООП, Git, командную строку, ОС, сети, базы данных и SQL, API, веб и мобильную разработку, тестирование, отладку, безопасность, архитектуру, сборку и развёртывание, командную работу, документацию и реальные проекты. Обучай практическому написанию, запуску, тестированию и исправлению кода, а не только определениям. Используй несколько языков программирования и объясняй, где каждый уместен." else ""
         val finalPrompt = prompt + programmingRequirements
-        val raw = OfflineTeacherRuntime.generate(finalPrompt, 1900).trim()
+        val raw = CloudTeacher.generate(appContext, finalPrompt, 1900).trim()
         if (raw.isBlank()) {
             OfflineTeacherRuntime.unload()
             mutableState.value = state.value.copy(ready = false, loading = false,
@@ -409,7 +409,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
      * separate question; the answer is not inserted into the question prompt.
      */
     suspend fun generateUnitLesson(unit: CourseUnit): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val research = TeacherInternetResearch.search(
             unit.subject + " " + unit.title + " " + unit.objectives, 6
         ).take(2400)
@@ -427,7 +427,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             ИСТОЧНИКИ: $research
         """.trimIndent()
 
-        var raw = OfflineTeacherRuntime.generate(prompt, 2400).trim()
+        var raw = CloudTeacher.generate(appContext, prompt, 2400).trim()
         var parsed = if (raw.isNotBlank()) extractTeacherJsonObject(raw) else null
         if (parsed == null || !parsed.has("lessons") ||
             runCatching { parsed.getJSONArray("lessons").length() !in 2..3 }.getOrDefault(true)) {
@@ -439,7 +439,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
                 Предмет: ${unit.subject.take(100)}
                 Цели: ${unit.objectives.take(500)}
             """.trimIndent()
-            raw = OfflineTeacherRuntime.generate(retryPrompt, 2400).trim()
+            raw = CloudTeacher.generate(appContext, retryPrompt, 2400).trim()
             parsed = if (raw.isNotBlank()) extractTeacherJsonObject(raw) else null
         }
         if (parsed == null || !parsed.has("lessons") ||
@@ -453,7 +453,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     }
 
     suspend fun generateLesson(subjects: List<String>): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val subjectText = subjects.distinct().take(8).joinToString(", ")
         val prompt = """
             Подготовь учебный материал для NeuroCore по предметам: $subjectText.
@@ -461,7 +461,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             Факты корректные, ответы самодостаточные. Верни только полный JSON без Markdown:
             {"lessons":[{"subject":"предмет","question":"короткий вопрос","answer":"точный ответ с кратким объяснением"}]}
         """.trimIndent()
-        var raw = OfflineTeacherRuntime.generate(prompt, 1800).trim()
+        var raw = CloudTeacher.generate(appContext, prompt, 1800).trim()
         var parsed = if (raw.isNotBlank()) extractTeacherJsonObject(raw) else null
         if (parsed == null || !parsed.has("lessons") ||
             runCatching { parsed.getJSONArray("lessons").length() !in 4..6 }.getOrDefault(true)) {
@@ -470,7 +470,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
                 Каждая карточка содержит subject, question, answer. Без Markdown.
                 {"lessons":[{"subject":"предмет","question":"вопрос 1","answer":"ответ 1"},{"subject":"предмет","question":"вопрос 2","answer":"ответ 2"},{"subject":"предмет","question":"вопрос 3","answer":"ответ 3"},{"subject":"предмет","question":"вопрос 4","answer":"ответ 4"}]}
             """.trimIndent()
-            raw = OfflineTeacherRuntime.generate(retryPrompt, 1800).trim()
+            raw = CloudTeacher.generate(appContext, retryPrompt, 1800).trim()
             parsed = if (raw.isNotBlank()) extractTeacherJsonObject(raw) else null
         }
         if (parsed == null || !parsed.has("lessons") ||
@@ -492,7 +492,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         expectedAnswer: String,
         neuroCoreAnswer: String
     ): TeacherEvaluation = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext TeacherEvaluation(
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext TeacherEvaluation(
             false, "Офлайн-учитель Qwen сейчас не загружен.", expectedAnswer
         )
         // Keep the grading context bounded: long research excerpts make small on-device
@@ -513,7 +513,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
             ОТВЕТ NEUROCORE: ${neuroCoreAnswer.take(700)}
         """.trimIndent()
 
-        var raw = OfflineTeacherRuntime.generate(prompt, 900).trim()
+        var raw = CloudTeacher.generate(appContext, prompt, 900).trim()
         var evaluation = if (raw.isNotBlank()) parseTeacherEvaluation(raw, expectedAnswer) else null
 
         // A single compact retry handles occasional incomplete JSON without unloading
@@ -529,7 +529,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
                 ОТВЕТ: ${neuroCoreAnswer.take(500)}
                 Формат: {"correct":false,"explanation":"...","improved_answer":"...","follow_up_question":"...","follow_up_answer":"..."}
             """.trimIndent()
-            raw = OfflineTeacherRuntime.generate(retryPrompt, 900).trim()
+            raw = CloudTeacher.generate(appContext, retryPrompt, 900).trim()
             evaluation = if (raw.isNotBlank()) parseTeacherEvaluation(raw, expectedAnswer) else null
         }
 
