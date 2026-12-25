@@ -19,7 +19,9 @@ internal object NeuroCoreImpulseClient {
         val associationId: Long = 0L,
         val nativeSpikeDelta: Long = 0L,
         val neuronCount: Int = 0,
-        val synapseCount: Int = 0
+        val synapseCount: Int = 0,
+        val recognizedLabel: String = "",
+        val recallConfidence: Float = 0f
     )
 
     suspend fun execute(context: Context, encoded: String): Result {
@@ -35,7 +37,8 @@ internal object NeuroCoreImpulseClient {
                 .removeSuffix("```").trim()
             val root = JSONObject(cleanJson)
             require(root.optString("protocol") == "NCIP-1") { "Неизвестная версия протокола." }
-            require(root.optString("task") in setOf("teach_sound", "teach_pattern")) { "Недопустимый тип задания." }
+            val task = root.optString("task")
+            require(task in setOf("teach_sound", "teach_pattern", "test_recall")) { "Недопустимый тип задания." }
             val label = root.optString("label").trim()
             require(label.isNotEmpty() && label.length <= 128) { "Не указана корректная метка." }
             val frames = root.optJSONArray("frames") ?: error("Нет массива frames.")
@@ -70,13 +73,28 @@ internal object NeuroCoreImpulseClient {
                 }
                 impulseCount += impulses.length()
                 require(impulseCount <= 8192 && cue.size <= 256) { "Превышен лимит импульсов." }
-                val native = JSONObject(NeuroCoreBridge.injectImpulseFrame(channels, strengths, deltaMs / 1000.0))
-                require(native.optBoolean("accepted")) { "Нативное ядро отклонило кадр: " + native.optString("error") }
-                nativeSpikeDelta += native.optLong("spikes_delta")
-                neuronCount = native.optInt("neurons")
-                synapseCount = native.optInt("synapses")
+                if (task != "test_recall") {
+                    val native = JSONObject(NeuroCoreBridge.injectImpulseFrame(channels, strengths, deltaMs / 1000.0))
+                    require(native.optBoolean("accepted")) { "Нативное ядро отклонило кадр: " + native.optString("error") }
+                    nativeSpikeDelta += native.optLong("spikes_delta")
+                    neuronCount = native.optInt("neurons")
+                    synapseCount = native.optInt("synapses")
+                }
                 if (index > 0) delay(deltaMs.toLong())
                 previousTime = time
+            }
+            if (task == "test_recall") {
+                val match = NeuroCoreBridge.recallImpulseAssociation(cue.toIntArray()).split("|", limit = 3)
+                val matchId = match.getOrNull(0)?.toLongOrNull() ?: 0L
+                val confidence = match.getOrNull(1)?.toFloatOrNull() ?: 0f
+                val recognized = match.getOrNull(2).orEmpty()
+                val passed = matchId > 0L && confidence >= 0.85f && recognized == label
+                return Result(
+                    passed,
+                    if (passed) "Новая последовательность узнана без передачи метки мозгу."
+                    else "Независимая последовательность пока не распознана.",
+                    frames.length(), impulseCount, matchId, 0L, 0, 0, recognized, confidence
+                )
             }
             val associationId = NeuroCoreBridge.teachImpulseAssociation(label, cue.toIntArray())
             require(associationId > 0L) { "Не удалось сформировать ассоциацию в мозге." }
