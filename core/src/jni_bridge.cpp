@@ -1043,7 +1043,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeInjectImpulseFrame(
     for (jsize i = 0; i < channelCount; ++i) {
         gBrain->enqueueInputSpike(
             static_cast<neurocore::NeuronId>(channels[static_cast<std::size_t>(i)]),
-            strengths[static_cast<std::size_t>(i)]);
+            strengths[static_cast<std::size_t>(i)] * 2.0F);
     }
     gBrain->step(deltaSeconds);
     const auto spikesAfter = gBrain->totalSpikes();
