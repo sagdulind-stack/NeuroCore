@@ -31,6 +31,8 @@ object NeuroCoreBridge {
     external fun nativeStep(deltaSeconds: Double)
     external fun nativeProcessAudioFrame(samples: FloatArray, count: Int)
     external fun nativeInjectImpulseFrame(channels: IntArray, strengths: FloatArray, deltaSeconds: Double): String
+    external fun nativeTeachImpulseAssociation(label: String, cue: IntArray): Long
+    external fun nativeRecallImpulseAssociation(cue: IntArray): String
     external fun nativeProcessVisualFrame(pixels: ByteArray, width: Int, height: Int)
     external fun nativeResetVisual()
     external fun nativeVisualRegionSummary(): String
@@ -72,6 +74,12 @@ object NeuroCoreBridge {
     fun status(): String = if (loaded) synchronized(stateLock) { nativeStatus() }
         else "Исходники ядра добавлены; нативная библиотека появится после разрешённой сборки."
     fun step(dt: Double) { if (loaded) synchronized(stateLock) { nativeStep(dt) } }
+    fun teachImpulseAssociation(label: String, cue: IntArray): Long =
+        if (loaded && label.isNotBlank() && cue.isNotEmpty())
+            synchronized(stateLock) { nativeTeachImpulseAssociation(label, cue) } else 0L
+    fun recallImpulseAssociation(cue: IntArray): String =
+        if (loaded && cue.isNotEmpty()) synchronized(stateLock) { nativeRecallImpulseAssociation(cue) } else "0|0|"
+
     fun injectImpulseFrame(channels: IntArray, strengths: FloatArray, deltaSeconds: Double): String =
         if (loaded && channels.isNotEmpty() && channels.size == strengths.size)
             synchronized(stateLock) { nativeInjectImpulseFrame(channels, strengths, deltaSeconds) }
