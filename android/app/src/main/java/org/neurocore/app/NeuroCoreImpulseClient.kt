@@ -43,6 +43,9 @@ internal object NeuroCoreImpulseClient {
         }
     }
 
+    private fun stringSet(array: JSONArray): Set<String> =
+        (0 until array.length()).map { array.getString(it) }.toSet()
+
     private fun strictInt(value: JSONObject, key: String): Int {
         val raw = value.opt(key)
         require(raw is Number) { "Поле $key должно быть целым числом." }
@@ -73,9 +76,12 @@ internal object NeuroCoreImpulseClient {
         var payloadValidated = false
         return try {
             val protocolRules = JSONObject(rules)
+            require(protocolRules.optString("protocol") == "NCIP-1") { "Файл правил NCUL описывает неизвестный протокол." }
             val limits = protocolRules.getJSONObject("limits")
-            val allowedTasksJson = limits.getJSONArray("allowed_tasks")
-            val allowedTasks = (0 until allowedTasksJson.length()).map { allowedTasksJson.getString(it) }.toSet()
+            val allowedTasks = stringSet(limits.getJSONArray("allowed_tasks"))
+            val rootFields = stringSet(protocolRules.getJSONArray("required_fields"))
+            val frameFields = stringSet(protocolRules.getJSONArray("frame_fields"))
+            val impulseFields = stringSet(protocolRules.getJSONArray("impulse_fields"))
             val maxFrames = limits.getInt("max_frames")
             val maxPerFrame = limits.getInt("max_impulses_per_frame")
             val maxTotal = limits.getInt("max_total_impulses")
@@ -93,10 +99,12 @@ internal object NeuroCoreImpulseClient {
                 .removePrefix("```json").removePrefix("```")
                 .removeSuffix("```").trim()
             val root = JSONObject(cleanJson)
-            requireOnlyKeys(root, setOf("protocol", "task", "label", "frames"), "NCIP")
+            requireOnlyKeys(root, rootFields, "NCIP")
+            rootFields.forEach { key -> require(root.has(key)) { "В NCIP отсутствует обязательное поле $key." } }
             require(root.opt("protocol") is String && root.optString("protocol") == "NCIP-1") {
                 "Неизвестная версия протокола."
             }
+            require(root.opt("task") is String) { "Поле task должно быть текстом." }
             val task = root.optString("task")
             require(task in allowedTasks) { "Недопустимый тип задания." }
             require(root.opt("label") is String) { "Метка должна быть текстом." }
@@ -112,7 +120,8 @@ internal object NeuroCoreImpulseClient {
             var previousTime = -1
             for (index in 0 until frames.length()) {
                 val frame = frames.optJSONObject(index) ?: error("Кадр $index должен быть объектом.")
-                requireOnlyKeys(frame, setOf("time_ms", "impulses"), "кадр $index")
+                requireOnlyKeys(frame, frameFields, "кадр $index")
+                frameFields.forEach { key -> require(frame.has(key)) { "В кадре $index отсутствует поле $key." } }
                 val time = strictInt(frame, "time_ms")
                 require(time >= 0 && (index == 0 || time > previousTime)) {
                     "Время кадров должно строго возрастать."
@@ -129,7 +138,8 @@ internal object NeuroCoreImpulseClient {
                 val strengths = FloatArray(impulses.length())
                 for (i in 0 until impulses.length()) {
                     val impulse = impulses.optJSONObject(i) ?: error("Импульс $i в кадре $index должен быть объектом.")
-                    requireOnlyKeys(impulse, setOf("channel", "strength"), "импульс $i")
+                    requireOnlyKeys(impulse, impulseFields, "импульс $i")
+                    impulseFields.forEach { key -> require(impulse.has(key)) { "В импульсе $i отсутствует поле $key." } }
                     val channel = strictInt(impulse, "channel")
                     val strength = strictNumber(impulse, "strength")
                     require(channel in minChannel..maxChannel &&
