@@ -3,6 +3,7 @@ package org.neurocore.app
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -47,43 +48,70 @@ object CloudTeacher {
     fun isConfigured(context: Context): Boolean = load(context).apiKey.isNotBlank()
 
     fun save(context: Context, config: Config) {
-        require(config.endpoint.startsWith("https://")) { "Для облачного учителя разрешён только HTTPS URL." }
-        require(config.model.isNotBlank()) { "Укажи название модели." }
+        validate(config)
         prefs(context).edit()
             .putString("provider", config.provider)
             .putString("endpoint", config.endpoint.trim().trimEnd('/'))
             .putString("model", config.model.trim())
-            .putString("api_key", config.apiKey)
+            .putString("api_key", config.apiKey.trim())
             .apply()
+    }
+
+    private fun validate(config: Config) {
+        require(config.provider == "gemini" || config.provider == "openai") {
+            "Выбери поддерживаемый тип облачного API."
+        }
+        val url = URL(config.endpoint.trim())
+        require(url.protocol.equals("https", true) && !url.host.isNullOrBlank()) {
+            "Для облачного учителя разрешён только корректный HTTPS URL."
+        }
+        require(config.model.isNotBlank()) { "Укажи название модели." }
+        require(config.apiKey.isNotBlank()) { "Укажи API-ключ." }
+    }
+
+    suspend fun testConnection(config: Config): String = withContext(Dispatchers.IO) {
+        validate(config)
+        request(config, "Ответь одним коротким словом: подключено.", 32)
+            .takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Сервер ответил, но не вернул текст модели.")
     }
 
     suspend fun generate(context: Context, prompt: String, maxTokens: Int): String =
         withContext(Dispatchers.IO) {
             val cfg = load(context)
+            var cloudFailure: Exception? = null
             if (cfg.apiKey.isNotBlank()) {
-                runCatching { request(cfg, prompt, maxTokens) }.getOrNull()
-                    ?.takeIf { it.isNotBlank() }?.let { return@withContext it }
+                try {
+                    val answer = request(cfg, prompt, maxTokens)
+                    if (answer.isNotBlank()) return@withContext answer
+                    cloudFailure = IllegalStateException("Облачная модель вернула пустой ответ.")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    cloudFailure = error
+                }
             }
             // Offline fallback is used only if the local Qwen model is ready.
             if (OfflineTeacherModelManager.get(context).state.value.ready) {
                 return@withContext OfflineTeacherRuntime.generate(prompt, maxTokens)
             }
             throw IllegalStateException(
-                if (cfg.apiKey.isBlank()) "Облачный API не настроен, а локальный Qwen не загружен."
-                else "Облачный учитель недоступен, а локальный Qwen не загружен."
+                cloudFailure?.message
+                    ?: "Облачный API не настроен, а локальный Qwen не загружен."
             )
         }
 
     private fun request(c: Config, prompt: String, maxTokens: Int): String {
         val gemini = c.provider.equals("gemini", true)
         val endpoint = if (gemini) {
-            val base = if (c.endpoint.endsWith("/models")) c.endpoint else c.endpoint + "/models"
+            val base = if (c.endpoint.trimEnd('/').endsWith("/models")) c.endpoint.trimEnd('/') else c.endpoint.trimEnd('/') + "/models"
             "$base/${c.model}:generateContent?key=${URLEncoder.encode(c.apiKey, "UTF-8")}"
         } else {
-            val base = c.endpoint
+            val base = c.endpoint.trimEnd('/')
             if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
         }
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 12_000
             readTimeout = 45_000
@@ -103,14 +131,17 @@ object CloudTeacher {
             }
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            check(code in 200..299) { "Cloud API HTTP $code: ${response.take(500)}" }
+            if (code !in 200..299) {
+                // Do not expose response bodies: gateways sometimes echo request metadata.
+                throw IllegalStateException("Ошибка облачного API: HTTP $code.")
+            }
+            val response = connection.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(response)
             return if (gemini) {
                 json.optJSONArray("candidates")?.optJSONObject(0)
                     ?.optJSONObject("content")?.optJSONArray("parts")
-                    ?.optJSONObject(0)?.optString("text").orEmpty()
+                    ?.let { parts -> (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }
+                        .joinToString("\n") { it } }.orEmpty()
             } else {
                 json.optJSONArray("choices")?.optJSONObject(0)
                     ?.optJSONObject("message")?.optString("content").orEmpty()
@@ -121,17 +152,18 @@ object CloudTeacher {
     }
 }
 
-
 @Composable
 fun CloudTeacherSettingsSection() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(CloudTeacher.load(context)) }
+    var provider by remember { mutableStateOf(config.provider) }
     var status by remember { mutableStateOf("Облачный учитель используется первым, локальный Qwen — резервным.") }
+    var testing by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Облачный учитель", style = MaterialTheme.typography.titleMedium)
-            Text("API-ключ хранится в зашифрованном хранилище Android. Он не отправляется в репозиторий.")
-            var provider by remember { mutableStateOf(config.provider) }
+            Text("API-ключ хранится в зашифрованном хранилище Android. Он не сохраняется в репозитории.")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(selected = provider == "gemini", onClick = { provider = "gemini" }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Gemini") }
                 SegmentedButton(selected = provider == "openai", onClick = { provider = "openai" }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Совместимый API") }
@@ -145,6 +177,25 @@ fun CloudTeacherSettingsSection() {
                     status = "Настройки сохранены. Облачный учитель будет основным, Qwen — резервным."
                 } catch (e: Exception) { status = e.message ?: "Не удалось сохранить настройки." }
             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить настройки учителя") }
+            OutlinedButton(
+                enabled = !testing,
+                onClick = {
+                    testing = true
+                    status = "Проверяю подключение к облачной модели…"
+                    scope.launch {
+                        try {
+                            val testConfig = config.copy(provider = provider)
+                            val answer = CloudTeacher.testConnection(testConfig)
+                            status = "Подключение работает. Ответ модели: ${answer.take(120)}"
+                        } catch (e: Exception) {
+                            status = e.message ?: "Не удалось подключиться к облачному учителю."
+                        } finally {
+                            testing = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (testing) "Проверка…" else "Проверить подключение") }
             Text(status, style = MaterialTheme.typography.bodySmall)
         }
     }
