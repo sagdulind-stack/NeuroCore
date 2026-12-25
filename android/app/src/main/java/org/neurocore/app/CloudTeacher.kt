@@ -206,7 +206,7 @@ object CloudTeacher {
         }
     }
 
-    suspend fun generate(context: Context, prompt: String, maxTokens: Int): String =
+    suspend fun generate(context: Context, prompt: String, maxTokens: Int, systemPrompt: String? = null): String =
         withContext(Dispatchers.IO) {
             val primary = load(context)
             val backup = fallback(context)
@@ -215,7 +215,7 @@ object CloudTeacher {
             for (candidate in candidates) {
                 if (candidate.apiKey.isBlank()) continue
                 try {
-                    val answer = request(candidate, prompt, maxTokens).trim()
+                    val answer = request(candidate, prompt, maxTokens, systemPrompt).trim()
                     if (answer.isNotBlank()) return@withContext answer
                     cloudFailure = IllegalStateException("Провайдер «${candidate.name}» вернул пустой ответ.")
                 } catch (cancelled: CancellationException) {
@@ -226,7 +226,8 @@ object CloudTeacher {
                 }
             }
             if (OfflineTeacherModelManager.get(context).state.value.ready) {
-                val offlineAnswer = OfflineTeacherRuntime.generate(prompt, maxTokens).trim()
+                val offlinePrompt = if (systemPrompt.isNullOrBlank()) prompt else systemPrompt + "\n\nЗАПРОС:\n" + prompt
+                val offlineAnswer = OfflineTeacherRuntime.generate(offlinePrompt, maxTokens).trim()
                 if (offlineAnswer.isNotBlank()) return@withContext offlineAnswer
                 val detail = cloudFailure?.message.orEmpty()
                 throw IllegalStateException("Облачные провайдеры не ответили, а локальный Qwen вернул пустой ответ." +
@@ -234,13 +235,54 @@ object CloudTeacher {
             }
             throw IllegalStateException(cloudFailure?.message ?: "Облачный учитель не настроен, а локальный Qwen не загружен.")
         }
+
+    /** Generates only NCIP-1 machine payloads; NCUL rules are sent as a system instruction. */
+    suspend fun generateImpulseCode(
+        context: Context,
+        protocolRules: String,
+        task: String,
+        trainingGoal: String,
+        targetLabel: String,
+        referenceJson: String = "",
+        validationError: String = ""
+    ): String {
+        require(protocolRules.isNotBlank() && protocolRules.length <= 65_536) { "Правила NCIP отсутствуют или слишком велики." }
+        require(task in setOf("teach_sound", "teach_pattern", "test_recall")) { "Недопустимая задача NCIP." }
+        val systemPrompt = """
+            Ты — специализированный компилятор импульсных последовательностей NeuroCore.
+            Ты не обычный чат-учитель, не генератор текста и не TTS. Твоя задача — сформировать машинный пакет NCIP-1.
+            Считай правила установленной программы NCUL ниже единственным источником истины. Не придумывай поля, каналы, пределы или операции.
+            Верни ровно один JSON-объект со схемой:
+            {"protocol":"NCIP-1","task":"${task}","label":"метка","frames":[{"time_ms":0,"impulses":[{"channel":0,"strength":0.5}]}]}
+            protocol, task, label и frames обязательны. У кадра обязательны time_ms и impulses. У импульса обязательны channel и strength.
+            Не добавляй неизвестные поля. time_ms и channel должны быть целыми числами; strength — конечным числом.
+            label — только метаданные ассоциации. Никогда не кодируй текст метки отдельными импульсами и не выдавай метку за входной сигнал.
+            Используй только сенсорные входные каналы, указанные в NCUL. Никогда не адресуй скрытые нейроны или выходные нейроны.
+            Не заявляй, что номер канала означает букву, фонему или акустический признак: в NCIP-1 каналы — только входные порты.
+            Для текстового учебного образца используй teach_pattern. teach_sound допустим только при наличии реальных измеренных акустических признаков и утверждённого преобразования этих признаков в каналы; не выдумывай такое преобразование.
+            Для test_recall метка нужна только проверяющему приложению и не должна поступать в мозг. Следуй политике проверки из NCUL.
+            Сначала проверь весь JSON на соответствие каждому ограничению. Если не можешь сформировать допустимую последовательность, не выдумывай значения: сообщи об отсутствии данных в поле label, а не создавай ложную акустическую кодировку.
+            Выводи только JSON, без Markdown, комментариев, пояснений или текста до/после.
+            ПРАВИЛА УСТАНОВЛЕННОЙ ПРОГРАММЫ NCUL:
+            $protocolRules
+        """.trimIndent()
+        val userPrompt = buildString {
+            append("Задача: ").append(task).append("\n")
+            append("Цель обучения: ").append(trainingGoal.take(1800)).append("\n")
+            append("Целевая метка: ").append(targetLabel.take(128)).append("\n")
+            if (referenceJson.isNotBlank()) append("Принятый ранее NCIP-1 для ориентира: ").append(referenceJson.take(5000)).append("\n")
+            if (validationError.isNotBlank()) append("Отчёт валидатора о предыдущем отказе: ").append(validationError.take(1200)).append("\nИсправь все перечисленные ошибки.\n")
+            append("Сформируй полный NCIP-1 для указанной задачи.")
+        }
+        return generate(context, userPrompt, 1800, systemPrompt).trim()
+    }
     private fun safeError(error: Exception?, config: Config): String? {
         val message = error?.message?.takeIf { it.isNotBlank() } ?: return null
         val secrets = listOf(config.apiKey, runCatching { URLEncoder.encode(config.apiKey, "UTF-8") }.getOrDefault(""))
         return secrets.filter { it.isNotBlank() }.fold(message) { text, secret -> text.replace(secret, "[скрытый ключ]") }.take(240)
     }
 
-    private fun request(c: Config, prompt: String, maxTokens: Int): String {
+    private fun request(c: Config, prompt: String, maxTokens: Int, systemPrompt: String? = null): String {
         val gemini = c.provider.equals("gemini", true)
         val endpoint = if (gemini) {
             val supplied = c.endpoint.trimEnd('/')
@@ -267,12 +309,23 @@ object CloudTeacher {
         }
         try {
             val body = if (gemini) {
-                JSONObject().put("contents", JSONArray().put(JSONObject().put(
+                val requestBody = JSONObject().put("contents", JSONArray().put(JSONObject().put(
                     "parts", JSONArray().put(JSONObject().put("text", prompt))
                 ))).put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens.coerceIn(1, 8192)))
+                if (!systemPrompt.isNullOrBlank()) {
+                    requestBody.put("systemInstruction", JSONObject().put(
+                        "parts", JSONArray().put(JSONObject().put("text", systemPrompt))
+                    ))
+                }
+                requestBody
             } else {
+                val messages = JSONArray()
+                if (!systemPrompt.isNullOrBlank()) {
+                    messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
+                }
+                messages.put(JSONObject().put("role", "user").put("content", prompt))
                 JSONObject().put("model", c.model)
-                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+                    .put("messages", messages)
                     .put("max_tokens", maxTokens.coerceIn(1, 8192))
             }
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
