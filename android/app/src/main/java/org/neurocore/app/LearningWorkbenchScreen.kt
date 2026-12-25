@@ -305,7 +305,7 @@ fun LearningWorkbenchScreen() {
                 teacherStopRequested = true
                 return false
             }
-            if (!teacherManager.state.value.ready) {
+            if (!teacherManager.state.value.ready && !CloudTeacher.isConfigured(appContext)) {
                 teacherProgress = "Офлайн-учитель Qwen не готов. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
                 teacherStopRequested = true
                 return false
