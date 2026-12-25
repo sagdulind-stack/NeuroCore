@@ -1,7 +1,6 @@
 package org.neurocore.app
 
 import android.content.Context
-import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +10,13 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 
 /**
  * Cloud teacher router. The cloud is preferred when configured; a failed request
@@ -109,6 +115,35 @@ object CloudTeacher {
             }
         } finally {
             connection.disconnect()
+        }
+    }
+}
+
+
+@Composable
+fun CloudTeacherSettingsSection() {
+    val context = LocalContext.current
+    var config by remember { mutableStateOf(CloudTeacher.load(context)) }
+    var status by remember { mutableStateOf("Облачный учитель используется первым, локальный Qwen — резервным.") }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Облачный учитель", style = MaterialTheme.typography.titleMedium)
+            Text("API-ключ хранится в зашифрованном хранилище Android. Он не отправляется в репозиторий.")
+            var provider by remember { mutableStateOf(config.provider) }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(selected = provider == "gemini", onClick = { provider = "gemini" }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Gemini") }
+                SegmentedButton(selected = provider == "openai", onClick = { provider = "openai" }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Совместимый API") }
+            }
+            OutlinedTextField(value = config.endpoint, onValueChange = { config = config.copy(endpoint = it) }, label = { Text("URL API") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = config.model, onValueChange = { config = config.copy(model = it) }, label = { Text("Модель") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = config.apiKey, onValueChange = { config = config.copy(apiKey = it) }, label = { Text("API-ключ") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Button(onClick = {
+                try {
+                    CloudTeacher.save(context, config.copy(provider = provider))
+                    status = "Настройки сохранены. Облачный учитель будет основным, Qwen — резервным."
+                } catch (e: Exception) { status = e.message ?: "Не удалось сохранить настройки." }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить настройки учителя") }
+            Text(status, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
