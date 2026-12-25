@@ -254,7 +254,7 @@ fun LearningWorkbenchScreen() {
                 return@withContext false
             }
             var blindResult = NeuroCoreImpulseClient.execute(appContext, blindCode)
-            if (!blindResult.success && blindResult.associationId == 0L) {
+            if (!blindResult.validationPassed) {
                 val correctedBlind = CloudTeacher.generateImpulseCode(
                     appContext, rules, "test_recall",
                     "Создай проверочную вариацию с тем же точным набором channel, что и в принятом образце.",
@@ -269,6 +269,7 @@ fun LearningWorkbenchScreen() {
             }
             val executionReport = JSONObject()
                 .put("accepted", result.success)
+                .put("blind_payload_validated", blindResult.validationPassed)
                 .put("blind_recall_passed", blindResult.success)
                 .put("blind_recall_label", blindResult.recognizedLabel)
                 .put("blind_recall_confidence", blindResult.recallConfidence)
