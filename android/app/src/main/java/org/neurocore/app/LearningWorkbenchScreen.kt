@@ -320,7 +320,17 @@ fun LearningWorkbenchScreen() {
             if (card.lesson.isNotBlank()) {
                 teacherProgress = "Учитель объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"; teacherManager.setTrainingProgress(teacherProgress)
                 if (!teachAtStrength("Урок по теме: " + card.topic + "\\nВопрос: " + card.question, card.lesson)) {
-                    teacherProgress = "Не удалось записать объяснение в общий мозг. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
+                    consecutiveTeachingFailures++
+                    teacherProgress = if (consecutiveTeachingFailures >= 3) {
+                        "Не удалось записать объяснение в общий мозг после трёх попыток. Обучение этой карточки остановлено; проверь работу мозга и повтори позже."
+                    } else {
+                        "Не удалось записать объяснение в общий мозг. Попытка $consecutiveTeachingFailures из 3; повтор через 15 секунд."
+                    }
+                    teacherManager.setTrainingProgress(teacherProgress)
+                    if (consecutiveTeachingFailures >= 3) {
+                        teacherStopRequested = true
+                        return false
+                    }
                     delay(15_000)
                     continue
                 }
