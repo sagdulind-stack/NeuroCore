@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.neurocore.app.service.BrainService
+import org.neurocore.app.network.aisni.AiSniProxyScreen
 
 class MainActivity : ComponentActivity() {
     private var micEnabled by mutableStateOf(false)
@@ -138,11 +139,12 @@ class MainActivity : ComponentActivity() {
                 Triple("✎", "Обучение рисованию", 6),
                 Triple("◉", "Тело и мир", 7),
                 Triple("◌", "Ресурсы", 9),
-                Triple("💬", "Чат", 10)
+                Triple("💬", "Чат", 10),
+                Triple("⇄", "VPN", 11)
             )
             var showCameraWindow by remember { mutableStateOf(false) }
             var darkTheme by remember { mutableStateOf(getSharedPreferences("neurocore_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_theme", false)) }
-            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "", "Обучение рисованию", "Тело и мир", "Обучить", "Ресурсы", "Чат")
+            val tabTitles = listOf("Обзор", "Настройки", "", "Память", "Сеть и производительность", "", "Обучение рисованию", "Тело и мир", "Обучить", "Ресурсы", "Чат", "VPN")
             val switchModel: (ModelProfileStore.Profile) -> Unit = { profile ->
                 if (profile.id == activeModel.id) {
                     uiScope.launch { drawerState.close() }
@@ -793,6 +795,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
+                        }
+                        if (selectedTab == 11) {
+                            AiSniProxyScreen()
                         }
                         if (showCameraWindow) {
                             Dialog(
