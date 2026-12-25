@@ -222,6 +222,12 @@ fun LearningWorkbenchScreen() {
                 return@withContext false
             }
             var result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+            if (!result.success && result.validationPassed) {
+                teacherProgress = "NCIP-1 прошёл проверку формата, но нативное ядро отклонило выполнение: " +
+                    result.message + ". Повторная отправка не выполняется, чтобы не дублировать уже доставленные кадры."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
             if (!result.success) {
                 val firstFailure = result.message
                 val correction = CloudTeacher.generateImpulseCode(
