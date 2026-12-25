@@ -445,7 +445,7 @@ fun CloudTeacherSettingsSection() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
-                        config = Config(
+                        config = CloudTeacher.Config(
                             provider = "openai",
                             endpoint = "https://api.example.com/v1",
                             model = "",
