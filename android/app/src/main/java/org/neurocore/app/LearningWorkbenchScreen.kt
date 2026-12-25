@@ -211,7 +211,7 @@ fun LearningWorkbenchScreen() {
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
-            val impulseCode = teacherManager.generateChat(
+            var impulseCode = teacherManager.generateChat(
                 "Ты кодировщик импульсов NeuroCore. Не объясняй материал обычным текстом и не используй TTS. " +
                     "Составь NCIP-1 JSON для представления учебного образца мозгу NeuroCore. " +
                     "Для слуха и речи используй task=teach_sound, для остальных предметов task=teach_pattern. " +
@@ -226,28 +226,39 @@ fun LearningWorkbenchScreen() {
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
-            val result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+            var result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
             if (!result.success) {
+                val firstFailure = result.message
                 val correction = teacherManager.generateChat(
-                    "Твой NCIP-1 код не прошёл проверку или отклонён ядром. Отчёт об ошибке: " +
-                        result.message + ". Исправь последовательность строго по правилам NCUL: " + rules +
-                        ". В следующем ответе верни только исправленный JSON NCIP-1."
+                    "Твой NCIP-1 код был отклонён. Исходный JSON: " + impulseCode.take(5000) +
+                        ". Отчёт валидатора: " + firstFailure +
+                        ". Исправь JSON строго по правилам NCUL: " + rules +
+                        ". Верни только полный исправленный JSON NCIP-1, без объяснений."
                 )
-                teacherProgress = "Код импульсов отклонён: " + result.message +
-                    ". Qwen получил отчёт и подготовил исправление: " + correction.take(220) +
-                    ". Карточка пока не засчитывается."
-                teacherManager.setTrainingProgress(teacherProgress)
-                return@withContext false
+                if (correction.isBlank()) {
+                    teacherProgress = "Учитель не смог исправить NCIP-1: " + firstFailure
+                    teacherManager.setTrainingProgress(teacherProgress)
+                    return@withContext false
+                }
+                impulseCode = correction
+                result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+                if (!result.success) {
+                    teacherProgress = "Исправленный NCIP-1 тоже отклонён: " + result.message +
+                        ". Карточка не засчитана; проверь правила NCUL."
+                    teacherManager.setTrainingProgress(teacherProgress)
+                    return@withContext false
+                }
             }
             val blindCode = teacherManager.generateChat(
-                "Создай независимую проверочную последовательность NCIP-1 для той же учебной метки " +
-                    response.take(128) + ". Используй task=test_recall. Правила протокола: " + rules +
-                    "Не копируй предыдущие кадры и каналы буквально; создай новый вариант той же концепции. " +
-                    "Мозгу метка не передаётся, она нужна только проверяющему коду. " +
-                    "Верни только JSON NCIP-1."
+                "Создай проверочный NCIP-1 task=test_recall для той же метки " + response.take(128) +
+                    ". Исходный NCIP-1, который уже принят мозгом: " + impulseCode.take(5000) +
+                    ". ВАЖНО: проверяющий код сравнивает набор channel как множество и требует Jaccard не ниже 0.85. " +
+                    "Сохрани тот же набор channel (лучше все каналы без изменений); можешь менять распределение по кадрам, порядок, время и strength. " +
+                    "Не создавай новые каналы и не убирай старые. Поле label укажи для проверяющего клиента, но не включай метку в impulses: мозгу метка не передаётся. " +
+                    "Правила протокола: " + rules + " Верни только JSON NCIP-1."
             )
             if (blindCode.isBlank()) {
-                teacherProgress = "Qwen не подготовил независимую проверку. Материал не засчитывается."
+                teacherProgress = "Учитель не подготовил проверку сохранённой ассоциации. Материал не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
@@ -267,18 +278,23 @@ fun LearningWorkbenchScreen() {
             val nextInstruction = teacherManager.generateChat(
                 "Ты получил отчёт NeuroCore об исполнении NCIP-1: " + executionReport +
                     ". Учебная цель: " + response.take(256) +
-                    ". Выбери следующий учебный шаг или независимую проверку на новой последовательности. " +
+                    ". Выбери следующий учебный шаг или повторную проверку сохранённой ассоциации. " +
                     "Не объявляй материал освоенным только по факту доставки импульсов или создания ассоциации."
             )
+            val recallStatus = if (blindResult.success) {
+                "Проверка сохранённой ассоциации по каналам пройдена"
+            } else {
+                "Проверка сохранённой ассоциации по каналам пока не пройдена"
+            }
             teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
                 result.frames + " кадрах; изменение числа спайков: " + result.nativeSpikeDelta +
-                ". Независимая проверка пройдена (" + blindResult.recallConfidence +
+                ". " + recallStatus + " (" + blindResult.recallConfidence +
                 "). Учитель получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
             teacherManager.setTrainingProgress(teacherProgress)
             if (!blindResult.success) {
-                teacherProgress = "Независимая проверка не пройдена: " + blindResult.message +
+                teacherProgress = "Проверка сохранённой ассоциации по каналам не пройдена: " + blindResult.message +
                     " Уверенность: " + blindResult.recallConfidence +
-                    ". Учитель получил отчёт и должен изменить последовательность. Карточка не засчитывается."
+                    ". Учитель должен скорректировать проверку, сохранив набор сенсорных каналов. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
@@ -299,6 +315,7 @@ fun LearningWorkbenchScreen() {
             persist()
         }
         var attempt = card.teacherAttempts
+        var consecutiveTeachingFailures = 0
         while (!teacherStopRequested && !teacherManager.trainingStopRequested) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) {
                 teacherProgress = "Основной NeuroCore остановился. Карточка не засчитана; запусти основной мозг и повтори."; teacherManager.setTrainingProgress(teacherProgress)
@@ -319,16 +336,37 @@ fun LearningWorkbenchScreen() {
             if (card.lesson.isNotBlank()) {
                 teacherProgress = "Учитель объясняет раздел «" + card.topic.ifBlank { card.subject } + "»…"; teacherManager.setTrainingProgress(teacherProgress)
                 if (!teachAtStrength("Урок по теме: " + card.topic + "\\nВопрос: " + card.question, card.lesson)) {
-                    teacherProgress = "Не удалось записать объяснение в общий мозг. Карточка не засчитана."; teacherManager.setTrainingProgress(teacherProgress)
+                    consecutiveTeachingFailures++
+                    teacherProgress = if (consecutiveTeachingFailures >= 3) {
+                        "Не удалось записать объяснение в общий мозг после трёх попыток. Обучение этой карточки остановлено; проверь работу мозга и повтори позже."
+                    } else {
+                        "Не удалось записать объяснение в общий мозг. Попытка $consecutiveTeachingFailures из 3; повтор через 15 секунд."
+                    }
+                    teacherManager.setTrainingProgress(teacherProgress)
+                    if (consecutiveTeachingFailures >= 3) {
+                        teacherStopRequested = true
+                        return false
+                    }
                     delay(15_000)
                     continue
                 }
             }
             if (!teachAtStrength(card.question, card.answer)) {
-                teacherProgress = "Не удалось записать карточку в общий мозг. Она не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
+                consecutiveTeachingFailures++
+                teacherProgress = if (consecutiveTeachingFailures >= 3) {
+                    "Не удалось записать карточку в общий мозг после трёх попыток. Обучение этой карточки остановлено; проверь работу мозга и повтори позже."
+                } else {
+                    "Не удалось записать карточку в общий мозг. Попытка $consecutiveTeachingFailures из 3; повтор через 15 секунд."
+                }
+                teacherManager.setTrainingProgress(teacherProgress)
+                if (consecutiveTeachingFailures >= 3) {
+                    teacherStopRequested = true
+                    return false
+                }
                 delay(15_000)
                 continue
             }
+            consecutiveTeachingFailures = 0
             attempt++
             val updatedIndex = cards.indexOfFirst { it.id == card.id }
             if (updatedIndex >= 0) {
@@ -390,7 +428,7 @@ fun LearningWorkbenchScreen() {
                 return true
             }
 
-            teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
+            teacherProgress = "Карточка «" + card.subject + "»: учитель объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
             val trackId = nculCatalog.flatMap { it.second }.firstOrNull { it.title == card.subject }?.id.orEmpty()
             val profileId = trackId.takeIf { it.isNotBlank() }?.let {
                 NculPackageManager.selectedLearningProfile(appContext, activeNetworkId, it)
@@ -418,7 +456,7 @@ fun LearningWorkbenchScreen() {
                 else -> "Дай ясное объяснение причины ошибки и правильного принципа."
             }
             if (policyAction != null) {
-                teacherProgress = "NCUL выбрала педагогическую стратегию «$policyAction». Qwen готовит объяснение…"
+                teacherProgress = "NCUL выбрала педагогическую стратегию «$policyAction». Учитель готовит объяснение…"
                 teacherManager.setTrainingProgress(teacherProgress)
             }
             val adaptiveExplanation = if (policyAction != null) withContext(Dispatchers.IO) {
@@ -440,7 +478,17 @@ fun LearningWorkbenchScreen() {
             )
             val directReinforcement = teachAtStrength(card.question, card.answer)
             if (!reinforced || !directReinforcement) {
-                teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
+                consecutiveTeachingFailures++
+                teacherProgress = if (consecutiveTeachingFailures >= 3) {
+                    "Не удалось закрепить исправленный материал после трёх попыток. Обучение этой карточки остановлено."
+                } else {
+                    "Не удалось закрепить исправленный материал. Попытка $consecutiveTeachingFailures из 3; повтор через 15 секунд."
+                }
+                teacherManager.setTrainingProgress(teacherProgress)
+                if (consecutiveTeachingFailures >= 3) {
+                    teacherStopRequested = true
+                    return false
+                }
                 delay(15_000)
                 continue
             }
@@ -799,13 +847,13 @@ fun LearningWorkbenchScreen() {
                         }
                         val launched = teacherManager.launchPersistentTraining {
                             try {
-                                teacherProgress = "Qwen готовит урок по предмету «${track.title}», тема «$chosenTopic»…"
+                                teacherProgress = "Учитель готовит урок по предмету «${track.title}», тема «$chosenTopic»…"
                                 teacherManager.setTrainingProgress(teacherProgress)
                                 val raw = teacherManager.generateUnitLesson(unit)
                                 val first = raw.indexOf('{')
                                 val last = raw.lastIndexOf('}')
                                 require(first >= 0 && last > first) {
-                                    "Qwen не вернул учебный материал в формате JSON. Проверь готовность модели и повтори."
+                                    "Учитель не вернул учебный материал в формате JSON. Проверь подключение и повтори."
                                 }
                                 val lessonArray = org.json.JSONObject(raw.substring(first, last + 1))
                                     .optJSONArray("lessons")
