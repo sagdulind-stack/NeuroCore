@@ -360,7 +360,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         userMessage: String,
         recentContext: List<Pair<String, String>> = emptyList()
     ): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val safeMessage = userMessage.trim().take(1800)
         if (safeMessage.isBlank()) return@withContext ""
         val contextText = recentContext.takeLast(8).joinToString("\n") { (role, text) ->
@@ -378,7 +378,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
      * The app stores the outline; units are generated and taught one at a time to fit phone RAM.
      */
     suspend fun generateCourseOutline(subject: String, stage: String = "SCHOOL", stageTitle: String = "Школа", stageInstruction: String = "Полный школьный курс"): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val research = TeacherInternetResearch.search(subject + " полный школьный курс основные разделы", 8)
         val prompt = "Ты учитель с доступом к интернет-справке. Используй её для проверки полноты и точности курса, не копируй статьи дословно. Источники могут быть неполными.\nИСТОЧНИКИ:\n" + research.take(8500) + "\n" +
             "Составь подробную последовательную учебную программу по предмету «" + subject.take(100) + "», этап «" + stageTitle + "». " +
@@ -409,7 +409,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
      * separate question; the answer is not inserted into the question prompt.
      */
     suspend fun generateUnitLesson(unit: CourseUnit): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val research = TeacherInternetResearch.search(
             unit.subject + " " + unit.title + " " + unit.objectives, 6
         ).take(2400)
@@ -453,7 +453,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
     }
 
     suspend fun generateLesson(subjects: List<String>): String = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext ""
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext ""
         val subjectText = subjects.distinct().take(8).joinToString(", ")
         val prompt = """
             Подготовь учебный материал для NeuroCore по предметам: $subjectText.
@@ -492,7 +492,7 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         expectedAnswer: String,
         neuroCoreAnswer: String
     ): TeacherEvaluation = withContext(Dispatchers.IO) {
-        if (!state.value.ready) return@withContext TeacherEvaluation(
+        if (!state.value.ready && !CloudTeacher.isConfigured(appContext)) return@withContext TeacherEvaluation(
             false, "Офлайн-учитель Qwen сейчас не загружен.", expectedAnswer
         )
         // Keep the grading context bounded: long research excerpts make small on-device
