@@ -13,6 +13,7 @@ import java.net.HttpURLConnection
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.net.URLEncoder
+import java.util.UUID
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,12 +23,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 /**
- * Cloud teacher router. The cloud is preferred when configured; a failed request
- * falls back to the installed local Qwen runtime. The native NeuroCore brain is
+ * Cloud teacher router. Several encrypted provider profiles can be stored.
+ * The selected primary provider is tried first, then the optional cloud fallback,
+ * and finally the installed local Qwen runtime. The native NeuroCore brain is
  * never replaced by either teacher.
  */
 object CloudTeacher {
-    data class Config(val provider: String, val endpoint: String, val model: String, val apiKey: String)
+    data class Config(
+        val provider: String,
+        val endpoint: String,
+        val model: String,
+        val apiKey: String,
+        val id: String = UUID.randomUUID().toString(),
+        val name: String = "Мой провайдер"
+    )
 
     private fun prefs(context: Context) = EncryptedSharedPreferences.create(
         context,
@@ -37,34 +46,147 @@ object CloudTeacher {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
 
-    fun load(context: Context): Config {
-        val p = prefs(context)
-        return Config(
-            p.getString("provider", "gemini") ?: "gemini",
-            p.getString("endpoint", "https://generativelanguage.googleapis.com/v1beta/models") ?: "",
-            p.getString("model", "gemini-2.5-flash") ?: "",
-            p.getString("api_key", "") ?: ""
-        )
+    private fun defaultConfig() = Config(
+        provider = "gemini",
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/models",
+        model = "gemini-2.5-flash",
+        apiKey = "",
+        id = "default-gemini",
+        name = "Gemini"
+    )
+
+    private fun decodeProfiles(raw: String?): MutableList<Config> {
+        if (raw.isNullOrBlank()) return mutableListOf()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+                val provider = item.optString("provider", "openai")
+                if (provider != "gemini" && provider != "openai") return@mapNotNull null
+                Config(
+                    provider = provider,
+                    endpoint = item.optString("endpoint"),
+                    model = item.optString("model"),
+                    apiKey = item.optString("apiKey"),
+                    id = id,
+                    name = item.optString("name").ifBlank { "Мой провайдер" }
+                )
+            }.toMutableList()
+        }.getOrDefault(mutableListOf())
     }
 
-    fun isConfigured(context: Context): Boolean = load(context).apiKey.isNotBlank()
+    private fun encodeProfiles(profiles: List<Config>): String {
+        val array = JSONArray()
+        profiles.forEach { config ->
+            array.put(JSONObject()
+                .put("id", config.id)
+                .put("name", config.name)
+                .put("provider", config.provider)
+                .put("endpoint", config.endpoint)
+                .put("model", config.model)
+                .put("apiKey", config.apiKey))
+        }
+        return array.toString()
+    }
 
-    fun save(context: Context, config: Config) {
+    private fun persistProfiles(context: Context, profiles: List<Config>) {
+        prefs(context).edit().putString("profiles_json", encodeProfiles(profiles)).apply()
+    }
+
+    /** Reads encrypted profiles and migrates the original single-provider settings in place. */
+    fun loadProfiles(context: Context): List<Config> {
+        val p = prefs(context)
+        val stored = decodeProfiles(p.getString("profiles_json", null))
+        if (stored.isNotEmpty()) return stored
+        val legacyKey = p.getString("api_key", "") ?: ""
+        val migrated = if (legacyKey.isNotBlank()) {
+            mutableListOf(Config(
+                provider = p.getString("provider", "gemini") ?: "gemini",
+                endpoint = p.getString("endpoint", defaultConfig().endpoint) ?: defaultConfig().endpoint,
+                model = p.getString("model", defaultConfig().model) ?: defaultConfig().model,
+                apiKey = legacyKey,
+                id = "migrated-primary",
+                name = if ((p.getString("provider", "gemini") ?: "gemini") == "gemini") "Gemini (старые настройки)" else "Старый провайдер"
+            ))
+        } else {
+            mutableListOf(defaultConfig())
+        }
+        persistProfiles(context, migrated)
+        p.edit().putString("primary_profile_id", migrated.first().id).apply()
+        return migrated
+    }
+
+    fun load(context: Context): Config {
+        val profiles = loadProfiles(context)
+        val selectedId = prefs(context).getString("primary_profile_id", null)
+        return profiles.firstOrNull { it.id == selectedId }
+            ?: profiles.firstOrNull { it.apiKey.isNotBlank() }
+            ?: profiles.first()
+    }
+
+    fun fallback(context: Context): Config? {
+        val id = prefs(context).getString("fallback_profile_id", null) ?: return null
+        return loadProfiles(context).firstOrNull { it.id == id && it.id != load(context).id }
+    }
+
+    fun isConfigured(context: Context): Boolean =
+        load(context).apiKey.isNotBlank() || (fallback(context)?.apiKey?.isNotBlank() == true)
+
+    fun saveProfile(context: Context, config: Config) {
         validate(config)
-        prefs(context).edit()
-            .putString("provider", config.provider)
-            .putString("endpoint", config.endpoint.trim().trimEnd('/'))
-            .putString("model", config.model.trim())
-            .putString("api_key", config.apiKey.trim())
-            .apply()
+        val clean = config.copy(
+            id = config.id.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+            name = config.name.trim().ifBlank { "Мой провайдер" },
+            endpoint = config.endpoint.trim().trimEnd('/'),
+            model = config.model.trim(),
+            apiKey = config.apiKey.trim()
+        )
+        val profiles = loadProfiles(context).toMutableList()
+        val index = profiles.indexOfFirst { it.id == clean.id }
+        if (index >= 0) profiles[index] = clean else profiles.add(clean)
+        require(profiles.size <= 30) { "Можно сохранить не больше 30 провайдеров." }
+        persistProfiles(context, profiles)
+        prefs(context).edit().putString("primary_profile_id", clean.id).apply()
+    }
+
+    fun setPrimaryProfile(context: Context, id: String) {
+        require(loadProfiles(context).any { it.id == id }) { "Провайдер не найден." }
+        prefs(context).edit().putString("primary_profile_id", id).apply()
+    }
+
+    fun setFallbackProfile(context: Context, id: String?) {
+        if (id == null) {
+            prefs(context).edit().remove("fallback_profile_id").apply()
+        } else {
+            require(loadProfiles(context).any { it.id == id && it.id != load(context).id }) {
+                "Выбери другой провайдер для резерва."
+            }
+            prefs(context).edit().putString("fallback_profile_id", id).apply()
+        }
+    }
+
+    fun deleteProfile(context: Context, id: String) {
+        val profiles = loadProfiles(context).toMutableList()
+        require(profiles.size > 1) { "Нельзя удалить последний профиль. Его можно очистить и настроить заново." }
+        profiles.removeAll { it.id == id }
+        persistProfiles(context, profiles)
+        val p = prefs(context)
+        if (p.getString("primary_profile_id", null) == id) {
+            p.edit().putString("primary_profile_id", profiles.first().id).apply()
+        }
+        if (p.getString("fallback_profile_id", null) == id) {
+            p.edit().remove("fallback_profile_id").apply()
+        }
     }
 
     private fun validate(config: Config) {
         require(config.provider == "gemini" || config.provider == "openai") {
-            "Выбери поддерживаемый тип облачного API."
+            "Выбери Gemini API или OpenAI-compatible API."
         }
         val url = URL(config.endpoint.trim())
-        require(url.protocol.equals("https", true) && !url.host.isNullOrBlank() && url.userInfo == null && url.query == null && url.ref == null) {
+        require(url.protocol.equals("https", true) && !url.host.isNullOrBlank() &&
+            url.userInfo == null && url.query == null && url.ref == null) {
             "Укажи базовый HTTPS-адрес API без логина, пароля, параметров и якоря."
         }
         require(config.model.isNotBlank()) { "Укажи название модели." }
@@ -80,42 +202,87 @@ object CloudTeacher {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            throw IllegalStateException(safeError(error, config) ?: "Не удалось проверить облачное подключение.")
+            throw IllegalStateException(safeError(error, config) ?: "Не удалось проверить подключение.")
         }
     }
 
-    suspend fun generate(context: Context, prompt: String, maxTokens: Int): String =
+    suspend fun generate(context: Context, prompt: String, maxTokens: Int, systemPrompt: String? = null): String =
         withContext(Dispatchers.IO) {
-            val cfg = load(context)
+            val primary = load(context)
+            val backup = fallback(context)
+            val candidates = listOfNotNull(primary, backup).distinctBy { it.id }
             var cloudFailure: Exception? = null
-            if (cfg.apiKey.isNotBlank()) {
+            for (candidate in candidates) {
+                if (candidate.apiKey.isBlank()) continue
                 try {
-                    val answer = request(cfg, prompt, maxTokens)
+                    val answer = request(candidate, prompt, maxTokens, systemPrompt).trim()
                     if (answer.isNotBlank()) return@withContext answer
-                    cloudFailure = IllegalStateException("Облачная модель вернула пустой ответ.")
+                    cloudFailure = IllegalStateException("Провайдер «${candidate.name}» вернул пустой ответ.")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    cloudFailure = error
+                    val detail = safeError(error, candidate) ?: "ошибка запроса"
+                    cloudFailure = IllegalStateException("Провайдер «${candidate.name}»: $detail")
                 }
             }
-            // Offline fallback is used only if the local Qwen model is ready.
             if (OfflineTeacherModelManager.get(context).state.value.ready) {
-                val offlineAnswer = OfflineTeacherRuntime.generate(prompt, maxTokens).trim()
+                val offlinePrompt = if (systemPrompt.isNullOrBlank()) prompt else systemPrompt + "\n\nЗАПРОС:\n" + prompt
+                val offlineAnswer = OfflineTeacherRuntime.generate(offlinePrompt, maxTokens).trim()
                 if (offlineAnswer.isNotBlank()) return@withContext offlineAnswer
-                val detail = safeError(cloudFailure, cfg).orEmpty()
-                throw IllegalStateException("Облачный API не ответил, а локальный Qwen вернул пустой ответ." + if (detail.isBlank()) "" else " $detail")
+                val detail = cloudFailure?.message.orEmpty()
+                throw IllegalStateException("Облачные провайдеры не ответили, а локальный Qwen вернул пустой ответ." +
+                    if (detail.isBlank()) "" else " $detail")
             }
-            throw IllegalStateException(safeError(cloudFailure, cfg) ?: "Облачный API не настроен, а локальный Qwen не загружен.")
+            throw IllegalStateException(cloudFailure?.message ?: "Облачный учитель не настроен, а локальный Qwen не загружен.")
         }
 
+    /** Generates only NCIP-1 machine payloads; NCUL rules are sent as a system instruction. */
+    suspend fun generateImpulseCode(
+        context: Context,
+        protocolRules: String,
+        task: String,
+        trainingGoal: String,
+        targetLabel: String,
+        referenceJson: String = "",
+        validationError: String = ""
+    ): String {
+        require(protocolRules.isNotBlank() && protocolRules.length <= 65_536) { "Правила NCIP отсутствуют или слишком велики." }
+        require(task in setOf("teach_sound", "teach_pattern", "test_recall")) { "Недопустимая задача NCIP." }
+        val systemPrompt = """
+            Ты — специализированный компилятор импульсных последовательностей NeuroCore.
+            Ты не обычный чат-учитель, не генератор текста и не TTS. Твоя задача — сформировать машинный пакет NCIP-1.
+            Считай правила установленной программы NCUL ниже единственным источником истины. Не придумывай поля, каналы, пределы или операции.
+            Верни ровно один JSON-объект со схемой:
+            {"protocol":"NCIP-1","task":"${task}","label":"метка","frames":[{"time_ms":0,"impulses":[{"channel":0,"strength":0.5}]}]}
+            protocol, task, label и frames обязательны. У кадра обязательны time_ms и impulses. У импульса обязательны channel и strength.
+            Не добавляй неизвестные поля. time_ms и channel должны быть целыми числами; strength — конечным числом.
+            label — только метаданные ассоциации. Никогда не кодируй текст метки отдельными импульсами и не выдавай метку за входной сигнал.
+            Используй только сенсорные входные каналы, указанные в NCUL. Никогда не адресуй скрытые нейроны или выходные нейроны.
+            Не заявляй, что номер канала означает букву, фонему или акустический признак: в NCIP-1 каналы — только входные порты.
+            Для текстового учебного образца используй teach_pattern. teach_sound допустим только при наличии реальных измеренных акустических признаков и утверждённого преобразования этих признаков в каналы; не выдумывай такое преобразование.
+            Для test_recall метка нужна только проверяющему приложению и не должна поступать в мозг. Следуй политике проверки из NCUL.
+            Если task=teach_sound, но запрос не содержит измеренных акустических признаков и утверждённого энкодера, не выдумывай кодировку и верни только {"error":"missing_acoustic_features"}; приложение обязано отклонить такой ответ до JNI. Для teach_pattern сформируй допустимую последовательность по правилам NCUL.
+            Выводи только JSON, без Markdown, комментариев, пояснений или текста до/после.
+            ПРАВИЛА УСТАНОВЛЕННОЙ ПРОГРАММЫ NCUL:
+            $protocolRules
+        """.trimIndent()
+        val userPrompt = buildString {
+            append("Задача: ").append(task).append("\n")
+            append("Цель обучения: ").append(trainingGoal.take(1800)).append("\n")
+            append("Целевая метка: ").append(targetLabel.take(128)).append("\n")
+            if (referenceJson.isNotBlank()) append("Принятый ранее NCIP-1 для ориентира: ").append(referenceJson.take(5000)).append("\n")
+            if (validationError.isNotBlank()) append("Отчёт валидатора о предыдущем отказе: ").append(validationError.take(1200)).append("\nИсправь все перечисленные ошибки.\n")
+            append("Сформируй полный NCIP-1 для указанной задачи.")
+        }
+        return generate(context, userPrompt, 1800, systemPrompt).trim()
+    }
     private fun safeError(error: Exception?, config: Config): String? {
         val message = error?.message?.takeIf { it.isNotBlank() } ?: return null
         val secrets = listOf(config.apiKey, runCatching { URLEncoder.encode(config.apiKey, "UTF-8") }.getOrDefault(""))
         return secrets.filter { it.isNotBlank() }.fold(message) { text, secret -> text.replace(secret, "[скрытый ключ]") }.take(240)
     }
 
-    private fun request(c: Config, prompt: String, maxTokens: Int): String {
+    private fun request(c: Config, prompt: String, maxTokens: Int, systemPrompt: String? = null): String {
         val gemini = c.provider.equals("gemini", true)
         val endpoint = if (gemini) {
             val supplied = c.endpoint.trimEnd('/')
@@ -142,18 +309,28 @@ object CloudTeacher {
         }
         try {
             val body = if (gemini) {
-                JSONObject().put("contents", JSONArray().put(JSONObject().put(
+                val requestBody = JSONObject().put("contents", JSONArray().put(JSONObject().put(
                     "parts", JSONArray().put(JSONObject().put("text", prompt))
                 ))).put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens.coerceIn(1, 8192)))
+                if (!systemPrompt.isNullOrBlank()) {
+                    requestBody.put("systemInstruction", JSONObject().put(
+                        "parts", JSONArray().put(JSONObject().put("text", systemPrompt))
+                    ))
+                }
+                requestBody
             } else {
+                val messages = JSONArray()
+                if (!systemPrompt.isNullOrBlank()) {
+                    messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
+                }
+                messages.put(JSONObject().put("role", "user").put("content", prompt))
                 JSONObject().put("model", c.model)
-                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+                    .put("messages", messages)
                     .put("max_tokens", maxTokens.coerceIn(1, 8192))
             }
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             if (code !in 200..299) {
-                // Do not expose response bodies: gateways sometimes echo request metadata.
                 throw IllegalStateException("Ошибка облачного API: HTTP $code.")
             }
             val responseBytes = ByteArrayOutputStream()
@@ -178,7 +355,14 @@ object CloudTeacher {
                 val content = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.opt("content")
                 when (content) {
                     is String -> content
-                    is JSONArray -> (0 until content.length()).mapNotNull { i -> content.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() } }.joinToString("\n")
+                    is JSONArray -> (0 until content.length()).mapNotNull { i ->
+                        val part = content.opt(i)
+                        when (part) {
+                            is JSONObject -> part.optString("text").takeIf { it.isNotBlank() }
+                            is String -> part.takeIf { it.isNotBlank() }
+                            else -> null
+                        }
+                    }.joinToString("\n")
                     else -> ""
                 }
             }
@@ -192,39 +376,163 @@ object CloudTeacher {
 fun CloudTeacherSettingsSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var profiles by remember { mutableStateOf(CloudTeacher.loadProfiles(context)) }
     var config by remember { mutableStateOf(CloudTeacher.load(context)) }
-    var provider by remember { mutableStateOf(config.provider) }
-    var status by remember { mutableStateOf("Облачный учитель используется первым, локальный Qwen — резервным.") }
+    var fallbackId by remember { mutableStateOf(CloudTeacher.fallback(context)?.id) }
+    var status by remember { mutableStateOf("Основной провайдер используется первым. Затем проверяется резервный, после него — локальный Qwen.") }
     var testing by remember { mutableStateOf(false) }
+    var showPrimaryMenu by remember { mutableStateOf(false) }
+    var showFallbackMenu by remember { mutableStateOf(false) }
+
+    fun refresh(selectedId: String? = null) {
+        profiles = CloudTeacher.loadProfiles(context)
+        config = profiles.firstOrNull { it.id == (selectedId ?: CloudTeacher.load(context).id) }
+            ?: CloudTeacher.load(context)
+        fallbackId = CloudTeacher.fallback(context)?.id
+    }
+
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Облачный учитель", style = MaterialTheme.typography.titleMedium)
-            Text("API-ключ хранится в зашифрованном хранилище Android. Он не сохраняется в репозитории.")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(selected = provider == "gemini", onClick = { provider = "gemini" }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Gemini") }
-                SegmentedButton(selected = provider == "openai", onClick = { provider = "openai" }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Совместимый API") }
+            Text("Облачные провайдеры ИИ", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Можно хранить несколько подключений. Поддерживаются Gemini API и OpenAI-compatible API: DeepSeek, OpenRouter, Groq и собственные совместимые серверы. Для других протоколов нужен отдельный адаптер.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text("Основной провайдер", style = MaterialTheme.typography.labelLarge)
+            Box {
+                OutlinedButton(onClick = { showPrimaryMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(profiles.firstOrNull { it.id == CloudTeacher.load(context).id }?.name ?: "Выбрать провайдера")
+                }
+                DropdownMenu(expanded = showPrimaryMenu, onDismissRequest = { showPrimaryMenu = false }) {
+                    profiles.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.name) },
+                            onClick = {
+                                CloudTeacher.setPrimaryProfile(context, item.id)
+                                showPrimaryMenu = false
+                                refresh(item.id)
+                                status = "Основной провайдер: ${item.name}."
+                            }
+                        )
+                    }
+                }
             }
-            OutlinedTextField(value = config.endpoint, onValueChange = { config = config.copy(endpoint = it) }, label = { Text("URL API") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(value = config.model, onValueChange = { config = config.copy(model = it) }, label = { Text("Модель") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(value = config.apiKey, onValueChange = { config = config.copy(apiKey = it) }, label = { Text("API-ключ") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
+
+            Text("Резервный облачный провайдер", style = MaterialTheme.typography.labelLarge)
+            Box {
+                OutlinedButton(onClick = { showFallbackMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (fallbackId == null) "Не выбран (после ошибки будет Qwen)" else profiles.firstOrNull { it.id == fallbackId }?.name ?: "Не выбран")
+                }
+                DropdownMenu(expanded = showFallbackMenu, onDismissRequest = { showFallbackMenu = false }) {
+                    DropdownMenuItem(text = { Text("Без облачного резерва") }, onClick = {
+                        CloudTeacher.setFallbackProfile(context, null)
+                        fallbackId = null
+                        showFallbackMenu = false
+                    })
+                    profiles.filter { it.id != CloudTeacher.load(context).id }.forEach { item ->
+                        DropdownMenuItem(text = { Text(item.name) }, onClick = {
+                            CloudTeacher.setFallbackProfile(context, item.id)
+                            fallbackId = item.id
+                            showFallbackMenu = false
+                        })
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = config.name,
+                onValueChange = { config = config.copy(name = it) },
+                label = { Text("Название провайдера") },
+                placeholder = { Text("Например, DeepSeek или Мой сервер") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = config.provider == "gemini",
+                    onClick = { config = config.copy(provider = "gemini") },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2)
+                ) { Text("Gemini API") }
+                SegmentedButton(
+                    selected = config.provider == "openai",
+                    onClick = { config = config.copy(provider = "openai") },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2)
+                ) { Text("OpenAI-compatible") }
+            }
+            OutlinedTextField(
+                value = config.endpoint,
+                onValueChange = { config = config.copy(endpoint = it) },
+                label = { Text("Адрес API (HTTPS)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = config.model,
+                onValueChange = { config = config.copy(model = it) },
+                label = { Text("Название модели") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = config.apiKey,
+                onValueChange = { config = config.copy(apiKey = it) },
+                label = { Text("API-ключ") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+
             Button(onClick = {
                 try {
-                    CloudTeacher.save(context, config.copy(provider = provider))
-                    status = "Настройки сохранены. Облачный учитель будет основным, Qwen — резервным."
-                } catch (e: Exception) { status = e.message ?: "Не удалось сохранить настройки." }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить настройки учителя") }
+                    CloudTeacher.saveProfile(context, config)
+                    refresh(config.id)
+                    status = "Профиль сохранён и выбран основным. Ключ хранится в зашифрованном хранилище Android."
+                } catch (error: Exception) {
+                    status = error.message ?: "Не удалось сохранить профиль."
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить профиль как основной") }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        config = CloudTeacher.Config(
+                            provider = "openai",
+                            endpoint = "https://api.example.com/v1",
+                            model = "",
+                            apiKey = "",
+                            id = UUID.randomUUID().toString(),
+                            name = "Новый провайдер"
+                        )
+                        status = "Заполни данные нового подключения и сохрани профиль."
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Добавить") }
+                OutlinedButton(
+                    enabled = profiles.size > 1,
+                    onClick = {
+                        try {
+                            CloudTeacher.deleteProfile(context, config.id)
+                            refresh()
+                            status = "Профиль удалён."
+                        } catch (error: Exception) {
+                            status = error.message ?: "Не удалось удалить профиль."
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Удалить") }
+            }
+
             OutlinedButton(
                 enabled = !testing,
                 onClick = {
                     testing = true
-                    status = "Проверяю подключение к облачной модели…"
+                    status = "Проверяю подключение к ${config.name}…"
                     scope.launch {
                         try {
-                            val testConfig = config.copy(provider = provider)
-                            val answer = CloudTeacher.testConnection(testConfig)
+                            val answer = CloudTeacher.testConnection(config)
                             status = "Подключение работает. Ответ модели: ${answer.take(120)}"
-                        } catch (e: Exception) {
-                            status = e.message ?: "Не удалось подключиться к облачному учителю."
+                        } catch (error: Exception) {
+                            status = error.message ?: "Не удалось подключиться к облачному провайдеру."
                         } finally {
                             testing = false
                         }
@@ -233,6 +541,10 @@ fun CloudTeacherSettingsSection() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (testing) "Проверка…" else "Проверить подключение") }
             Text(status, style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Порядок работы: основной облачный ИИ → выбранный резервный облачный ИИ → локальный Qwen. Нативное импульсное ядро NeuroCore остаётся главным мозгом.",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }

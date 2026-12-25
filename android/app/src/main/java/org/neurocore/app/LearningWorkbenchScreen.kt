@@ -211,29 +211,28 @@ fun LearningWorkbenchScreen() {
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
-            var impulseCode = teacherManager.generateChat(
-                "Ты кодировщик импульсов NeuroCore. Не объясняй материал обычным текстом и не используй TTS. " +
-                    "Составь NCIP-1 JSON для представления учебного образца мозгу NeuroCore. " +
-                    "Для слуха и речи используй task=teach_sound, для остальных предметов task=teach_pattern. " +
-                    "Правила и ограничения протокола: " + rules +
-                    "\\nУчебный запрос: " + prompt.take(1200) +
-                    "\\nЦелевой образец и метка (не более 128 символов): " + response.take(128) +
-                    "\\nВерни только один JSON-объект NCIP-1 без Markdown и без комментариев. " +
-                    "Используй временную последовательность импульсов, не превышай лимиты протокола."
+            // This path receives text only. It must not pretend that arbitrary channels are acoustic/phoneme features.
+            val impulseTask = "teach_pattern"
+            var impulseCode = CloudTeacher.generateImpulseCode(
+                appContext, rules, impulseTask, prompt.take(1200), response.take(128)
             )
             if (impulseCode.isBlank()) {
-                teacherProgress = "Qwen не создал код импульсов. Карточка не засчитывается."
+                teacherProgress = "Облачный или локальный учитель не создал код импульсов. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
             var result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+            if (!result.success && result.validationPassed) {
+                teacherProgress = "NCIP-1 прошёл проверку формата, но нативное ядро отклонило выполнение: " +
+                    result.message + ". Повторная отправка не выполняется, чтобы не дублировать уже доставленные кадры."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
             if (!result.success) {
                 val firstFailure = result.message
-                val correction = teacherManager.generateChat(
-                    "Твой NCIP-1 код был отклонён. Исходный JSON: " + impulseCode.take(5000) +
-                        ". Отчёт валидатора: " + firstFailure +
-                        ". Исправь JSON строго по правилам NCUL: " + rules +
-                        ". Верни только полный исправленный JSON NCIP-1, без объяснений."
+                val correction = CloudTeacher.generateImpulseCode(
+                    appContext, rules, impulseTask, prompt.take(1200), response.take(128),
+                    referenceJson = impulseCode, validationError = firstFailure
                 )
                 if (correction.isBlank()) {
                     teacherProgress = "Учитель не смог исправить NCIP-1: " + firstFailure
@@ -249,27 +248,41 @@ fun LearningWorkbenchScreen() {
                     return@withContext false
                 }
             }
-            val blindCode = teacherManager.generateChat(
-                "Создай проверочный NCIP-1 task=test_recall для той же метки " + response.take(128) +
-                    ". Исходный NCIP-1, который уже принят мозгом: " + impulseCode.take(5000) +
-                    ". ВАЖНО: проверяющий код сравнивает набор channel как множество и требует Jaccard не ниже 0.85. " +
-                    "Сохрани тот же набор channel (лучше все каналы без изменений); можешь менять распределение по кадрам, порядок, время и strength. " +
-                    "Не создавай новые каналы и не убирай старые. Поле label укажи для проверяющего клиента, но не включай метку в impulses: мозгу метка не передаётся. " +
-                    "Правила протокола: " + rules + " Верни только JSON NCIP-1."
+            var blindCode = CloudTeacher.generateImpulseCode(
+                appContext, rules, "test_recall",
+                "Создай проверочную вариацию принятой последовательности. Сохрани в точности тот же набор channel, не добавляй и не удаляй каналы. Измени распределение по кадрам, время и strength. Проверка оценивает только сохранённую ассоциацию по набору каналов, а не распознавание звука или фонемы.",
+                response.take(128),
+                referenceJson = impulseCode
             )
             if (blindCode.isBlank()) {
                 teacherProgress = "Учитель не подготовил проверку сохранённой ассоциации. Материал не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
-            val blindResult = NeuroCoreImpulseClient.execute(appContext, blindCode)
+            var blindResult = NeuroCoreImpulseClient.execute(appContext, blindCode)
+            if (!blindResult.validationPassed) {
+                val correctedBlind = CloudTeacher.generateImpulseCode(
+                    appContext, rules, "test_recall",
+                    "Создай проверочную вариацию с тем же точным набором channel, что и в принятом образце.",
+                    response.take(128),
+                    referenceJson = impulseCode,
+                    validationError = blindResult.message
+                )
+                if (correctedBlind.isNotBlank()) {
+                    blindCode = correctedBlind
+                    blindResult = NeuroCoreImpulseClient.execute(appContext, blindCode)
+                }
+            }
             val executionReport = JSONObject()
                 .put("accepted", result.success)
+                .put("blind_payload_validated", blindResult.validationPassed)
                 .put("blind_recall_passed", blindResult.success)
                 .put("blind_recall_label", blindResult.recognizedLabel)
                 .put("blind_recall_confidence", blindResult.recallConfidence)
                 .put("frames", result.frames)
                 .put("impulses", result.impulses)
+                .put("unique_channels", result.uniqueChannels)
+                .put("duration_ms", result.durationMs)
                 .put("association_id", result.associationId)
                 .put("native_spike_delta", result.nativeSpikeDelta)
                 .put("neurons", result.neuronCount)
