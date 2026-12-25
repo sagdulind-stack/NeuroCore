@@ -201,11 +201,10 @@ object CloudTeacher {
                 ?: throw IllegalStateException("Сервер ответил, но не вернул текст модели.")
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            throw IllegalStateException(safeError(error, config) ?: "Не удалось проверить облачное подключение.")
-        }
-    }
-
+                } catch (error: Exception) {
+                    val detail = safeError(error, candidate) ?: "ошибка запроса"
+                    cloudFailure = IllegalStateException("Провайдер «${candidate.name}»: $detail")
+                }
     suspend fun generate(context: Context, prompt: String, maxTokens: Int): String =
         withContext(Dispatchers.IO) {
             val primary = load(context)
