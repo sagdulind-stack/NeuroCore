@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.net.URLEncoder
 import androidx.compose.foundation.layout.*
@@ -63,8 +64,8 @@ object CloudTeacher {
             "Выбери поддерживаемый тип облачного API."
         }
         val url = URL(config.endpoint.trim())
-        require(url.protocol.equals("https", true) && !url.host.isNullOrBlank()) {
-            "Для облачного учителя разрешён только корректный HTTPS URL."
+        require(url.protocol.equals("https", true) && !url.host.isNullOrBlank() && url.userInfo == null && url.query == null && url.ref == null) {
+            "Укажи базовый HTTPS-адрес API без логина, пароля, параметров и якоря."
         }
         require(config.model.isNotBlank()) { "Укажи название модели." }
         require(config.apiKey.isNotBlank()) { "Укажи API-ключ." }
@@ -94,19 +95,24 @@ object CloudTeacher {
             }
             // Offline fallback is used only if the local Qwen model is ready.
             if (OfflineTeacherModelManager.get(context).state.value.ready) {
-                return@withContext OfflineTeacherRuntime.generate(prompt, maxTokens)
+                val offlineAnswer = OfflineTeacherRuntime.generate(prompt, maxTokens).trim()
+                if (offlineAnswer.isNotBlank()) return@withContext offlineAnswer
+                throw IllegalStateException("Облачный API не ответил, а локальный Qwen вернул пустой ответ. " + safeError(cloudFailure, cfg))
             }
-            throw IllegalStateException(
-                cloudFailure?.message
-                    ?: "Облачный API не настроен, а локальный Qwen не загружен."
-            )
+            throw IllegalStateException(safeError(cloudFailure, cfg) ?: "Облачный API не настроен, а локальный Qwen не загружен.")
         }
+
+    private fun safeError(error: Exception?, config: Config): String? {
+        val message = error?.message?.takeIf { it.isNotBlank() } ?: return null
+        val secrets = listOf(config.apiKey, runCatching { URLEncoder.encode(config.apiKey, "UTF-8") }.getOrDefault(""))
+        return secrets.filter { it.isNotBlank() }.fold(message) { text, secret -> text.replace(secret, "[скрытый ключ]") }.take(240)
+    }
 
     private fun request(c: Config, prompt: String, maxTokens: Int): String {
         val gemini = c.provider.equals("gemini", true)
         val endpoint = if (gemini) {
             val base = if (c.endpoint.trimEnd('/').endsWith("/models")) c.endpoint.trimEnd('/') else c.endpoint.trimEnd('/') + "/models"
-            "$base/${c.model}:generateContent?key=${URLEncoder.encode(c.apiKey, "UTF-8")}"
+            "$base/${URLEncoder.encode(c.model, "UTF-8").replace("+", "%20")}:generateContent?key=${URLEncoder.encode(c.apiKey, "UTF-8")}"
         } else {
             val base = c.endpoint.trimEnd('/')
             if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
@@ -124,11 +130,11 @@ object CloudTeacher {
             val body = if (gemini) {
                 JSONObject().put("contents", JSONArray().put(JSONObject().put(
                     "parts", JSONArray().put(JSONObject().put("text", prompt))
-                ))).put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens))
+                ))).put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens.coerceIn(1, 8192)))
             } else {
                 JSONObject().put("model", c.model)
                     .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
-                    .put("max_tokens", maxTokens)
+                    .put("max_tokens", maxTokens.coerceIn(1, 8192))
             }
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
@@ -136,16 +142,31 @@ object CloudTeacher {
                 // Do not expose response bodies: gateways sometimes echo request metadata.
                 throw IllegalStateException("Ошибка облачного API: HTTP $code.")
             }
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(response)
+            val responseBytes = ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 2 * 1024 * 1024) throw IllegalStateException("Ответ облачного API превышает допустимый размер 2 МБ.")
+                    responseBytes.write(buffer, 0, count)
+                }
+            }
+            val json = JSONObject(responseBytes.toString(Charsets.UTF_8.name()))
             return if (gemini) {
                 json.optJSONArray("candidates")?.optJSONObject(0)
                     ?.optJSONObject("content")?.optJSONArray("parts")
                     ?.let { parts -> (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }
                         .joinToString("\n") { it } }.orEmpty()
             } else {
-                json.optJSONArray("choices")?.optJSONObject(0)
-                    ?.optJSONObject("message")?.optString("content").orEmpty()
+                val content = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.opt("content")
+                when (content) {
+                    is String -> content
+                    is JSONArray -> (0 until content.length()).mapNotNull { i -> content.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() } }.joinToString("\n")
+                    else -> ""
+                }
             }
         } finally {
             connection.disconnect()
