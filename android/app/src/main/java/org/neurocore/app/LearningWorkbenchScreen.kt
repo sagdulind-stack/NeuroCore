@@ -217,7 +217,7 @@ fun LearningWorkbenchScreen() {
                 appContext, rules, impulseTask, prompt.take(1200), response.take(128)
             )
             if (impulseCode.isBlank()) {
-                teacherProgress = "Qwen не создал код импульсов. Карточка не засчитывается."
+                teacherProgress = "Облачный или локальный учитель не создал код импульсов. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
