@@ -765,8 +765,8 @@ fun LearningWorkbenchScreen() {
                 enabled = brainReady && !teacherBusy && chosenTopic.isNotBlank(),
                 onClick = {
                     val track = selectedTrackDetails
-                    if (!teacherState.ready) {
-                        nculTrainingStatus = "Сначала открой «Ресурсы» и запусти загруженную модель Qwen. Также должен работать Python TTS relay в Termux; он передаёт цифровой звук напрямую в слуховой тракт NeuroCore, без микрофона и динамика."
+                    if (!teacherState.ready && !CloudTeacher.isConfigured(appContext)) {
+                        nculTrainingStatus = "Настрой облачного учителя или запусти локальный Qwen. Также должен работать Python TTS relay в Termux; он передаёт цифровой звук напрямую в слуховой тракт NeuroCore, без микрофона и динамика."
                     } else if (cards.size >= 5000) {
                         nculTrainingStatus = "Достигнут предел локальных учебных карточек. Удали ненужные карточки или освободи место."
                     } else {
@@ -858,9 +858,9 @@ fun LearningWorkbenchScreen() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (teacherBusy) "Обучение…" else "Обучить выбранную тему") }
-            if (!teacherState.ready) {
+            if (!teacherState.ready && !CloudTeacher.isConfigured(appContext)) {
                 Text(
-                    "Для автоматического урока нужен запущенный Qwen. Его можно загрузить и запустить во вкладке «Ресурсы».",
+                    "Для автоматического урока настрой облачного учителя или запусти Qwen во вкладке «Ресурсы».",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
