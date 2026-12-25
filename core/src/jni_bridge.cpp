@@ -1057,3 +1057,30 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeInjectImpulseFrame(
     const auto value = report.str();
     return env->NewStringUTF(value.c_str());
 }
+
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeTeachImpulseAssociation(
+    JNIEnv* env, jobject, jstring labelValue, jintArray cueArray) {
+    const auto label = toUtf8(env, labelValue);
+    const auto cue = toCue(env, cueArray);
+    if (label.empty() || label.size() > 256 || cue.empty()) return 0;
+    for (const auto id : cue) if (id >= 256) return 0;
+    std::lock_guard<std::mutex> lock(gMutex);
+    return static_cast<jlong>(gBrain->teachAssociation(label, cue));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_neurocore_app_NeuroCoreBridge_nativeRecallImpulseAssociation(
+    JNIEnv* env, jobject, jintArray cueArray) {
+    const auto cue = toCue(env, cueArray);
+    if (cue.empty()) return env->NewStringUTF("0|0|");
+    for (const auto id : cue) if (id >= 256) return env->NewStringUTF("0|0|");
+    std::lock_guard<std::mutex> lock(gMutex);
+    const auto match = gBrain->matchAssociation(cue);
+    std::ostringstream result;
+    result << match.id << "|" << std::fixed << std::setprecision(3)
+           << match.confidence << "|" << match.response;
+    const auto encoded = result.str();
+    return env->NewStringUTF(encoded.c_str());
+}
