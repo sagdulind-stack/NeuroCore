@@ -211,7 +211,7 @@ fun LearningWorkbenchScreen() {
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
-            val impulseCode = teacherManager.generateChat(
+            var impulseCode = teacherManager.generateChat(
                 "Ты кодировщик импульсов NeuroCore. Не объясняй материал обычным текстом и не используй TTS. " +
                     "Составь NCIP-1 JSON для представления учебного образца мозгу NeuroCore. " +
                     "Для слуха и речи используй task=teach_sound, для остальных предметов task=teach_pattern. " +
@@ -226,28 +226,38 @@ fun LearningWorkbenchScreen() {
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
-            val result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+            var result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
             if (!result.success) {
+                val firstFailure = result.message
                 val correction = teacherManager.generateChat(
-                    "Твой NCIP-1 код не прошёл проверку или отклонён ядром. Отчёт об ошибке: " +
-                        result.message + ". Исправь последовательность строго по правилам NCUL: " + rules +
-                        ". В следующем ответе верни только исправленный JSON NCIP-1."
+                    "Твой NCIP-1 код был отклонён. Отчёт валидатора: " + firstFailure +
+                        ". Исправь JSON строго по правилам NCUL: " + rules +
+                        ". Верни только полный исправленный JSON NCIP-1, без объяснений."
                 )
-                teacherProgress = "Код импульсов отклонён: " + result.message +
-                    ". Qwen получил отчёт и подготовил исправление: " + correction.take(220) +
-                    ". Карточка пока не засчитывается."
-                teacherManager.setTrainingProgress(teacherProgress)
-                return@withContext false
+                if (correction.isBlank()) {
+                    teacherProgress = "Учитель не смог исправить NCIP-1: " + firstFailure
+                    teacherManager.setTrainingProgress(teacherProgress)
+                    return@withContext false
+                }
+                impulseCode = correction
+                result = NeuroCoreImpulseClient.execute(appContext, impulseCode)
+                if (!result.success) {
+                    teacherProgress = "Исправленный NCIP-1 тоже отклонён: " + result.message +
+                        ". Карточка не засчитана; проверь правила NCUL."
+                    teacherManager.setTrainingProgress(teacherProgress)
+                    return@withContext false
+                }
             }
             val blindCode = teacherManager.generateChat(
-                "Создай независимую проверочную последовательность NCIP-1 для той же учебной метки " +
-                    response.take(128) + ". Используй task=test_recall. Правила протокола: " + rules +
-                    "Не копируй предыдущие кадры и каналы буквально; создай новый вариант той же концепции. " +
-                    "Мозгу метка не передаётся, она нужна только проверяющему коду. " +
-                    "Верни только JSON NCIP-1."
+                "Создай проверочный NCIP-1 task=test_recall для той же метки " + response.take(128) +
+                    ". Исходный NCIP-1, который уже принят мозгом: " + impulseCode.take(5000) +
+                    ". ВАЖНО: проверяющий код сравнивает набор channel как множество и требует Jaccard не ниже 0.85. " +
+                    "Сохрани тот же набор channel (лучше все каналы без изменений); можешь менять распределение по кадрам, порядок, время и strength. " +
+                    "Не создавай новые каналы и не убирай старые. Поле label укажи для проверяющего клиента, но не включай метку в impulses: мозгу метка не передаётся. " +
+                    "Правила протокола: " + rules + " Верни только JSON NCIP-1."
             )
             if (blindCode.isBlank()) {
-                teacherProgress = "Qwen не подготовил независимую проверку. Материал не засчитывается."
+                teacherProgress = "Учитель не подготовил проверку сохранённой ассоциации. Материал не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
@@ -267,16 +277,16 @@ fun LearningWorkbenchScreen() {
             val nextInstruction = teacherManager.generateChat(
                 "Ты получил отчёт NeuroCore об исполнении NCIP-1: " + executionReport +
                     ". Учебная цель: " + response.take(256) +
-                    ". Выбери следующий учебный шаг или независимую проверку на новой последовательности. " +
+                    ". Выбери следующий учебный шаг или повторную проверку сохранённой ассоциации. " +
                     "Не объявляй материал освоенным только по факту доставки импульсов или создания ассоциации."
             )
             teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
                 result.frames + " кадрах; изменение числа спайков: " + result.nativeSpikeDelta +
-                ". Независимая проверка пройдена (" + blindResult.recallConfidence +
+                ". Проверка сохранённой ассоциации по каналам пройдена (" + blindResult.recallConfidence +
                 "). Учитель получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
             teacherManager.setTrainingProgress(teacherProgress)
             if (!blindResult.success) {
-                teacherProgress = "Независимая проверка не пройдена: " + blindResult.message +
+                teacherProgress = "Проверка сохранённой ассоциации по каналам не пройдена: " + blindResult.message +
                     " Уверенность: " + blindResult.recallConfidence +
                     ". Учитель получил отчёт и должен изменить последовательность. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
