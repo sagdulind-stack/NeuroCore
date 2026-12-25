@@ -73,9 +73,15 @@ object CloudTeacher {
 
     suspend fun testConnection(config: Config): String = withContext(Dispatchers.IO) {
         validate(config)
-        request(config, "Ответь одним коротким словом: подключено.", 32)
-            .takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Сервер ответил, но не вернул текст модели.")
+        try {
+            request(config, "Ответь одним коротким словом: подключено.", 32)
+                .takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Сервер ответил, но не вернул текст модели.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw IllegalStateException(safeError(error, config) ?: "Не удалось проверить облачное подключение.")
+        }
     }
 
     suspend fun generate(context: Context, prompt: String, maxTokens: Int): String =
@@ -97,7 +103,8 @@ object CloudTeacher {
             if (OfflineTeacherModelManager.get(context).state.value.ready) {
                 val offlineAnswer = OfflineTeacherRuntime.generate(prompt, maxTokens).trim()
                 if (offlineAnswer.isNotBlank()) return@withContext offlineAnswer
-                throw IllegalStateException("Облачный API не ответил, а локальный Qwen вернул пустой ответ. " + safeError(cloudFailure, cfg))
+                val detail = safeError(cloudFailure, cfg).orEmpty()
+                throw IllegalStateException("Облачный API не ответил, а локальный Qwen вернул пустой ответ." + if (detail.isBlank()) "" else " $detail")
             }
             throw IllegalStateException(safeError(cloudFailure, cfg) ?: "Облачный API не настроен, а локальный Qwen не загружен.")
         }
