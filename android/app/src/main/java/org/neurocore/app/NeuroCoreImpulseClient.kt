@@ -16,7 +16,10 @@ internal object NeuroCoreImpulseClient {
         val message: String,
         val frames: Int = 0,
         val impulses: Int = 0,
-        val associationId: Long = 0L
+        val associationId: Long = 0L,
+        val nativeSpikeDelta: Long = 0L,
+        val neuronCount: Int = 0,
+        val synapseCount: Int = 0
     )
 
     suspend fun execute(context: Context, encoded: String): Result {
@@ -27,7 +30,10 @@ internal object NeuroCoreImpulseClient {
         if (rules.length > 65_536) return Result(false, "Файл правил NCIP слишком большой.")
 
         return try {
-            val root = JSONObject(encoded)
+            val cleanJson = encoded.trim()
+                .removePrefix("```json").removePrefix("```")
+                .removeSuffix("```").trim()
+            val root = JSONObject(cleanJson)
             require(root.optString("protocol") == "NCIP-1") { "Неизвестная версия протокола." }
             require(root.optString("task") in setOf("teach_sound", "teach_pattern")) { "Недопустимый тип задания." }
             val label = root.optString("label").trim()
@@ -37,6 +43,9 @@ internal object NeuroCoreImpulseClient {
 
             val cue = TreeSet<Int>()
             var impulseCount = 0
+            var nativeSpikeDelta = 0L
+            var neuronCount = 0
+            var synapseCount = 0
             var previousTime = -1
             for (index in 0 until frames.length()) {
                 val frame = frames.getJSONObject(index)
@@ -63,13 +72,20 @@ internal object NeuroCoreImpulseClient {
                 require(impulseCount <= 8192 && cue.size <= 256) { "Превышен лимит импульсов." }
                 val native = JSONObject(NeuroCoreBridge.injectImpulseFrame(channels, strengths, deltaMs / 1000.0))
                 require(native.optBoolean("accepted")) { "Нативное ядро отклонило кадр: " + native.optString("error") }
+                nativeSpikeDelta += native.optLong("spikes_delta")
+                neuronCount = native.optInt("neurons")
+                synapseCount = native.optInt("synapses")
                 if (index > 0) delay(deltaMs.toLong())
                 previousTime = time
             }
             val associationId = NeuroCoreBridge.teachImpulseAssociation(label, cue.toIntArray())
             require(associationId > 0L) { "Не удалось сформировать ассоциацию в мозге." }
             require(BrainStateStore.save(context)) { "Не удалось сохранить состояние мозга." }
-            Result(true, "Последовательность импульсов воспроизведена и ассоциация сохранена.", frames.length(), impulseCount, associationId)
+            Result(
+                true,
+                "Последовательность импульсов воспроизведена и ассоциация сохранена.",
+                frames.length(), impulseCount, associationId, nativeSpikeDelta, neuronCount, synapseCount
+            )
         } catch (error: Exception) {
             Result(false, error.message ?: "Ошибка выполнения NCIP.")
         }
