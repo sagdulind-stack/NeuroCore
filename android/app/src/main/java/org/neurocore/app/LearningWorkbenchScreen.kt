@@ -231,8 +231,30 @@ fun LearningWorkbenchScreen() {
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
+            val blindCode = teacherManager.generateChat(
+                "Создай независимую проверочную последовательность NCIP-1 для той же учебной метки " +
+                    response.take(128) + ". Используй task=test_recall. " +
+                    "Не копируй предыдущие кадры и каналы буквально; создай новый вариант той же концепции. " +
+                    "Мозгу метка не передаётся, она нужна только проверяющему коду. " +
+                    "Верни только JSON NCIP-1."
+            )
+            if (blindCode.isBlank()) {
+                teacherProgress = "Qwen не подготовил независимую проверку. Материал не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
+            val blindResult = NeuroCoreImpulseClient.execute(appContext, blindCode)
+            if (!blindResult.success) {
+                teacherProgress = "Независимая проверка не пройдена: " + blindResult.message +
+                    " Уверенность: " + blindResult.recallConfidence + ". Карточка не засчитывается."
+                teacherManager.setTrainingProgress(teacherProgress)
+                return@withContext false
+            }
             val executionReport = JSONObject()
                 .put("accepted", result.success)
+                .put("blind_recall_passed", blindResult.success)
+                .put("blind_recall_label", blindResult.recognizedLabel)
+                .put("blind_recall_confidence", blindResult.recallConfidence)
                 .put("frames", result.frames)
                 .put("impulses", result.impulses)
                 .put("association_id", result.associationId)
@@ -248,7 +270,8 @@ fun LearningWorkbenchScreen() {
             )
             teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
                 result.frames + " кадрах; изменение числа спайков: " + result.nativeSpikeDelta +
-                ". Qwen получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
+                ". Независимая проверка пройдена (" + blindResult.recallConfidence +
+                "). Qwen получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
             teacherManager.setTrainingProgress(teacherProgress)
             true
         }
