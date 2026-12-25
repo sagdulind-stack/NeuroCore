@@ -299,6 +299,7 @@ fun LearningWorkbenchScreen() {
             persist()
         }
         var attempt = card.teacherAttempts
+        var consecutiveTeachingFailures = 0
         while (!teacherStopRequested && !teacherManager.trainingStopRequested) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) {
                 teacherProgress = "Основной NeuroCore остановился. Карточка не засчитана; запусти основной мозг и повтори."; teacherManager.setTrainingProgress(teacherProgress)
@@ -325,10 +326,21 @@ fun LearningWorkbenchScreen() {
                 }
             }
             if (!teachAtStrength(card.question, card.answer)) {
-                teacherProgress = "Не удалось записать карточку в общий мозг. Она не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
+                consecutiveTeachingFailures++
+                teacherProgress = if (consecutiveTeachingFailures >= 3) {
+                    "Не удалось записать карточку в общий мозг после трёх попыток. Обучение этой карточки остановлено; проверь работу мозга и повтори позже."
+                } else {
+                    "Не удалось записать карточку в общий мозг. Попытка $consecutiveTeachingFailures из 3; повтор через 15 секунд."
+                }
+                teacherManager.setTrainingProgress(teacherProgress)
+                if (consecutiveTeachingFailures >= 3) {
+                    teacherStopRequested = true
+                    return false
+                }
                 delay(15_000)
                 continue
             }
+            consecutiveTeachingFailures = 0
             attempt++
             val updatedIndex = cards.indexOfFirst { it.id == card.id }
             if (updatedIndex >= 0) {
@@ -390,7 +402,7 @@ fun LearningWorkbenchScreen() {
                 return true
             }
 
-            teacherProgress = "Карточка «" + card.subject + "»: Qwen объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
+            teacherProgress = "Карточка «" + card.subject + "»: учитель объясняет ошибку после попытки " + attempt + " и обучает снова…"; teacherManager.setTrainingProgress(teacherProgress)
             val trackId = nculCatalog.flatMap { it.second }.firstOrNull { it.title == card.subject }?.id.orEmpty()
             val profileId = trackId.takeIf { it.isNotBlank() }?.let {
                 NculPackageManager.selectedLearningProfile(appContext, activeNetworkId, it)
@@ -418,7 +430,7 @@ fun LearningWorkbenchScreen() {
                 else -> "Дай ясное объяснение причины ошибки и правильного принципа."
             }
             if (policyAction != null) {
-                teacherProgress = "NCUL выбрала педагогическую стратегию «$policyAction». Qwen готовит объяснение…"
+                teacherProgress = "NCUL выбрала педагогическую стратегию «$policyAction». Учитель готовит объяснение…"
                 teacherManager.setTrainingProgress(teacherProgress)
             }
             val adaptiveExplanation = if (policyAction != null) withContext(Dispatchers.IO) {
@@ -440,7 +452,17 @@ fun LearningWorkbenchScreen() {
             )
             val directReinforcement = teachAtStrength(card.question, card.answer)
             if (!reinforced || !directReinforcement) {
-                teacherProgress = "Не удалось записать материал в общую память. Карточка не засчитана; повторная попытка через 15 секунд."; teacherManager.setTrainingProgress(teacherProgress)
+                consecutiveTeachingFailures++
+                teacherProgress = if (consecutiveTeachingFailures >= 3) {
+                    "Не удалось закрепить исправленный материал после трёх попыток. Обучение этой карточки остановлено."
+                } else {
+                    "Не удалось закрепить исправленный материал. Попытка $consecutiveTeachingFailures из 3; повтор через 15 секунд."
+                }
+                teacherManager.setTrainingProgress(teacherProgress)
+                if (consecutiveTeachingFailures >= 3) {
+                    teacherStopRequested = true
+                    return false
+                }
                 delay(15_000)
                 continue
             }
@@ -799,13 +821,13 @@ fun LearningWorkbenchScreen() {
                         }
                         val launched = teacherManager.launchPersistentTraining {
                             try {
-                                teacherProgress = "Qwen готовит урок по предмету «${track.title}», тема «$chosenTopic»…"
+                                teacherProgress = "Учитель готовит урок по предмету «${track.title}», тема «$chosenTopic»…"
                                 teacherManager.setTrainingProgress(teacherProgress)
                                 val raw = teacherManager.generateUnitLesson(unit)
                                 val first = raw.indexOf('{')
                                 val last = raw.lastIndexOf('}')
                                 require(first >= 0 && last > first) {
-                                    "Qwen не вернул учебный материал в формате JSON. Проверь готовность модели и повтори."
+                                    "Учитель не вернул учебный материал в формате JSON. Проверь подключение и повтори."
                                 }
                                 val lessonArray = org.json.JSONObject(raw.substring(first, last + 1))
                                     .optJSONArray("lessons")
