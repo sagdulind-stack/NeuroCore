@@ -230,7 +230,8 @@ fun LearningWorkbenchScreen() {
             if (!result.success) {
                 val firstFailure = result.message
                 val correction = teacherManager.generateChat(
-                    "Твой NCIP-1 код был отклонён. Отчёт валидатора: " + firstFailure +
+                    "Твой NCIP-1 код был отклонён. Исходный JSON: " + impulseCode.take(5000) +
+                        ". Отчёт валидатора: " + firstFailure +
                         ". Исправь JSON строго по правилам NCUL: " + rules +
                         ". Верни только полный исправленный JSON NCIP-1, без объяснений."
                 )
@@ -280,15 +281,20 @@ fun LearningWorkbenchScreen() {
                     ". Выбери следующий учебный шаг или повторную проверку сохранённой ассоциации. " +
                     "Не объявляй материал освоенным только по факту доставки импульсов или создания ассоциации."
             )
+            val recallStatus = if (blindResult.success) {
+                "Проверка сохранённой ассоциации по каналам пройдена"
+            } else {
+                "Проверка сохранённой ассоциации по каналам пока не пройдена"
+            }
             teacherProgress = "NeuroCore получил " + result.impulses + " импульсов в " +
                 result.frames + " кадрах; изменение числа спайков: " + result.nativeSpikeDelta +
-                ". Проверка сохранённой ассоциации по каналам пройдена (" + blindResult.recallConfidence +
+                ". " + recallStatus + " (" + blindResult.recallConfidence +
                 "). Учитель получил отчёт и выбрал следующий шаг: " + nextInstruction.take(300)
             teacherManager.setTrainingProgress(teacherProgress)
             if (!blindResult.success) {
                 teacherProgress = "Проверка сохранённой ассоциации по каналам не пройдена: " + blindResult.message +
                     " Уверенность: " + blindResult.recallConfidence +
-                    ". Учитель получил отчёт и должен изменить последовательность. Карточка не засчитывается."
+                    ". Учитель должен скорректировать проверку, сохранив набор сенсорных каналов. Карточка не засчитывается."
                 teacherManager.setTrainingProgress(teacherProgress)
                 return@withContext false
             }
