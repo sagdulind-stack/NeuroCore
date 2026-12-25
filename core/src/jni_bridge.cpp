@@ -1012,7 +1012,7 @@ Java_org_neurocore_app_NeuroCoreBridge_nativeInjectImpulseFrame(
     JNIEnv* env, jobject, jintArray channelsArray, jfloatArray strengthsArray,
     jdouble deltaSeconds) {
     if (!channelsArray || !strengthsArray || !std::isfinite(deltaSeconds) ||
-        deltaSeconds < 0.001 || deltaSeconds > 0.500) {
+        deltaSeconds < 0.010 || deltaSeconds > 0.050) {
         return env->NewStringUTF("{\"accepted\":false,\"error\":\"invalid_frame\"}");
     }
     const jsize channelCount = env->GetArrayLength(channelsArray);
