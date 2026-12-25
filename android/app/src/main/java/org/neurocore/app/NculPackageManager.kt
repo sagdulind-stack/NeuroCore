@@ -118,10 +118,11 @@ object NculPackageManager {
 
     /** Returns the installed package's signed-off NCIP rules as data for Qwen prompts. */
     fun installedImpulseInstructions(context: Context): String? = runCatching {
-        val version = installedVersion(context) ?: return null
-        val root = File(context.filesDir, "ncul/versions/$version").canonicalFile
-        val file = File(root, "runtime/impulse_protocol.json").canonicalFile
-        require(file.toPath().startsWith(root.toPath()) && file.isFile && file.length() in 2..65536)
+        val asset = installedRuntimeAssets(context).firstOrNull {
+            it.optString("path") == "runtime/impulse_protocol.json"
+        } ?: return null
+        val file = File(asset.getString("absolute_path"))
+        require(file.isFile && file.length() in 2..65536)
         file.readText(Charsets.UTF_8)
     }.getOrNull()
 
