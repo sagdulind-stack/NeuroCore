@@ -1,0 +1,79 @@
+package org.neurocore.app
+
+import android.content.Context
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+import org.json.JSONArray
+import java.util.TreeSet
+
+/**
+ * Executes Qwen-authored NCIP-1 frames against the shared native Brain.
+ * The protocol rules are loaded from the installed NCUL package, not hardcoded here.
+ */
+internal object NeuroCoreImpulseClient {
+    data class Result(
+        val success: Boolean,
+        val message: String,
+        val frames: Int = 0,
+        val impulses: Int = 0,
+        val associationId: Long = 0L
+    )
+
+    suspend fun execute(context: Context, encoded: String): Result {
+        if (!NeuroCoreBridge.isLoaded() || !org.neurocore.app.service.BrainService.currentBrainRunning)
+            return Result(false, "Основной мозг NeuroCore не запущен.")
+        val rules = NculPackageManager.installedImpulseInstructions(context)
+            ?: return Result(false, "Не найдены правила NCIP в установленной обучающей программе.")
+        if (rules.length > 65_536) return Result(false, "Файл правил NCIP слишком большой.")
+
+        return try {
+            val root = JSONObject(encoded)
+            require(root.optString("protocol") == "NCIP-1") { "Неизвестная версия протокола." }
+            require(root.optString("task") in setOf("teach_sound", "teach_pattern")) { "Недопустимый тип задания." }
+            val label = root.optString("label").trim()
+            require(label.isNotEmpty() && label.length <= 128) { "Не указана корректная метка." }
+            val frames = root.optJSONArray("frames") ?: error("Нет массива frames.")
+            require(frames.length() in 1..512) { "Число кадров должно быть от 1 до 512." }
+
+            val cue = TreeSet<Int>()
+            var impulseCount = 0
+            var previousTime = -1
+            for (index in 0 until frames.length()) {
+                val frame = frames.getJSONObject(index)
+                val time = frame.getInt("time_ms")
+                require(time >= 0 && (index == 0 || time > previousTime)) { "Время кадров должно строго возрастать." }
+                val deltaMs = if (index == 0) 20 else time - previousTime
+                require(deltaMs in 1..500) { "Интервал между кадрами должен быть от 1 до 500 мс." }
+                val impulses = frame.getJSONArray("impulses")
+                require(impulses.length() in 1..128) { "В кадре должно быть от 1 до 128 импульсов." }
+                val channels = IntArray(impulses.length())
+                val strengths = FloatArray(impulses.length())
+                for (i in 0 until impulses.length()) {
+                    val impulse = impulses.getJSONObject(i)
+                    val channel = impulse.getInt("channel")
+                    val strength = impulse.getDouble("strength").toFloat()
+                    require(channel in 0..255 && strength.isFinite() && strength > 0f && strength <= 1f) {
+                        "Канал или сила импульса вне допустимого диапазона."
+                    }
+                    channels[i] = channel
+                    strengths[i] = strength
+                    cue.add(channel)
+                }
+                impulseCount += impulses.length()
+                require(impulseCount <= 8192 && cue.size <= 256) { "Превышен лимит импульсов." }
+                val native = JSONObject(NeuroCoreBridge.injectImpulseFrame(channels, strengths, deltaMs / 1000.0))
+                require(native.optBoolean("accepted")) { "Нативное ядро отклонило кадр: " + native.optString("error") }
+                if (index > 0) delay(deltaMs.toLong())
+                previousTime = time
+            }
+            val associationId = NeuroCoreBridge.teachImpulseAssociation(label, cue.toIntArray())
+            require(associationId > 0L) { "Не удалось сформировать ассоциацию в мозге." }
+            require(BrainStateStore.save(context)) { "Не удалось сохранить состояние мозга." }
+            Result(true, "Последовательность импульсов воспроизведена и ассоциация сохранена.", frames.length(), impulseCount, associationId)
+        } catch (error: Exception) {
+            Result(false, error.message ?: "Ошибка выполнения NCIP.")
+        }
+    }
+
+    fun recall(cue: IntArray): String = NeuroCoreBridge.recallImpulseAssociation(cue)
+}
