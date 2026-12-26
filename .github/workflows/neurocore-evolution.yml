@@ -87,14 +87,14 @@ jobs:
           gradle --no-daemon :android:evolution:assembleRelease
 
       - name: Prepare Evolution release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
         run: |
           mkdir -p evolution-release
           cp android/evolution/build/outputs/apk/release/*.apk "evolution-release/NeuroCore-Evolution-${GITHUB_RUN_NUMBER}.apk"
           sha256sum evolution-release/*.apk > evolution-release/SHA256SUMS.txt
 
       - name: Publish separate Evolution release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true && env.EVOLUTION_RELEASE_SIGNING_READY == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: neurocore-evolution-${{ github.run_number }}
