@@ -24,6 +24,7 @@ object AutonomousLearningCoordinator {
         val profileId = ModelProfileStore.activeId(app)
         val manager = OfflineTeacherModelManager.get(app)
         manager.activateProfile(profileId)
+        manager.refresh()
         if (manager.state.value.trainingActive) return
         manager.launchPersistentTraining {
             runCurriculum(app, this)
@@ -46,7 +47,12 @@ object AutonomousLearningCoordinator {
                 continue
             }
             if (!CloudTeacher.isConfigured(context) && !manager.state.value.ready) {
-                manager.setTrainingProgress("Автообучение ожидает настроенного облачного учителя или готового локального Qwen.")
+                if (manager.state.value.installed) {
+                    manager.setTrainingProgress("Облачный учитель не настроен. Загружаю установленный Qwen как автономный резерв.")
+                    val loaded = runCatching { manager.loadTeacher() }.getOrDefault(false)
+                    if (loaded) continue
+                }
+                manager.setTrainingProgress("Автообучение ожидает настройки облачного учителя или установки локального Qwen.")
                 delay(IDLE_RETRY_MS)
                 continue
             }
