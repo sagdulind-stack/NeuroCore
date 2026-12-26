@@ -517,7 +517,7 @@ fun CloudTeacherSettingsSection() {
                         config = config.copy(
                             provider = "nodul",
                             endpoint = "https://router.nodul.ru/api/v1",
-                            model = config.model.takeIf { config.provider == "nodul" && it.isNotBlank() } ?: "global-1/~z-ai/glm-latest:free",
+                            model = config.model.takeIf { config.provider == "nodul" && it.isNotBlank() } ?: "global-1/~z-ai/glm-latest",
                             name = if (config.provider == "nodul") config.name else "Nodul Router"
                         )
                     },
@@ -569,7 +569,7 @@ fun CloudTeacherSettingsSection() {
                         config = CloudTeacher.Config(
                             provider = "nodul",
                             endpoint = "https://router.nodul.ru/api/v1",
-                            model = "global-1/~z-ai/glm-latest:free",
+                            model = "global-1/~z-ai/glm-latest",
                             apiKey = "",
                             id = UUID.randomUUID().toString(),
                             name = "Nodul Router"
