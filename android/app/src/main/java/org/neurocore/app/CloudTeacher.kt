@@ -230,7 +230,13 @@ object CloudTeacher {
                     cloudFailure = IllegalStateException("Провайдер «${candidate.name}»: $detail")
                 }
             }
-            if (OfflineTeacherModelManager.get(context).state.value.ready) {
+            val offlineManager = OfflineTeacherModelManager.get(context)
+            if (!offlineManager.state.value.ready && offlineManager.state.value.installed) {
+                // Load the already-downloaded fallback only after cloud failure, subject to
+                // the existing RAM, battery and thermal checks in loadTeacher().
+                runCatching { offlineManager.loadTeacher() }
+            }
+            if (offlineManager.state.value.ready) {
                 val offlinePrompt = if (effectiveSystemPrompt.isBlank()) prompt else effectiveSystemPrompt + "\n\nЗАПРОС:\n" + prompt
                 val offlineAnswer = OfflineTeacherRuntime.generate(offlinePrompt, maxTokens).trim()
                 if (offlineAnswer.isNotBlank()) return@withContext offlineAnswer
