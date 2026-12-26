@@ -27,8 +27,6 @@ concurrency:
 jobs:
   evolution-android:
     runs-on: ubuntu-latest
-    env:
-      EVOLUTION_RELEASE_SIGNING_READY: ${{ secrets.NEUROCORE_KEYSTORE_BASE64 != '' && secrets.NEUROCORE_KEYSTORE_PASSWORD != '' && secrets.NEUROCORE_KEY_ALIAS != '' && secrets.NEUROCORE_KEY_PASSWORD != '' }}
     steps:
       - name: Checkout Evolution branch
         uses: actions/checkout@v4
@@ -69,13 +67,17 @@ jobs:
           retention-days: 30
 
       - name: Build signed Evolution release APK
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true && env.EVOLUTION_RELEASE_SIGNING_READY == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
         env:
           KEYSTORE_BASE64: ${{ secrets.NEUROCORE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.NEUROCORE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.NEUROCORE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.NEUROCORE_KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Release signing is not configured. Add the four NEUROCORE_* signing secrets before publishing." >&2
+            exit 1
+          fi
           KEYSTORE_PATH="$RUNNER_TEMP/neurocore-evolution-release.p12"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           echo "NEUROCORE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
@@ -85,7 +87,7 @@ jobs:
           gradle --no-daemon :android:evolution:assembleRelease
 
       - name: Prepare Evolution release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true && env.EVOLUTION_RELEASE_SIGNING_READY == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true'
         run: |
           mkdir -p evolution-release
           cp android/evolution/build/outputs/apk/release/*.apk "evolution-release/NeuroCore-Evolution-${GITHUB_RUN_NUMBER}.apk"
