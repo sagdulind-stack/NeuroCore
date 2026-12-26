@@ -31,23 +31,23 @@ object LearningContextMemory {
             appendLine("Освоение засчитывается только по независимым проверкам NeuroCore.")
             appendLine("Для текста используй teach_pattern. teach_sound допустим только с измеренными акустическими признаками и утверждённым энкодером. Соблюдай NCUL/NCIP; не выдумывай каналы, поля и операции.")
             if (active != null) {
-                appendLine("Текущий предмет: \${active.subject.take(100)}.")
-                appendLine("Текущая ступень: \${active.stage.take(80)}.")
-                appendLine("Текущий раздел: \${active.title.take(140)}.")
-                if (topic.isNotBlank()) appendLine("Текущая тема/следующая карточка: \${topic.take(140)}.")
-                appendLine("Карточки раздела: освоено \${activeCards.count { it.mastered }} из \${activeCards.size}; попыток: \${activeCards.sumOf { it.attempts }}.")
+                appendLine("Текущий предмет: ${active.subject.take(100)}.")
+                appendLine("Текущая ступень: ${active.stage.take(80)}.")
+                appendLine("Текущий раздел: ${active.title.take(140)}.")
+                if (topic.isNotBlank()) appendLine("Текущая тема/следующая карточка: ${topic.take(140)}.")
+                appendLine("Карточки раздела: освоено ${activeCards.count { it.mastered }} из ${activeCards.size}; попыток: ${activeCards.sumOf { it.attempts }}.")
             } else appendLine("Предмет и раздел ещё не выбраны. Не выдумывай учебный прогресс.")
             appendLine("Прогресс по предметам:")
             if (totals.isEmpty()) appendLine("- Пока нет сохранённых учебных карточек.")
             else totals.entries.sortedBy { it.key }.take(12).forEach { (subject, total) ->
-                appendLine("- \${subject.take(90)}: освоено \${mastered[subject] ?: 0} из $total.")
+                appendLine("- ${subject.take(90)}: освоено ${mastered[subject] ?: 0} из $total.")
             }
             val completed = units.count { unit ->
                 val related = cards.filter { it.unitId == unit.id }
                 related.isNotEmpty() && related.all { it.mastered }
             }
-            appendLine("Этапы курса: завершено разделов $completed из \${units.size}.")
-            if (active != null) appendLine("Следующий шаг: продолжить раздел «\${active.title.take(120)}» и проверить следующий неосвоенный материал.")
+            appendLine("Этапы курса: завершено разделов $completed из ${units.size}.")
+            if (active != null) appendLine("Следующий шаг: продолжить раздел «${active.title.take(120)}» и проверить следующий неосвоенный материал.")
             appendLine("Экономия контекста: не включай историю диалога, прежние длинные объяснения и посторонние ответы. Передавай эту сводку, инструкции NCUL/NCIP и текущую задачу.")
         }.trim().take(MAX_SUMMARY_CHARS)
     }
