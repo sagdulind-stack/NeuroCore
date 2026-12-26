@@ -27,14 +27,11 @@ object AutonomousLearningCoordinator {
         manager.refresh()
         if (manager.state.value.trainingActive) return
         manager.launchPersistentTraining {
-            runCurriculum(app, this)
+            runCurriculum(app)
         }
     }
 
-    private suspend fun CoroutineScope.runCurriculum(
-        context: Context,
-        scope: CoroutineScope
-    ) {
+    private suspend fun CoroutineScope.runCurriculum(context: Context) {
         val manager = OfflineTeacherModelManager.get(context)
         val store = StudyStore(context)
         val governor = ResourceGovernor(context)
@@ -167,8 +164,8 @@ object AutonomousLearningCoordinator {
                             }
 
                             var passed = studentAnswer.isNotBlank() && evaluation.correct
-                            var followUpQuestion = evaluation.followUpQuestion
-                            var followUpAnswer = evaluation.followUpAnswer
+                            val followUpQuestion = evaluation.followUpQuestion
+                            val followUpAnswer = evaluation.followUpAnswer
                             if (passed && followUpQuestion.isNotBlank() && followUpAnswer.isNotBlank()) {
                                 val followUpResponse = withContext(Dispatchers.IO) {
                                     NeuroCoreBridge.generateText(followUpQuestion, 500).trim()
