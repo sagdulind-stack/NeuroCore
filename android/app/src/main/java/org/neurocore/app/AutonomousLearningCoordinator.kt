@@ -64,15 +64,22 @@ object AutonomousLearningCoordinator {
 
             var didWork = false
             val tracks = catalog.flatMap { it.second }
+            val activeModelId = ModelProfileStore.activeId(context)
+            val learningProfiles = NculPackageManager.installedLearningProfiles(context)
             for ((trackIndex, track) in tracks.withIndex()) {
                 if (manager.trainingStopRequested) break
                 val topics = (track.topics.ifEmpty { track.objectives }).ifEmpty { listOf(track.title) }
-                for ((topicIndex, topic) in topics.withIndex()) {
+                val levels = track.levels.ifEmpty { listOf("NCUL") }
+                val learningUnits = levels.flatMap { level -> topics.map { level to it } }
+                val selectedProfileId = NculPackageManager.selectedLearningProfile(context, activeModelId, track.id)
+                val selectedProfile = learningProfiles.firstOrNull { it.id == selectedProfileId }
+                for ((topicIndex, learningUnit) in learningUnits.withIndex()) {
                     if (manager.trainingStopRequested) break
                     if (!BrainService.currentBrainRunning) break
+                    val level = learningUnit.first
+                    val topic = learningUnit.second
                     val stableId = UUID.nameUUIDFromBytes(
-                        (track.id + "|" + topic + "|" + track.levels.firstOrNull().orEmpty())
-                            .toByteArray(Charsets.UTF_8)
+                        (track.id + "|" + topic + "|" + level).toByteArray(Charsets.UTF_8)
                     ).toString()
                     val unit = CourseUnit(
                         id = stableId,
@@ -80,12 +87,20 @@ object AutonomousLearningCoordinator {
                         title = topic,
                         objectives = buildString {
                             append(track.description.take(600))
+                            append(" Уровень: ").append(level).append(". ")
                             if (track.objectives.isNotEmpty()) append(" Цели: ").append(track.objectives.joinToString("; ").take(900))
-                            if (track.levels.isNotEmpty()) append(" Уровни: ").append(track.levels.joinToString(", ").take(300))
+                            selectedProfile?.let { profile ->
+                                append(" Профиль глубины: ").append(profile.title).append("; охват: ").append(profile.coverage)
+                                append("; примеров на цель: ").append(profile.examplesPerObjective)
+                                append("; вариантов практики: ").append(profile.practiceVariants)
+                                append("; независимых проверок: ").append(profile.independentChecks)
+                                append("; отложенных проверок: ").append(profile.delayedRecallChecks)
+                                append("; новых примеров: ").append(profile.unseenExamples).append(".")
+                            }
                         },
-                        order = trackIndex * 1000 + topicIndex,
+                        order = trackIndex * 10000 + topicIndex,
                         kind = "ncul_autonomous",
-                        stage = track.levels.firstOrNull() ?: "NCUL"
+                        stage = level
                     )
 
                     var cards = store.load()
