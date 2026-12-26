@@ -63,7 +63,7 @@ object CloudTeacher {
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                 val id = item.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
                 val provider = item.optString("provider", "openai")
-                if (provider != "gemini" && provider != "openai") return@mapNotNull null
+                if (provider !in setOf("gemini", "openai", "nodul")) return@mapNotNull null
                 Config(
                     provider = provider,
                     endpoint = item.optString("endpoint"),
@@ -181,8 +181,8 @@ object CloudTeacher {
     }
 
     private fun validate(config: Config) {
-        require(config.provider == "gemini" || config.provider == "openai") {
-            "Выбери Gemini API или OpenAI-compatible API."
+        require(config.provider in setOf("gemini", "openai", "nodul")) {
+            "Выбери GPT, Gemini или Nodul Router."
         }
         val url = URL(config.endpoint.trim())
         require(url.protocol.equals("https", true) && !url.host.isNullOrBlank() &&
@@ -433,7 +433,7 @@ fun CloudTeacherSettingsSection() {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Облачные провайдеры ИИ", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Можно хранить несколько подключений. Поддерживаются Gemini API и OpenAI-compatible API: DeepSeek, OpenRouter, Groq и собственные совместимые серверы. Для других протоколов нужен отдельный адаптер.",
+                "GPT, Gemini и Nodul Router настраиваются отдельно. Nodul Router использует собственный OpenAI-совместимый API; остальные совместимые серверы можно добавить отдельным профилем.",
                 style = MaterialTheme.typography.bodySmall
             )
             Text("Основной провайдер", style = MaterialTheme.typography.labelLarge)
@@ -485,17 +485,50 @@ fun CloudTeacherSettingsSection() {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+            Text("Тип облачного провайдера", style = MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(
-                    selected = config.provider == "gemini",
-                    onClick = { config = config.copy(provider = "gemini") },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2)
-                ) { Text("Gemini API") }
-                SegmentedButton(
                     selected = config.provider == "openai",
-                    onClick = { config = config.copy(provider = "openai") },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2)
-                ) { Text("OpenAI-compatible") }
+                    onClick = {
+                        config = config.copy(
+                            provider = "openai",
+                            endpoint = "https://api.openai.com/v1",
+                            model = config.model.takeIf { config.provider == "openai" && it.isNotBlank() } ?: "gpt-4o",
+                            name = if (config.provider == "openai") config.name else "GPT"
+                        )
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(0, 3)
+                ) { Text("GPT") }
+                SegmentedButton(
+                    selected = config.provider == "gemini",
+                    onClick = {
+                        config = config.copy(
+                            provider = "gemini",
+                            endpoint = "https://generativelanguage.googleapis.com/v1beta/models",
+                            model = config.model.takeIf { config.provider == "gemini" && it.isNotBlank() } ?: "gemini-2.5-flash",
+                            name = if (config.provider == "gemini") config.name else "Gemini"
+                        )
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(1, 3)
+                ) { Text("Gemini") }
+                SegmentedButton(
+                    selected = config.provider == "nodul",
+                    onClick = {
+                        config = config.copy(
+                            provider = "nodul",
+                            endpoint = "https://router.nodul.ru/api/v1",
+                            model = config.model.takeIf { config.provider == "nodul" && it.isNotBlank() } ?: "global-1/~z-ai/glm-latest:free",
+                            name = if (config.provider == "nodul") config.name else "Nodul Router"
+                        )
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(2, 3)
+                ) { Text("Nodul") }
+            }
+            if (config.provider == "nodul") {
+                Text(
+                    "Отдельный профиль Nodul Router. Base URL: https://router.nodul.ru/api/v1. Запросы идут на /chat/completions с Bearer API-ключом; ID модели должен быть доступен вашему ключу.",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             OutlinedTextField(
                 value = config.endpoint,
@@ -534,12 +567,12 @@ fun CloudTeacherSettingsSection() {
                 OutlinedButton(
                     onClick = {
                         config = CloudTeacher.Config(
-                            provider = "openai",
-                            endpoint = "https://api.example.com/v1",
-                            model = "",
+                            provider = "nodul",
+                            endpoint = "https://router.nodul.ru/api/v1",
+                            model = "global-1/~z-ai/glm-latest:free",
                             apiKey = "",
                             id = UUID.randomUUID().toString(),
-                            name = "Новый провайдер"
+                            name = "Nodul Router"
                         )
                         status = "Заполни данные нового подключения и сохрани профиль."
                     },
