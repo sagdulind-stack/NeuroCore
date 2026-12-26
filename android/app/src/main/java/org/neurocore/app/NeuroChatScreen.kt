@@ -289,22 +289,22 @@ fun NeuroChatScreen(
             // Text typed by the user and text decoded by the native hearing path both
             // enter the same NCIP teach_pattern route. Raw PCM remains on the native
             // auditory path; teach_sound is never fabricated from a transcript.
-            if (NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning) {
+            if (!result.second.startsWith("Ошибка получения ответа") && NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning) {
                 scope.launch {
                     val ncipStatus = withContext(Dispatchers.IO) {
                         runCatching {
                             val rules = NculPackageManager.installedImpulseInstructions(context)
                                 ?: return@runCatching "Текстовый ответ сохранён; правила NCIP в обучающей программе не найдены."
-                            val label = ("chat:" + prompt).take(128)
+                            val label = ("dialogue:" + prompt).take(128)
                             val code = CloudTeacher.generateImpulseCode(
                                 context, rules, "teach_pattern",
-                                "Текстовое сообщение пользователя для диалогового обучения: " + prompt.take(1200),
+                                "Полный текстовый диалоговый образец. Сообщение пользователя: " + prompt.take(900) + "\nОтвет NeuroCore: " + result.first.take(900),
                                 label
                             )
                             if (code.isBlank()) return@runCatching "Ответ сохранён, но учитель не создал NCIP-код для текстового сообщения."
                             val executed = NeuroCoreImpulseClient.execute(context, code)
                             if (executed.success) {
-                                "Текстовый диалоговый образец принят мозгом и сохранён (${executed.impulses} импульсов)."
+                                "Текстовая пара «сообщение и ответ» принята мозгом и сохранена (${executed.impulses} импульсов)."
                             } else {
                                 "Ответ сохранён. NCIP-код не выполнен: ${executed.message}"
                             }
