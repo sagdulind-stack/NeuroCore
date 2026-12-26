@@ -20,8 +20,12 @@ object LearningContextMemory {
             val related = cards.filter { it.unitId == unit.id }
             related.isEmpty() || related.any { !it.mastered }
         } ?: units.lastOrNull()
-        val activeCards = active?.let { unit -> cards.filter { it.unitId == unit.id } }.orEmpty()
+        val fallbackCard = cards.firstOrNull { !it.mastered } ?: cards.lastOrNull()
+        val activeCards = active?.let { unit -> cards.filter { it.unitId == unit.id } }
+            ?: fallbackCard?.let { card -> cards.filter { it.subject == card.subject } }.orEmpty()
         val topic = activeCards.firstOrNull { !it.mastered }?.topic?.takeIf { it.isNotBlank() } ?: active?.title.orEmpty()
+        val activeSubject = active?.subject ?: fallbackCard?.subject.orEmpty()
+        val activeStage = active?.stage ?: "не указан"
 
         return buildString {
             appendLine("КРАТКАЯ ЛОКАЛЬНАЯ ПАМЯТЬ ОБУЧЕНИЯ (модель: $modelId):")
@@ -30,24 +34,29 @@ object LearningContextMemory {
             appendLine("Используй только актуальные сведения и текущую задачу. Не объявляй освоение по факту объяснения или доставки импульсов.")
             appendLine("Освоение засчитывается только по независимым проверкам NeuroCore.")
             appendLine("Для текста используй teach_pattern. teach_sound допустим только с измеренными акустическими признаками и утверждённым энкодером. Соблюдай NCUL/NCIP; не выдумывай каналы, поля и операции.")
-            if (active != null) {
-                appendLine("Текущий предмет: ${active.subject.take(100)}.")
-                appendLine("Текущая ступень: ${active.stage.take(80)}.")
-                appendLine("Текущий раздел: ${active.title.take(140)}.")
+            if (activeSubject.isNotBlank()) {
+                appendLine("Текущий предмет: ${activeSubject.take(100)}.")
+                appendLine("Текущая ступень: ${activeStage.take(80)}.")
+                appendLine("Текущий раздел: ${active?.title?.take(140) ?: "раздел не задан"}.")
                 if (topic.isNotBlank()) appendLine("Текущая тема/следующая карточка: ${topic.take(140)}.")
-                appendLine("Карточки раздела: освоено ${activeCards.count { it.mastered }} из ${activeCards.size}; попыток: ${activeCards.sumOf { it.attempts }}.")
+                appendLine("Карточки текущего предмета/раздела: освоено ${activeCards.count { it.mastered }} из ${activeCards.size}; попыток: ${activeCards.sumOf { it.attempts }}.")
             } else appendLine("Предмет и раздел ещё не выбраны. Не выдумывай учебный прогресс.")
             appendLine("Прогресс по предметам:")
             if (totals.isEmpty()) appendLine("- Пока нет сохранённых учебных карточек.")
             else totals.entries.sortedBy { it.key }.take(12).forEach { (subject, total) ->
                 appendLine("- ${subject.take(90)}: освоено ${mastered[subject] ?: 0} из $total.")
             }
-            val completed = units.count { unit ->
+            val completedUnits = units.filter { unit ->
                 val related = cards.filter { it.unitId == unit.id }
                 related.isNotEmpty() && related.all { it.mastered }
             }
-            appendLine("Этапы курса: завершено разделов $completed из ${units.size}.")
+            appendLine("Этапы курса: завершено разделов ${completedUnits.size} из ${units.size}.")
+            units.groupBy { it.stage }.entries.take(8).forEach { (stage, stageUnits) ->
+                val done = stageUnits.count { unit -> unit in completedUnits }
+                appendLine("- Ступень «${stage.take(80)}»: завершено $done из ${stageUnits.size} разделов.")
+            }
             if (active != null) appendLine("Следующий шаг: продолжить раздел «${active.title.take(120)}» и проверить следующий неосвоенный материал.")
+            else if (fallbackCard != null) appendLine("Следующий шаг: продолжить карточки предмета «${fallbackCard.subject.take(100)}».")
             appendLine("Экономия контекста: не включай историю диалога, прежние длинные объяснения и посторонние ответы. Передавай эту сводку, инструкции NCUL/NCIP и текущую задачу.")
         }.trim().take(MAX_SUMMARY_CHARS)
     }
