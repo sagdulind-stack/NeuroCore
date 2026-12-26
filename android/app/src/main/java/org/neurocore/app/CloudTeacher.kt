@@ -211,11 +211,16 @@ object CloudTeacher {
             val primary = load(context)
             val backup = fallback(context)
             val candidates = listOfNotNull(primary, backup).distinctBy { it.id }
+            val learningMemory = LearningContextMemory.build(context)
+            val effectiveSystemPrompt = listOfNotNull(
+                systemPrompt?.takeIf { it.isNotBlank() },
+                learningMemory
+            ).joinToString("\n\n")
             var cloudFailure: Exception? = null
             for (candidate in candidates) {
                 if (candidate.apiKey.isBlank()) continue
                 try {
-                    val answer = request(candidate, prompt, maxTokens, systemPrompt).trim()
+                    val answer = request(candidate, prompt, maxTokens, effectiveSystemPrompt).trim()
                     if (answer.isNotBlank()) return@withContext answer
                     cloudFailure = IllegalStateException("Провайдер «${candidate.name}» вернул пустой ответ.")
                 } catch (cancelled: CancellationException) {
@@ -226,7 +231,7 @@ object CloudTeacher {
                 }
             }
             if (OfflineTeacherModelManager.get(context).state.value.ready) {
-                val offlinePrompt = if (systemPrompt.isNullOrBlank()) prompt else systemPrompt + "\n\nЗАПРОС:\n" + prompt
+                val offlinePrompt = if (effectiveSystemPrompt.isBlank()) prompt else effectiveSystemPrompt + "\n\nЗАПРОС:\n" + prompt
                 val offlineAnswer = OfflineTeacherRuntime.generate(offlinePrompt, maxTokens).trim()
                 if (offlineAnswer.isNotBlank()) return@withContext offlineAnswer
                 val detail = cloudFailure?.message.orEmpty()
