@@ -229,22 +229,44 @@ fun NeuroChatScreen(
         )
         messages = (messages + userLine).takeLast(120)
         history.save(messages)
-        // Keep recent dialogue turns in the impulse input, not just the newest line.
-        // The native encoder then forms its longer character context from this transcript.
-        val conversationPrompt = messages.takeLast(8).joinToString("\n") { line ->
-            (if (line.fromUser) "Пользователь: " else "NeuroCore: ") + line.text.takeLast(64)
-        } + "\nNeuroCore:"
+        // Keep only a short rolling excerpt. The complete chat history stays on-device.
+        val recentContext = messages.dropLast(1).takeLast(4).joinToString("\n") { line ->
+            (if (line.fromUser) "Пользователь: " else "NeuroCore: ") + line.text.take(220)
+        }.take(900)
+        val conversationPrompt = buildString {
+            if (recentContext.isNotBlank()) append("Краткий контекст последних реплик:\n")
+                .append(recentContext).append("\n\n")
+            append("Новое сообщение пользователя:\n").append(prompt)
+        }
         input = ""
         sending = true
-        chatStatus = "NeuroCore формирует ответ…"
+        chatStatus = "Отправляю сообщение облачному учителю…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                val generated = NeuroCoreBridge.generateText(conversationPrompt, 2000).trim()
-                if (generated.isNotBlank()) {
-                    Triple(generated, "Символьная генерация из импульсной памяти NeuroCore · можно дообучить", false)
-                } else {
-                    Triple("Пока не могу продолжить эту мысль: мне не хватает выученных связей. Объясни ответ — я обучусь продолжать его по символам.",
-                        "Выходной фильтр: не найден достаточно сильный следующий символ", false)
+                try {
+                    val generated = CloudTeacher.generate(
+                        context,
+                        conversationPrompt,
+                        1400,
+                        "Ты — собеседник NeuroCore. Отвечай естественно и по-русски, если пользователь не попросил другой язык. " +
+                            "Отвечай обычным текстом, а не JSON и не NCIP-кодом. Не выдавай себя за импульсное ядро: ты облачный учитель, " +
+                            "а NeuroCore остаётся локальным обучаемым мозгом. Не утверждай, что текст или звук уже выучен."
+                    ).trim()
+                    if (generated.isBlank()) throw IllegalStateException("Провайдер вернул пустой текст.")
+                    Triple(generated, "Ответ получен от облачного учителя и сохранён в истории чата.", false)
+                } catch (error: Exception) {
+                    val local = runCatching {
+                        NeuroCoreBridge.generateText(prompt, 1200).trim()
+                    }.getOrDefault("")
+                    if (local.isNotBlank()) {
+                        Triple(local, "Облачный ответ не получен: ${error.message ?: "ошибка провайдера"}. Ответил локальный мозг.", false)
+                    } else {
+                        Triple(
+                            "Не удалось получить ответ. ${error.message ?: "Облачный учитель и локальное ядро не вернули текст."}",
+                            "Ошибка получения ответа. Сообщение сохранено; отправь его повторно после проверки подключения.",
+                            false
+                        )
+                    }
                 }
             }
             val assistantLine = NeuroChatMessage(
@@ -252,14 +274,42 @@ fun NeuroChatScreen(
                 fromUser = false,
                 text = result.first,
                 source = result.second,
-                question = conversationPrompt,
-                learned = result.third
+                question = prompt,
+                learned = false
             )
             messages = (messages + assistantLine).takeLast(120)
             history.save(messages)
             sending = false
             chatStatus = result.second
             if (voiceActive) voiceController.speak(result.first)
+
+            // Text typed by the user and text decoded by the native hearing path both
+            // enter the same NCIP teach_pattern route. Raw PCM remains on the native
+            // auditory path; teach_sound is never fabricated from a transcript.
+            if (NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning) {
+                scope.launch {
+                    val ncipStatus = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val rules = NculPackageManager.installedImpulseInstructions(context)
+                                ?: return@runCatching "Текстовый ответ сохранён; правила NCIP в обучающей программе не найдены."
+                            val label = ("chat:" + prompt).take(128)
+                            val code = CloudTeacher.generateImpulseCode(
+                                context, rules, "teach_pattern",
+                                "Текстовое сообщение пользователя для диалогового обучения: " + prompt.take(1200),
+                                label
+                            )
+                            if (code.isBlank()) return@runCatching "Ответ сохранён, но учитель не создал NCIP-код для текстового сообщения."
+                            val executed = NeuroCoreImpulseClient.execute(context, code)
+                            if (executed.success) {
+                                "Текстовый диалоговый образец принят мозгом и сохранён (${executed.impulses} импульсов)."
+                            } else {
+                                "Ответ сохранён. NCIP-код не выполнен: ${executed.message}"
+                            }
+                        }.getOrElse { "Ответ сохранён. Не удалось подготовить NCIP-код: ${it.message ?: "ошибка"}" }
+                    }
+                    chatStatus = ncipStatus
+                }
+            }
         }
     }
 
