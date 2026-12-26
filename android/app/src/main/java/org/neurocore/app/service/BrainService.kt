@@ -13,6 +13,8 @@ import android.os.Handler
 import android.os.Looper
 import org.neurocore.app.NeuroCoreBridge
 import org.neurocore.app.BrainStateStore
+import org.neurocore.app.AutonomousLearningCoordinator
+import org.neurocore.app.OfflineTeacherModelManager
 import kotlin.math.max
 
 /** Visible foreground service for user-started on-device perception. */
@@ -75,6 +77,10 @@ class BrainService : Service() {
                 if (!startLoop())
                     enterForeground("Память не загружена · данные сохранены, требуется восстановление")
             }
+        }
+        if (currentBrainRunning) {
+            // Learning is automatic and independent of the learning screen or user chat.
+            AutonomousLearningCoordinator.ensureStarted(applicationContext)
         }
         return START_STICKY
     }
@@ -239,6 +245,7 @@ class BrainService : Service() {
     }
 
     override fun onDestroy() {
+        OfflineTeacherModelManager.get(applicationContext).requestTrainingStop()
         serviceDestroyed = true
         micRequested = false
         currentMicEnabled = false
