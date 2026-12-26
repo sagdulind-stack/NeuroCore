@@ -222,7 +222,7 @@ fun NeuroChatScreen(
 
     fun sendMessage(rawText: String) {
         val prompt = rawText.trim().take(1800)
-        if (prompt.isBlank() || sending || !brainReady) return
+        if (prompt.isBlank() || sending || (!brainReady && !CloudTeacher.isConfigured(context))) return
         val userLine = NeuroChatMessage(
             id = System.currentTimeMillis() * 1000L + messages.size,
             fromUser = true,
@@ -465,7 +465,7 @@ fun NeuroChatScreen(
         )
         Button(
             onClick = { sendMessage(input) },
-            enabled = input.isNotBlank() && !sending && brainReady,
+            enabled = input.isNotBlank() && !sending && (brainReady || CloudTeacher.isConfigured(context)),
             modifier = Modifier.fillMaxWidth()
         ) { Text("Отправить") }
         if (!brainReady) Text("Загружаю нейронную память…", style = MaterialTheme.typography.bodySmall)
