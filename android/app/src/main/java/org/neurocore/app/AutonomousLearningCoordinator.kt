@@ -251,6 +251,21 @@ object AutonomousLearningCoordinator {
             manager.setTrainingProgress("NCIP отклонён после одной коррекции: ${result.message}")
             return false
         }
+
+        // NCIP stimulates the native brain. The paired text cue is also taught through
+        // the same brain's learned language associations so nativeGenerateText can recall it.
+        val safeCue = cue.trim().take(1200)
+        val safeText = text.trim().take(128)
+        val expectedCodePoints = safeText.codePointCount(0, safeText.length)
+        val learnedCodePoints = NeuroCoreBridge.teachTextSequence(safeCue, safeText)
+        val persisted = BrainStateStore.save(context)
+        if (learnedCodePoints != expectedCodePoints || !persisted) {
+            manager.setTrainingProgress(
+                "Импульсы NCIP приняты, но текстовая ассоциация сохранена не полностью " +
+                    "($learnedCodePoints/$expectedCodePoints). Материал не засчитывается."
+            )
+            return false
+        }
         return true
     }
 }
