@@ -135,7 +135,7 @@ private class NeuroChatVoiceController {
         if (!active || text.isBlank()) return
         playbackThread?.interrupt()
         playbackThread = Thread {
-            val spokenText = text.take(60)
+            val spokenText = text.take(180)
             val samples = NeuroCoreBridge.generateWrittenForm(spokenText)
             if (!active) return@Thread
             if (samples.isEmpty()) {
@@ -350,7 +350,7 @@ fun NeuroChatScreen(
     ) {
         Text("Чат NeuroCore", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Голос поступает как необработанный PCM: собственный слуховой энкодер NeuroCore превращает его в импульсы, а мозг сопоставляет выученные звуковые фрагменты с письменными формами. Ответ генерируется тем же импульсным мозгом; голос собирается из ранее выученных акустических образцов. Vosk, системное распознавание речи и системный TTS не используются.",
+            "Голос поступает как необработанный PCM в собственный слуховой тракт NeuroCore. Распознанный мозгом текст отправляется облачному учителю для ответа; текстовые сообщения идут тем же путём. Ответ сохраняется в истории, а голос собирается самим NeuroCore из ранее выученных звуковых образцов. Vosk, системное распознавание речи и системный TTS не используются.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
