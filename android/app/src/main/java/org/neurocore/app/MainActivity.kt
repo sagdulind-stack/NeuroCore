@@ -96,6 +96,13 @@ class MainActivity : ComponentActivity() {
         }
         brainRunning = BrainService.currentBrainRunning
         engineStatus = NeuroCoreBridge.status()
+        // Once a cloud teacher and NCUL impulse rules are configured, start the native
+        // brain automatically. BrainService then launches the autonomous curriculum worker.
+        if (!brainRunning && NeuroCoreBridge.isLoaded() &&
+            CloudTeacher.isConfigured(this) &&
+            !NculPackageManager.installedImpulseInstructions(this).isNullOrBlank()) {
+            startBrain()
+        }
         setContent {
             var activeModel by remember { mutableStateOf(ModelProfileStore.active(this@MainActivity)) }
             var visualTrackInput by remember { mutableStateOf("") }
