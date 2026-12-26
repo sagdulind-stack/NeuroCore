@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -254,6 +255,8 @@ fun NeuroChatScreen(
                     ).trim()
                     if (generated.isBlank()) throw IllegalStateException("Провайдер вернул пустой текст.")
                     Triple(generated, "Ответ получен от облачного учителя и сохранён в истории чата.", false)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     val local = runCatching {
                         NeuroCoreBridge.generateText(prompt, 1200).trim()
