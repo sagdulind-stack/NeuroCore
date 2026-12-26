@@ -47,6 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.lazy.LazyColumn
 
 class EvolutionActivity : ComponentActivity() {
@@ -181,11 +184,24 @@ private fun WorldScreen() {
     var showSkeleton by rememberSaveable { mutableStateOf(false) }
     var glView by remember { mutableStateOf<EvolutionGLView?>(null) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     LaunchedEffect(running, speed, showSkeleton, glView) {
         glView?.setSimulationState(running, speed, showSkeleton)
     }
-    DisposableEffect(glView) {
-        onDispose { glView?.onPause() }
+    DisposableEffect(glView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> glView?.onResume()
+                Lifecycle.Event.ON_PAUSE -> glView?.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glView?.onPause()
+        }
     }
 
     LazyColumn(
@@ -218,7 +234,6 @@ private fun WorldScreen() {
                         EvolutionGLView(context).also {
                             glView = it
                             it.setSimulationState(running, speed, showSkeleton)
-                            it.onResume()
                         }
                     },
                     modifier = Modifier.fillMaxSize(),

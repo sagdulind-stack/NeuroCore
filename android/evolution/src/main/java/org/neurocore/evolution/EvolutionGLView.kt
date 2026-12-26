@@ -34,6 +34,7 @@ class EvolutionGLView(context: Context) : GLSurfaceView(context) {
         setRenderer(sceneRenderer)
         renderMode = RENDERMODE_CONTINUOUSLY
         contentDescription = "Интерактивная трёхмерная модель человеческого тела"
+        keepScreenOn = true
     }
 
     fun setSimulationState(running: Boolean, speed: Float, skeleton: Boolean) {
