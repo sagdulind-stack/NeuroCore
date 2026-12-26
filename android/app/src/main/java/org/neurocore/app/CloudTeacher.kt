@@ -279,7 +279,7 @@ object CloudTeacher {
     private fun safeError(error: Exception?, config: Config): String? {
         val message = error?.message?.takeIf { it.isNotBlank() } ?: return null
         val secrets = listOf(config.apiKey, runCatching { URLEncoder.encode(config.apiKey, "UTF-8") }.getOrDefault(""))
-        return secrets.filter { it.isNotBlank() }.fold(message) { text, secret -> text.replace(secret, "[скрытый ключ]") }.take(240)
+        return secrets.filter { it.isNotBlank() }.fold(message) { text, secret -> text.replace(secret, "[скрытый ключ]") }.take(1600)
     }
 
     private fun request(c: Config, prompt: String, maxTokens: Int, systemPrompt: String? = null): String {
@@ -331,7 +331,40 @@ object CloudTeacher {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             if (code !in 200..299) {
-                throw IllegalStateException("Ошибка облачного API: HTTP $code.")
+                val errorBody = runCatching {
+                    connection.errorStream?.use { input ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(1024)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            val accepted = minOf(count, 4096 - total)
+                            if (accepted > 0) output.write(buffer, 0, accepted)
+                            total += count
+                            if (total >= 4096) break
+                        }
+                        output.toString(Charsets.UTF_8.name())
+                    }.orEmpty()
+                }.getOrDefault("")
+                val serverMessage = runCatching {
+                    val root = JSONObject(errorBody)
+                    val error = root.optJSONObject("error") ?: root
+                    buildList {
+                        error.optString("message").takeIf { it.isNotBlank() }?.let(::add)
+                        error.optString("type").takeIf { it.isNotBlank() }?.let { add("тип: $it") }
+                        error.optString("code").takeIf { it.isNotBlank() }?.let { add("код: $it") }
+                        error.optJSONObject("metadata")?.optString("provider_name")
+                            ?.takeIf { it.isNotBlank() }?.let { add("поставщик: $it") }
+                    }.distinct().joinToString("; ")
+                }.getOrDefault(errorBody.trim())
+                val retryAfter = connection.getHeaderField("Retry-After")
+                    ?.takeIf { it.isNotBlank() }?.let { " Повторить можно через: $it." }.orEmpty()
+                val requestId = sequenceOf("X-Request-Id", "x-request-id", "X-OpenRouter-Request-Id")
+                    .mapNotNull { connection.getHeaderField(it)?.takeIf(String::isNotBlank) }
+                    .firstOrNull()?.let { " ID запроса: ${it.take(160)}." }.orEmpty()
+                val detail = serverMessage.take(1100).ifBlank { "Сервер не передал описание ошибки." }
+                throw IllegalStateException("Ошибка облачного API: HTTP $code. $detail$retryAfter$requestId")
             }
             val responseBytes = ByteArrayOutputStream()
             connection.inputStream.use { input ->
