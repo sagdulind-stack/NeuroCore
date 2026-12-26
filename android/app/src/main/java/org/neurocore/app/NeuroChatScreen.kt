@@ -132,7 +132,7 @@ private class NeuroChatVoiceController {
         onStatus?.invoke("Голосовой разговор выключен.")
     }
 
-    fun speak(text: String) {
+    fun speak(text: String, onTranscript: (String) -> Unit = {}) {
         if (!active || text.isBlank()) return
         playbackThread?.interrupt()
         playbackThread = Thread {
@@ -166,8 +166,19 @@ private class NeuroChatVoiceController {
                 playback = track
                 val written = track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                 if (written <= 0 || !active) return@Thread
-                // Give BrainService time to release the microphone before speaker playback.
+                // Pause microphone capture, then send the exact generated PCM through
+                // NeuroCore's own auditory encoder before playing it to the speaker.
+                // This is a digital hearing loopback, not text-to-speech or external ASR.
                 Thread.sleep(150L)
+                if (!active) return@Thread
+                val recognized = decodeGeneratedSpeech(samples)
+                if (recognized.isNotBlank()) {
+                    mainHandler.post { onTranscript(recognized) }
+                } else {
+                    mainHandler.post {
+                        onStatus?.invoke("Голос воспроизведён, но слуховой тракт пока не смог распознать его текст. Нужно дообучить звуковые соответствия.")
+                    }
+                }
                 if (!active) return@Thread
                 track.play()
                 while (active && !Thread.currentThread().isInterrupted &&
@@ -184,6 +195,36 @@ private class NeuroChatVoiceController {
                 mainHandler.post { if (active) onPlaybackChanged?.invoke(false) }
             }
         }.apply { name = "NeuroCore-LearnedVoice"; isDaemon = true; start() }
+    }
+
+    /**
+     * Replays the generated PCM through the same native auditory path used for
+     * microphone input. A short silence tail lets the native segmenter finalize
+     * the utterance; the learned auditory associations provide the transcript.
+     */
+    private fun decodeGeneratedSpeech(samples: ShortArray): String {
+        if (samples.isEmpty() || !NeuroCoreBridge.isLoaded()) return ""
+        val revisionBefore = NeuroCoreBridge.latestUtteranceRevision()
+        val frameSize = 320 // 20 ms at 16 kHz
+        var offset = 0
+        while (offset < samples.size && active) {
+            val count = minOf(frameSize, samples.size - offset)
+            val frame = FloatArray(count)
+            for (i in 0 until count) frame[i] = samples[offset + i] / 32768.0f
+            NeuroCoreBridge.processAudioFrame(frame, count)
+            offset += count
+        }
+        // Native speech segmentation needs about 450 ms of silence to close a phrase.
+        repeat(25) {
+            if (active) NeuroCoreBridge.processAudioFrame(FloatArray(frameSize), frameSize)
+        }
+        val deadline = System.currentTimeMillis() + 1_000L
+        while (active && System.currentTimeMillis() < deadline &&
+            NeuroCoreBridge.latestUtteranceRevision() <= revisionBefore) {
+            Thread.sleep(20L)
+        }
+        if (!active || NeuroCoreBridge.latestUtteranceRevision() <= revisionBefore) return ""
+        return NeuroCoreBridge.decodeLatestUtterance().trim().take(180)
     }
 
     fun close() = stop()
@@ -284,7 +325,15 @@ fun NeuroChatScreen(
             history.save(messages)
             sending = false
             chatStatus = result.second
-            if (voiceActive) voiceController.speak(result.first)
+            if (voiceActive) voiceController.speak(result.first) { transcript ->
+                messages = messages.map { line ->
+                    if (line.id == assistantLine.id) {
+                        line.copy(source = line.source + "\nГолос распознан слуховым трактом: " + transcript)
+                    } else line
+                }
+                history.save(messages)
+                chatStatus = "Голос NeuroCore повторно обработан слуховым трактом и распознан в текст."
+            }
 
             // Text typed by the user and text decoded by the native hearing path both
             // enter the same NCIP teach_pattern route. Raw PCM remains on the native
