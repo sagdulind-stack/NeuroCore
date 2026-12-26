@@ -99,7 +99,6 @@ class MainActivity : ComponentActivity() {
         // Once a cloud teacher and NCUL impulse rules are configured, start the native
         // brain automatically. BrainService then launches the autonomous curriculum worker.
         if (!brainRunning && NeuroCoreBridge.isLoaded() &&
-            CloudTeacher.isConfigured(this) &&
             !NculPackageManager.installedImpulseInstructions(this).isNullOrBlank()) {
             startBrain()
         }
