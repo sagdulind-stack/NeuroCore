@@ -111,8 +111,10 @@ object AutonomousLearningCoordinator {
                 continue
             }
 
-            val catalog = NculPackageManager.installedCatalog(context)
-            val rules = NculPackageManager.installedImpulseInstructions(context)
+            val (catalog, rules) = withContext(Dispatchers.IO) {
+                NculPackageManager.installedCatalog(context) to
+                    NculPackageManager.installedImpulseInstructions(context)
+            }
             if (catalog.isEmpty() || rules.isNullOrBlank()) {
                 manager.setTrainingProgress("Автообучение ожидает установленную обучающую программу NCUL с правилами NCIP.")
                 delay(IDLE_RETRY_MS)
@@ -170,7 +172,7 @@ object AutonomousLearningCoordinator {
                         stage = level
                     )
 
-                    var cards = store.load()
+                    var cards = withContext(Dispatchers.IO) { store.load() }
                     var unitCards = cards.filter { it.unitId == unit.id }
                     if (unitCards.isEmpty()) {
                         manager.setTrainingProgress("Облачный учитель самостоятельно готовит материал: «${track.title} / $topic».")
@@ -208,7 +210,7 @@ object AutonomousLearningCoordinator {
                             continue
                         }
                         cards = (cards + generated).take(5000)
-                        store.save(cards)
+                        withContext(Dispatchers.IO) { store.save(cards) }
                         unitCards = generated
                     }
 
@@ -282,7 +284,7 @@ object AutonomousLearningCoordinator {
                                 )
                             }
 
-                            cards = store.load()
+                            cards = withContext(Dispatchers.IO) { store.load() }
                             val index = cards.indexOfFirst { it.id == card.id }
                             if (index >= 0) {
                                 cards = cards.toMutableList().also { list ->
@@ -291,7 +293,7 @@ object AutonomousLearningCoordinator {
                                         teacherMastered = passed
                                     )
                                 }
-                                store.save(cards)
+                                withContext(Dispatchers.IO) { store.save(cards) }
                             }
                             if (passed) {
                                 manager.setTrainingProgress("Тема «${card.subject} / ${card.topic}» пройдена по самостоятельному ответу и дополнительной проверке.")
