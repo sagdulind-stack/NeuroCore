@@ -817,11 +817,6 @@ fun LearningWorkbenchScreen() {
         }
 
         if (selectedTrackDetails != null) {
-            val chosenTopic = selectedNculTopic.ifBlank {
-                selectedTrackDetails.topics.firstOrNull()
-                    ?: selectedTrackDetails.objectives.firstOrNull()
-                    ?: selectedTrackDetails.title
-            }
             Text(
                 when {
                     teacherState.trainingActive -> "Автоматическое обучение уже выполняется в фоне. Ручной запуск не требуется."
