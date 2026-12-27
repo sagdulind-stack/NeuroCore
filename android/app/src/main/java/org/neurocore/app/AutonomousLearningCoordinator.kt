@@ -300,14 +300,12 @@ object AutonomousLearningCoordinator {
                                 break
                             }
 
-                            if (correctionPrompt != card.question) {
-                                teachPattern(
-                                    context, rules,
-                                    correctionPrompt + "\nОбъяснение учителя: " + explanation,
-                                    correction, manager
-                                )
-                                teachPattern(context, rules, correctionPrompt, correction, manager)
-                            }
+                            teachPattern(
+                                context, rules,
+                                correctionPrompt + "\nОбъяснение учителя: " + explanation,
+                                correction, manager
+                            )
+                            teachPattern(context, rules, correctionPrompt, correction, manager)
                             answerTrainingCode = teachPattern(context, rules, card.question, card.answer, manager)
                             manager.setTrainingProgress("NeuroCore пока ошибается в теме «${card.topic}». Учитель скорректировал материал; проверка повторится автоматически.")
                         }
