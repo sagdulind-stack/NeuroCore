@@ -822,118 +822,20 @@ fun LearningWorkbenchScreen() {
                     ?: selectedTrackDetails.objectives.firstOrNull()
                     ?: selectedTrackDetails.title
             }
-            Button(
-                enabled = brainReady && !teacherBusy && chosenTopic.isNotBlank(),
-                onClick = {
-                    val track = selectedTrackDetails
-                    if (!teacherState.ready && !CloudTeacher.isConfigured(appContext)) {
-                        nculTrainingStatus = "Настрой облачного учителя или запусти локальный Qwen. Также должен работать Python TTS relay в Termux; он передаёт цифровой звук напрямую в слуховой тракт NeuroCore, без микрофона и динамика."
-                    } else if (cards.size >= 5000) {
-                        nculTrainingStatus = "Достигнут предел локальных учебных карточек. Удали ненужные карточки или освободи место."
-                    } else {
-                        teacherStopRequested = false
-                        val chosenProfile = nculProfiles.firstOrNull { it.id == selectedNculProfileId }
-                        val profileInstruction = chosenProfile?.let {
-                            "Глубина обучения: ${it.title}; охват: ${it.coverage}; примеров на цель: ${it.examplesPerObjective}; " +
-                                "вариантов практики: ${it.practiceVariants}; независимых проверок: ${it.independentChecks}; " +
-                                "отложенных проверок: ${it.delayedRecallChecks}; новых примеров: ${it.unseenExamples}."
-                        }.orEmpty()
-                        val objectives = buildString {
-                            if (track.description.isNotBlank()) append(track.description).append(' ')
-                            if (selectedNculLevel.isNotBlank()) append("Уровень: ").append(selectedNculLevel).append(". ")
-                            track.objectives.forEach { append(it).append("; ") }
-                            append(profileInstruction)
-                        }
-                        val unit = courseUnits.firstOrNull {
-                            it.subject == track.title && it.title == chosenTopic && it.stage == selectedNculLevel.ifBlank { "NCUL" }
-                        } ?: CourseUnit(
-                            subject = track.title,
-                            title = chosenTopic,
-                            objectives = objectives,
-                            order = courseUnits.count { it.subject == track.title },
-                            kind = "ncul_topic",
-                            stage = selectedNculLevel.ifBlank { "NCUL" }
-                        )
-                        if (courseUnits.none { it.id == unit.id }) {
-                            courseUnits = courseUnits + unit
-                            persistCoursePlan()
-                        }
-                        val launched = teacherManager.launchPersistentTraining {
-                            try {
-                                teacherProgress = "Учитель готовит урок по предмету «${track.title}», тема «$chosenTopic»…"
-                                teacherManager.setTrainingProgress(teacherProgress)
-                                val raw = teacherManager.generateUnitLesson(unit)
-                                val first = raw.indexOf('{')
-                                val last = raw.lastIndexOf('}')
-                                require(first >= 0 && last > first) {
-                                    "Учитель не вернул учебный материал в формате JSON. Проверь подключение и повтори."
-                                }
-                                val lessonArray = org.json.JSONObject(raw.substring(first, last + 1))
-                                    .optJSONArray("lessons")
-                                    ?: throw IllegalStateException("В ответе учителя нет списка уроков.")
-                                val generated = (0 until lessonArray.length()).mapNotNull { i ->
-                                    val item = lessonArray.optJSONObject(i) ?: return@mapNotNull null
-                                    val questionText = item.optString("question").trim()
-                                    val answerText = item.optString("answer").trim()
-                                    if (questionText.isBlank() || answerText.isBlank()) return@mapNotNull null
-                                    StudyCard(
-                                        subject = track.title,
-                                        question = questionText,
-                                        answer = answerText,
-                                        unitId = unit.id,
-                                        topic = item.optString("topic").ifBlank { chosenTopic },
-                                        lesson = item.optString("lesson")
-                                    )
-                                }
-                                require(generated.isNotEmpty()) {
-                                    "Учитель не подготовил карточки с вопросами и ответами."
-                                }
-                                var acceptedCards: List<StudyCard> = emptyList()
-                                withContext(Dispatchers.Main) {
-                                    acceptedCards = generated.take((5000 - cards.size).coerceAtLeast(0))
-                                    cards.addAll(acceptedCards)
-                                    persist()
-                                    nculTrainingStatus = "Подготовлено карточек: ${acceptedCards.size}. NeuroCore начинает обучение и проверку."
-                                }
-                                for (card in acceptedCards) {
-                                    if (teacherStopRequested || teacherManager.trainingStopRequested) break
-                                    val mastered = runTeacherCycle(card)
-                                    if (!mastered) break
-                                }
-                                teacherProgress = if (teacherStopRequested || teacherManager.trainingStopRequested) {
-                                    "Обучение остановлено. Незавершённые карточки сохранены."
-                                } else {
-                                    "Тема «$chosenTopic» обработана. Результат и прогресс сохранены в памяти выбранной нейросети."
-                                }
-                                teacherManager.setTrainingProgress(teacherProgress)
-                                nculTrainingStatus = teacherProgress
-                            } catch (error: Exception) {
-                                nculTrainingStatus = "Не удалось запустить обучение: ${error.message ?: "ошибка подготовки урока"}"
-                                teacherManager.setTrainingProgress(nculTrainingStatus)
-                            }
-                        }
-                        if (!launched) {
-                            nculTrainingStatus = "Обучение уже выполняется. Дождись завершения или останови текущий цикл."
-                        }
-                    }
+            Text(
+                when {
+                    teacherState.trainingActive -> "Автоматическое обучение уже выполняется в фоне. Ручной запуск не требуется."
+                    brainReady && (teacherState.ready || CloudTeacher.isConfigured(appContext)) ->
+                        "Выбранный предмет будет обрабатываться автоматически. NeuroCore сам получает уроки, выполняет NCIP и отправляет результаты облачному учителю."
+                    else -> "Автообучение ожидает запуска основного мозга и доступного облачного учителя или локального Qwen."
                 },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (teacherBusy) "Обучение…" else "Обучить выбранную тему") }
+                style = MaterialTheme.typography.bodySmall
+            )
             if (!teacherState.ready && !CloudTeacher.isConfigured(appContext)) {
                 Text(
                     "Для автоматического урока настрой облачного учителя или запусти Qwen во вкладке «Ресурсы».",
                     style = MaterialTheme.typography.bodySmall
                 )
-            }
-            if (teacherBusy) {
-                OutlinedButton(
-                    onClick = {
-                        teacherStopRequested = true
-                        teacherManager.requestTrainingStop()
-                        nculTrainingStatus = "Отправлена команда остановки. Текущая проверка завершится безопасно."
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Остановить обучение") }
             }
             if (nculTrainingStatus.isNotBlank() || teacherState.trainingProgress.isNotBlank()) {
                 Text(nculTrainingStatus.ifBlank { teacherState.trainingProgress }, style = MaterialTheme.typography.bodySmall)
