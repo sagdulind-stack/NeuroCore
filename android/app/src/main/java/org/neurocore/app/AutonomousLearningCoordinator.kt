@@ -227,8 +227,18 @@ object AutonomousLearningCoordinator {
                             manager.setTrainingProgress("Автообучение: «${card.subject} / ${card.topic}», попытка $attempt. Учитель обучает ядро и проверяет самостоятельный ответ.")
                             val lessonCue = card.topic.ifBlank { card.subject }
                             val lessonText = card.lesson.ifBlank { card.answer }
-                            val lessonDelivered = teachPattern(context, rules, lessonCue, lessonText, manager)
-                            if (!lessonDelivered) {
+                            val acceptedLesson = teachPattern(context, rules, lessonCue, lessonText, manager)
+                            if (acceptedLesson == null) {
+                                delay(FAILURE_RETRY_MS)
+                                continue
+                            }
+
+                            val recallPassed = verifyImpulseRecall(
+                                context, rules, card.topic.ifBlank { card.subject },
+                                lessonText, acceptedLesson, manager
+                            )
+                            if (!recallPassed) {
+                                manager.setTrainingProgress("Независимая NCIP-проверка не пройдена. Учитель получил отчёт и скорректирует следующий цикл.")
                                 delay(FAILURE_RETRY_MS)
                                 continue
                             }
@@ -313,45 +323,127 @@ object AutonomousLearningCoordinator {
         cue: String,
         text: String,
         manager: OfflineTeacherModelManager
-    ): Boolean {
+    ): String? {
         val safeCue = cue.trim().take(1200)
         val safeText = text.trim().take(128)
-        if (safeCue.isBlank() || safeText.isBlank()) return false
+        if (safeCue.isBlank() || safeText.isBlank()) return null
 
         var encoded = CloudTeacher.generateImpulseCode(
             context, rules, "teach_pattern", safeCue, safeText
         )
-        if (encoded.isBlank()) return false
+        if (encoded.isBlank()) return null
 
-        var result = NeuroCoreImpulseClient.execute(context, encoded)
+        var result = withContext(Dispatchers.IO) { NeuroCoreImpulseClient.execute(context, encoded) }
         if (!result.success && !result.validationPassed) {
             encoded = CloudTeacher.generateImpulseCode(
                 context, rules, "teach_pattern", safeCue, safeText,
                 referenceJson = encoded,
                 validationError = result.message
             )
-            if (encoded.isBlank()) return false
-            result = NeuroCoreImpulseClient.execute(context, encoded)
+            if (encoded.isBlank()) return null
+            result = withContext(Dispatchers.IO) { NeuroCoreImpulseClient.execute(context, encoded) }
         }
         if (!result.success) {
             manager.setTrainingProgress(
                 "Импульсный пакет не принят ядром: ${result.message}. Материал не засчитывается."
             )
-            return false
+            return null
         }
 
         // Every accepted NCIP lesson must also teach the native text-association pathway.
         // Previously the success path returned early here, so most lessons never reached
         // nativeTeachTextSequence and NeuroCore could not recall the lesson text.
         val expectedCodePoints = safeText.codePointCount(0, safeText.length)
-        val learnedCodePoints = NeuroCoreBridge.teachTextSequence(safeCue, safeText)
-        val persisted = BrainStateStore.save(context)
+        val learnedCodePoints = withContext(Dispatchers.IO) {
+            NeuroCoreBridge.teachTextSequence(safeCue, safeText)
+        }
+        val persisted = withContext(Dispatchers.IO) { BrainStateStore.save(context) }
         if (learnedCodePoints != expectedCodePoints || !persisted) {
             manager.setTrainingProgress(
                 "NCIP принят, но текстовая ассоциация не сохранена полностью " +
                     "($learnedCodePoints/$expectedCodePoints). Материал не засчитывается."
             )
-            return false
+            return null
+        }
+        return encoded
+    }
+
+    private suspend fun verifyImpulseRecall(
+        context: Context,
+        rules: String,
+        topic: String,
+        taughtText: String,
+        acceptedCode: String,
+        manager: OfflineTeacherModelManager
+    ): Boolean {
+        // NCUL requires three independent successful reviews. Each is a newly generated
+        // blind NCIP variation tied to the accepted sample, not a replay of the same payload.
+        repeat(3) { reviewIndex ->
+            val reviewNumber = reviewIndex + 1
+            var blindCode = CloudTeacher.generateImpulseCode(
+                context, rules, "test_recall",
+                "Создай слепую независимую проверку №$reviewNumber для темы «$topic». " +
+                    "Сохрани точно тот же набор channel, что в принятом образце. Не раскрывай ответ " +
+                    "и измени распределение импульсов по кадрам, временные интервалы и strength.",
+                taughtText.take(128),
+                referenceJson = acceptedCode
+            )
+            if (blindCode.isBlank()) {
+                manager.setTrainingProgress("Учитель не подготовил NCIP-проверку №$reviewNumber.")
+                return false
+            }
+
+            var result = withContext(Dispatchers.IO) {
+                NeuroCoreImpulseClient.execute(context, blindCode)
+            }
+            if (!result.validationPassed) {
+                val corrected = CloudTeacher.generateImpulseCode(
+                    context, rules, "test_recall",
+                    "Исправь проверочную вариацию №$reviewNumber. Используй тот же точный набор channel, что в принятом образце.",
+                    taughtText.take(128),
+                    referenceJson = acceptedCode,
+                    validationError = result.message
+                )
+                if (corrected.isNotBlank()) {
+                    blindCode = corrected
+                    result = withContext(Dispatchers.IO) {
+                        NeuroCoreImpulseClient.execute(context, blindCode)
+                    }
+                }
+            }
+
+            val report = JSONObject()
+                .put("review", reviewNumber)
+                .put("topic", topic)
+                .put("accepted_training_payload", true)
+                .put("blind_payload_validated", result.validationPassed)
+                .put("blind_recall_passed", result.success)
+                .put("recognized_label", result.recognizedLabel)
+                .put("recall_confidence", result.recallConfidence)
+                .put("message", result.message)
+                .put("frames", result.frames)
+                .put("impulses", result.impulses)
+                .put("unique_channels", result.uniqueChannels)
+                .put("duration_ms", result.durationMs)
+                .put("association_id", result.associationId)
+                .put("native_spike_delta", result.nativeSpikeDelta)
+                .put("neurons", result.neuronCount)
+                .put("synapses", result.synapseCount)
+                .toString()
+
+            val teacherFeedback = runCatching {
+                manager.generateChat(
+                    "Получен отчёт слепой NCIP-проверки NeuroCore: $report. " +
+                        "Оцени результат и укажи следующий шаг обучения по теме «$topic». " +
+                        "Не объявляй тему освоенной по одной доставке импульсов."
+                )
+            }.getOrDefault("")
+            manager.setTrainingProgress(
+                "Слепая проверка $reviewNumber/3: " +
+                    (if (result.success) "пройдена" else "не пройдена") +
+                    ", уверенность ${result.recallConfidence}. Ответ учителя: ${teacherFeedback.take(180)}"
+            )
+            if (!result.success || teacherFeedback.isBlank()) return false
         }
         return true
     }
