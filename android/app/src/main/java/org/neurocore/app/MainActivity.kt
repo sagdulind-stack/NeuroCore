@@ -96,10 +96,11 @@ class MainActivity : ComponentActivity() {
         }
         brainRunning = BrainService.currentBrainRunning
         engineStatus = NeuroCoreBridge.status()
-        // Once a cloud teacher and NCUL impulse rules are configured, start the native
-        // brain automatically. BrainService then launches the autonomous curriculum worker.
+        // An installed NCUL package is enough to start the native brain. The autonomous
+        // coordinator reports missing NCIP rules/provider configuration and retries instead
+        // of silently never starting because one package asset is unavailable.
         if (!brainRunning && NeuroCoreBridge.isLoaded() &&
-            !NculPackageManager.installedImpulseInstructions(this).isNullOrBlank()) {
+            NculPackageManager.installedVersion(this) != null) {
             startBrain()
         }
         setContent {
