@@ -1,14 +1,12 @@
 package org.neurocore.app
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import org.neurocore.app.service.BrainService
 import java.util.UUID
 
@@ -28,7 +26,7 @@ private fun extractAutonomousTeacherJson(raw: String): JSONObject? {
         if (inString) {
             when {
                 escaped -> escaped = false
-                ch == '\\\\' -> escaped = true
+                ch == '\\' -> escaped = true
                 ch == '"' -> inString = false
             }
             continue
