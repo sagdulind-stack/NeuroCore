@@ -153,10 +153,6 @@ fun BodyWorldScreen() {
                     message = "Ядро выбрало действие: движение вправо."
                     true
                 }
-                learnedPlan.contains("вперёд") || learnedPlan.contains("вперед") -> {
-                    message = "Ядро выбрало движение вперёд. Положение по глубине пока не изменяется."
-                    true
-                }
                 learnedPlan.contains("создай куб") || learnedPlan.trim() == "куб" -> {
                     if (objects.size >= 64) {
                         message = "Достигнут лимит 64 предмета."
