@@ -260,7 +260,12 @@ object AutonomousLearningCoordinator {
                                 val followUp = manager.evaluateStudentAnswer(
                                     followUpQuestion, followUpAnswer, followUpResponse
                                 )
-                                passed = followUpResponse.isNotBlank() && !followUp.runtimeError && followUp.correct
+                                if (followUp.runtimeError) {
+                                    manager.setTrainingProgress("Облачный учитель не смог проверить дополнительный вопрос: ${followUp.explanation}. Повторю без изменения ответа NeuroCore.")
+                                    delay(FAILURE_RETRY_MS)
+                                    continue
+                                }
+                                passed = followUpResponse.isNotBlank() && followUp.correct
                                 if (!passed) {
                                     correctionPrompt = followUpQuestion
                                     correction = followUp.improvedAnswer.ifBlank { followUpAnswer }
@@ -445,13 +450,17 @@ object AutonomousLearningCoordinator {
                 .put("synapses", result.synapseCount)
                 .toString()
 
-            val teacherFeedback = runCatching {
+            val teacherFeedback = try {
                 manager.generateChat(
                     "Получен отчёт слепой NCIP-проверки NeuroCore: $report. " +
                         "Оцени результат и укажи следующий шаг обучения по теме «$topic». " +
                         "Не объявляй тему освоенной по одной доставке импульсов."
                 )
-            }.getOrDefault("")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
             manager.setTrainingProgress(
                 "Слепая проверка $reviewNumber/3: " +
                     (if (result.success) "пройдена" else "не пройдена") +
