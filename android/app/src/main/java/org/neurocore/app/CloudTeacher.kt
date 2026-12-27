@@ -47,12 +47,12 @@ object CloudTeacher {
     )
 
     private fun defaultConfig() = Config(
-        provider = "gemini",
-        endpoint = "https://generativelanguage.googleapis.com/v1beta/models",
-        model = "gemini-2.5-flash",
+        provider = "openai",
+        endpoint = "https://api.openai.com/v1",
+        model = "gpt-4o",
         apiKey = "",
-        id = "default-gemini",
-        name = "Gemini"
+        id = "default-gpt",
+        name = "GPT"
     )
 
     private fun decodeProfiles(raw: String?): MutableList<Config> {
@@ -191,6 +191,40 @@ object CloudTeacher {
         }
         require(config.model.isNotBlank()) { "Укажи название модели." }
         require(config.apiKey.isNotBlank()) { "Укажи API-ключ." }
+    }
+
+    /** Lists only models visible to this API key. Nodul exposes this as GET /api/v1/models. */
+    suspend fun listModels(config: Config): List<String> = withContext(Dispatchers.IO) {
+        require(config.provider != "gemini") { "Список Gemini-моделей загружается через отдельный каталог Google." }
+        require(config.apiKey.isNotBlank()) { "Сначала укажи API-ключ." }
+        val base = config.endpoint.trimEnd('/')
+        val endpoint = if (base.endsWith("/models")) base else "$base/models"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 25_000
+            setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(512 * 1024) }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching {
+                    val root = JSONObject(raw)
+                    root.optJSONObject("error")?.optString("message").orEmpty().ifBlank { raw }
+                }.getOrDefault(raw)
+                throw IllegalStateException("Каталог моделей вернул HTTP $code: ${detail.take(900)}")
+            }
+            val data = JSONObject(raw).optJSONArray("data")
+                ?: throw IllegalStateException("Сервер не вернул массив data со списком моделей.")
+            (0 until data.length()).mapNotNull { i ->
+                data.optJSONObject(i)?.optString("id")?.takeIf { it.isNotBlank() }
+            }.distinct().sorted()
+        } finally {
+            connection.disconnect()
+        }
     }
 
     suspend fun testConnection(config: Config): String = withContext(Dispatchers.IO) {
@@ -425,6 +459,9 @@ fun CloudTeacherSettingsSection() {
     var fallbackId by remember { mutableStateOf(CloudTeacher.fallback(context)?.id) }
     var status by remember { mutableStateOf("Основной провайдер используется первым. Затем проверяется резервный, после него — локальный Qwen.") }
     var testing by remember { mutableStateOf(false) }
+    var loadingModels by remember { mutableStateOf(false) }
+    var availableModels by remember(config.id) { mutableStateOf(emptyList<String>()) }
+    var showModels by remember { mutableStateOf(false) }
     var showPrimaryMenu by remember { mutableStateOf(false) }
     var showFallbackMenu by remember { mutableStateOf(false) }
 
@@ -439,7 +476,7 @@ fun CloudTeacherSettingsSection() {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Облачные провайдеры ИИ", style = MaterialTheme.typography.titleMedium)
             Text(
-                "GPT, Gemini и Nodul Router настраиваются отдельно. Nodul Router использует собственный OpenAI-совместимый API; остальные совместимые серверы можно добавить отдельным профилем.",
+                "GPT, Gemini и Nodul Router настраиваются отдельно. Для Nodul приложение может загрузить список моделей, доступных именно вашему API-ключу.",
                 style = MaterialTheme.typography.bodySmall
             )
             Text("Основной провайдер", style = MaterialTheme.typography.labelLarge)
@@ -550,6 +587,50 @@ fun CloudTeacherSettingsSection() {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+            if (config.provider != "gemini") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !loadingModels && config.apiKey.isNotBlank(),
+                        onClick = {
+                            loadingModels = true
+                            status = "Загружаю модели, доступные этому API-ключу…"
+                            scope.launch {
+                                try {
+                                    availableModels = CloudTeacher.listModels(config)
+                                    status = if (availableModels.isEmpty()) {
+                                        "Провайдер ответил, но список доступных моделей пуст."
+                                    } else {
+                                        "Получено моделей: ${availableModels.size}. Выбери нужную модель."
+                                    }
+                                    showModels = availableModels.isNotEmpty()
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Не удалось получить список моделей."
+                                } finally {
+                                    loadingModels = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (loadingModels) "Загрузка…" else "Загрузить модели") }
+                    OutlinedButton(
+                        enabled = availableModels.isNotEmpty(),
+                        onClick = { showModels = true }
+                    ) { Text("Выбрать") }
+                }
+                DropdownMenu(expanded = showModels, onDismissRequest = { showModels = false }) {
+                    availableModels.forEach { modelId ->
+                        DropdownMenuItem(
+                            text = { Text(modelId) },
+                            onClick = {
+                                config = config.copy(model = modelId)
+                                showModels = false
+                                status = "Выбрана модель $modelId. Сохрани профиль и проверь подключение."
+                            }
+                        )
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = config.apiKey,
                 onValueChange = { config = config.copy(apiKey = it) },
