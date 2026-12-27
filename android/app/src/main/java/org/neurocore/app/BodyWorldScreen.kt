@@ -112,9 +112,10 @@ fun BodyWorldScreen() {
                     )
                 }
             }
-            repeat(40) {
-                if (BrainService.currentBrainRunning) return@repeat
+            var waitAttempts = 0
+            while (!BrainService.currentBrainRunning && waitAttempts < 40) {
                 delay(100)
+                waitAttempts++
             }
         }
         brainReady = NeuroCoreBridge.isLoaded() && BrainService.currentBrainRunning
@@ -156,20 +157,35 @@ fun BodyWorldScreen() {
                     message = "Ядро выбрало движение вперёд. Положение по глубине пока не изменяется."
                     true
                 }
-                learnedPlan.contains("создай куб") || learnedPlan.contains("куб") -> {
-                    if (objects.size < 64) objects.add(BodyWorldObject(UUID.randomUUID().toString(), "cube", bodyX, 1.8f))
-                    message = "Ядро выбрало создание куба."
-                    objects.size <= 64
+                learnedPlan.contains("создай куб") || learnedPlan.trim() == "куб" -> {
+                    if (objects.size >= 64) {
+                        message = "Достигнут лимит 64 предмета."
+                        false
+                    } else {
+                        objects.add(BodyWorldObject(UUID.randomUUID().toString(), "cube", bodyX, 1.8f))
+                        message = "Ядро выбрало создание куба."
+                        true
+                    }
                 }
-                learnedPlan.contains("создай шар") || learnedPlan.contains("шар") -> {
-                    if (objects.size < 64) objects.add(BodyWorldObject(UUID.randomUUID().toString(), "sphere", bodyX, 1.8f))
-                    message = "Ядро выбрало создание шара."
-                    objects.size <= 64
+                learnedPlan.contains("создай шар") || learnedPlan.trim() == "шар" -> {
+                    if (objects.size >= 64) {
+                        message = "Достигнут лимит 64 предмета."
+                        false
+                    } else {
+                        objects.add(BodyWorldObject(UUID.randomUUID().toString(), "sphere", bodyX, 1.8f))
+                        message = "Ядро выбрало создание шара."
+                        true
+                    }
                 }
-                learnedPlan.contains("создай дерево") || learnedPlan.contains("дерево") -> {
-                    if (objects.size < 64) objects.add(BodyWorldObject(UUID.randomUUID().toString(), "tree", bodyX, 1.8f))
-                    message = "Ядро выбрало создание дерева."
-                    objects.size <= 64
+                learnedPlan.contains("создай дерево") || learnedPlan.trim() == "дерево" -> {
+                    if (objects.size >= 64) {
+                        message = "Достигнут лимит 64 предмета."
+                        false
+                    } else {
+                        objects.add(BodyWorldObject(UUID.randomUUID().toString(), "tree", bodyX, 1.8f))
+                        message = "Ядро выбрало создание дерева."
+                        true
+                    }
                 }
                 else -> false
             }
