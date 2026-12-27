@@ -131,7 +131,19 @@ class OfflineTeacherModelManager private constructor(context: Context) {
         trainingJob = managerScope.launch(Dispatchers.Main, block = {
             mutableState.value = state.value.copy(trainingActive = true, trainingProgress = "Запуск учебной задачи…")
             try {
-                block()
+                while (!trainingStopRequested) {
+                    try {
+                        block()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        setTrainingProgress(
+                            "Автоматическое обучение столкнулось с ошибкой: ${error.message ?: "неизвестная ошибка"}. " +
+                                "Сохранённый прогресс не удалён; повторю цикл автоматически."
+                        )
+                        delay(15_000L)
+                    }
+                }
             } finally {
                 mutableState.value = state.value.copy(trainingActive = false)
                 trainingStopRequested = false
