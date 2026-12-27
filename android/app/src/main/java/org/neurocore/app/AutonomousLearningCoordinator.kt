@@ -158,8 +158,6 @@ object AutonomousLearningCoordinator {
                             append(track.description.take(600))
                             append(" Уровень: ").append(level).append(". ")
                             if (track.objectives.isNotEmpty()) append(" Цели: ").append(track.objectives.joinToString("; ").take(900))
-                            append(" Полные данные учебного трека NCUL (цели, действия, критерии проверки, этапы и режим): ")
-                                .append(track.raw.toString().take(3500))
                             selectedProfile?.let { profile ->
                                 append(" Профиль глубины: ").append(profile.title).append("; охват: ").append(profile.coverage)
                                 append("; примеров на цель: ").append(profile.examplesPerObjective)
@@ -168,6 +166,8 @@ object AutonomousLearningCoordinator {
                                 append("; отложенных проверок: ").append(profile.delayedRecallChecks)
                                 append("; новых примеров: ").append(profile.unseenExamples).append(".")
                             }
+                            append(" Полные данные учебного трека NCUL (действия, критерии проверки, этапы и режим): ")
+                                .append(track.raw.toString().take(2000))
                         },
                         order = trackIndex * 10000 + topicIndex,
                         kind = "ncul_autonomous",
