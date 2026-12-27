@@ -1,6 +1,8 @@
 package org.neurocore.app
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +17,39 @@ import java.util.UUID
  * The application-owned teacher job survives Compose screen changes and is started
  * by BrainService whenever the selected native brain is running.
  */
+
+private fun extractAutonomousTeacherJson(raw: String): JSONObject? {
+    var start = -1
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (index in raw.indices) {
+        val ch = raw[index]
+        if (inString) {
+            when {
+                escaped -> escaped = false
+                ch == '\\\\' -> escaped = true
+                ch == '"' -> inString = false
+            }
+            continue
+        }
+        when (ch) {
+            '"' -> inString = true
+            '{' -> {
+                if (depth == 0) start = index
+                depth++
+            }
+            '}' -> if (depth > 0) {
+                depth--
+                if (depth == 0 && start >= 0) {
+                    return runCatching { JSONObject(raw.substring(start, index + 1)) }.getOrNull()
+                }
+            }
+        }
+    }
+    return null
+}
+
 object AutonomousLearningCoordinator {
     private const val IDLE_RETRY_MS = 30_000L
     private const val FAILURE_RETRY_MS = 15_000L
@@ -63,11 +98,21 @@ object AutonomousLearningCoordinator {
             }
 
             var didWork = false
-            val tracks = catalog.flatMap { it.second }
             val activeModelId = ModelProfileStore.activeId(context)
+            val selectedTrackIds = NculPackageManager.selectedTrackIds(context, activeModelId)
+            val tracks = catalog.flatMap { it.second }
+                .filter { selectedTrackIds.isEmpty() || it.id in selectedTrackIds }
             val learningProfiles = NculPackageManager.installedLearningProfiles(context)
             for ((trackIndex, track) in tracks.withIndex()) {
                 if (manager.trainingStopRequested) break
+                // These tracks require measured sensory samples and a validated acoustic/visual
+                // encoder. Never fake them with text-only impulse patterns.
+                if (track.id in setOf("hearing", "vision", "speech_from_zero", "language")) {
+                    manager.setTrainingProgress(
+                        "Трек «${track.title}» приостановлен: для него нужны реальные сенсорные образцы и утверждённый энкодер. Текстовые импульсы не выдаются за слух или зрение."
+                    )
+                    continue
+                }
                 val topics = (track.topics.ifEmpty { track.objectives }).ifEmpty { listOf(track.title) }
                 val levels = track.levels.ifEmpty { listOf("NCUL") }
                 val learningUnits = levels.flatMap { level -> topics.map { level to it } }
@@ -117,10 +162,9 @@ object AutonomousLearningCoordinator {
                             continue
                         }
                         val lessons = runCatching {
-                            val first = raw.indexOf('{')
-                            val last = raw.lastIndexOf('}')
-                            require(first >= 0 && last > first) { "Учитель не вернул JSON-урок." }
-                            JSONObject(raw.substring(first, last + 1)).getJSONArray("lessons")
+                            val parsed = extractAutonomousTeacherJson(raw)
+                                ?: error("Учитель не вернул корректный JSON-урок.")
+                            parsed.getJSONArray("lessons")
                         }.getOrNull()
                         val generated = if (lessons == null) emptyList() else (0 until lessons.length()).mapNotNull { i ->
                             val item = lessons.optJSONObject(i) ?: return@mapNotNull null
@@ -248,38 +292,41 @@ object AutonomousLearningCoordinator {
         text: String,
         manager: OfflineTeacherModelManager
     ): Boolean {
+        val safeCue = cue.trim().take(1200)
+        val safeText = text.trim().take(128)
+        if (safeCue.isBlank() || safeText.isBlank()) return false
+
         var encoded = CloudTeacher.generateImpulseCode(
-            context, rules, "teach_pattern", cue.take(1200), text.take(128)
+            context, rules, "teach_pattern", safeCue, safeText
         )
         if (encoded.isBlank()) return false
+
         var result = NeuroCoreImpulseClient.execute(context, encoded)
-        if (result.success) return true
-        if (result.validationPassed) {
-            manager.setTrainingProgress("Нативное ядро отклонило уже проверенный NCIP. Повтор не выполняется во избежание дублирования импульсов: ${result.message}")
-            return false
+        if (!result.success && !result.validationPassed) {
+            encoded = CloudTeacher.generateImpulseCode(
+                context, rules, "teach_pattern", safeCue, safeText,
+                referenceJson = encoded,
+                validationError = result.message
+            )
+            if (encoded.isBlank()) return false
+            result = NeuroCoreImpulseClient.execute(context, encoded)
         }
-        encoded = CloudTeacher.generateImpulseCode(
-            context, rules, "teach_pattern", cue.take(1200), text.take(128),
-            referenceJson = encoded,
-            validationError = result.message
-        )
-        if (encoded.isBlank()) return false
-        result = NeuroCoreImpulseClient.execute(context, encoded)
         if (!result.success) {
-            manager.setTrainingProgress("NCIP отклонён после одной коррекции: ${result.message}")
+            manager.setTrainingProgress(
+                "Импульсный пакет не принят ядром: ${result.message}. Материал не засчитывается."
+            )
             return false
         }
 
-        // NCIP stimulates the native brain. The paired text cue is also taught through
-        // the same brain's learned language associations so nativeGenerateText can recall it.
-        val safeCue = cue.trim().take(1200)
-        val safeText = text.trim().take(128)
+        // Every accepted NCIP lesson must also teach the native text-association pathway.
+        // Previously the success path returned early here, so most lessons never reached
+        // nativeTeachTextSequence and NeuroCore could not recall the lesson text.
         val expectedCodePoints = safeText.codePointCount(0, safeText.length)
         val learnedCodePoints = NeuroCoreBridge.teachTextSequence(safeCue, safeText)
         val persisted = BrainStateStore.save(context)
         if (learnedCodePoints != expectedCodePoints || !persisted) {
             manager.setTrainingProgress(
-                "Импульсы NCIP приняты, но текстовая ассоциация сохранена не полностью " +
+                "NCIP принят, но текстовая ассоциация не сохранена полностью " +
                     "($learnedCodePoints/$expectedCodePoints). Материал не засчитывается."
             )
             return false
