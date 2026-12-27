@@ -222,6 +222,7 @@ object AutonomousLearningCoordinator {
                         }
 
                         var mastered = false
+                        var answerTrainingCode: String? = null
                         for (attempt in 1..3) {
                             if (manager.trainingStopRequested || !BrainService.currentBrainRunning) break
                             manager.setTrainingProgress("Автообучение: «${card.subject} / ${card.topic}», попытка $attempt. Учитель обучает ядро и проверяет самостоятельный ответ.")
@@ -229,16 +230,6 @@ object AutonomousLearningCoordinator {
                             val lessonText = card.lesson.ifBlank { card.answer }
                             val acceptedLesson = teachPattern(context, rules, lessonCue, lessonText, manager)
                             if (acceptedLesson == null) {
-                                delay(FAILURE_RETRY_MS)
-                                continue
-                            }
-
-                            val recallPassed = verifyImpulseRecall(
-                                context, rules, card.topic.ifBlank { card.subject },
-                                lessonText, acceptedLesson, manager
-                            )
-                            if (!recallPassed) {
-                                manager.setTrainingProgress("Независимая NCIP-проверка не пройдена. Учитель получил отчёт и скорректирует следующий цикл.")
                                 delay(FAILURE_RETRY_MS)
                                 continue
                             }
@@ -255,6 +246,9 @@ object AutonomousLearningCoordinator {
                             }
 
                             var passed = studentAnswer.isNotBlank() && evaluation.correct
+                            var correctionPrompt = card.question
+                            var correction = evaluation.improvedAnswer.ifBlank { card.answer }
+                            var explanation = evaluation.explanation.ifBlank { "Разберём тему проще и повторим на новом примере." }
                             val followUpQuestion = evaluation.followUpQuestion
                             val followUpAnswer = evaluation.followUpAnswer
                             if (passed && followUpQuestion.isNotBlank() && followUpAnswer.isNotBlank()) {
@@ -265,8 +259,27 @@ object AutonomousLearningCoordinator {
                                     followUpQuestion, followUpAnswer, followUpResponse
                                 )
                                 passed = followUpResponse.isNotBlank() && !followUp.runtimeError && followUp.correct
+                                if (!passed) {
+                                    correctionPrompt = followUpQuestion
+                                    correction = followUp.improvedAnswer.ifBlank { followUpAnswer }
+                                    explanation = followUp.explanation.ifBlank { "Повторим дополнительный вопрос на новом примере." }
+                                }
                             } else {
                                 passed = false
+                            }
+
+                            // The answer association is taught only after the independent text
+                            // evaluation, never before it. NCUL then requires three blind recalls.
+                            if (passed) {
+                                if (answerTrainingCode == null) {
+                                    answerTrainingCode = teachPattern(
+                                        context, rules, card.question, card.answer, manager
+                                    )
+                                }
+                                val acceptedAnswer = answerTrainingCode
+                                passed = acceptedAnswer != null && verifyImpulseRecall(
+                                    context, rules, card.question, card.answer, acceptedAnswer, manager
+                                )
                             }
 
                             cards = store.load()
@@ -287,14 +300,15 @@ object AutonomousLearningCoordinator {
                                 break
                             }
 
-                            val correction = evaluation.improvedAnswer.ifBlank { card.answer }
-                            val explanation = evaluation.explanation.ifBlank { "Разберём тему проще и повторим на новом примере." }
-                            teachPattern(
-                                context, rules,
-                                card.question + "\nОбъяснение учителя: " + explanation,
-                                correction, manager
-                            )
-                            teachPattern(context, rules, card.question, card.answer, manager)
+                            if (correctionPrompt != card.question) {
+                                teachPattern(
+                                    context, rules,
+                                    correctionPrompt + "\nОбъяснение учителя: " + explanation,
+                                    correction, manager
+                                )
+                                teachPattern(context, rules, correctionPrompt, correction, manager)
+                            }
+                            answerTrainingCode = teachPattern(context, rules, card.question, card.answer, manager)
                             manager.setTrainingProgress("NeuroCore пока ошибается в теме «${card.topic}». Учитель скорректировал материал; проверка повторится автоматически.")
                         }
                         if (!mastered && !manager.trainingStopRequested) {
