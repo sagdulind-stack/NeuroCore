@@ -130,8 +130,11 @@ fun LearningWorkbenchScreen() {
         NculPackageManager.selectedTrackIds(appContext, activeNetworkId)
     }
     var selectedSubjects by remember(availableSubjects, persistedSelectedTrackIds) {
-        mutableStateOf(nculCatalog.flatMap { it.second }
-            .filter { it.id in persistedSelectedTrackIds }.map { it.title }.toSet())
+        mutableStateOf(
+            if (persistedSelectedTrackIds.isEmpty()) availableSubjects.toSet()
+            else nculCatalog.flatMap { it.second }
+                .filter { it.id in persistedSelectedTrackIds }.map { it.title }.toSet()
+        )
     }
     var selectedStrengthSubject by remember(availableSubjects) {
         mutableStateOf(availableSubjects.firstOrNull().orEmpty())
@@ -200,6 +203,50 @@ fun LearningWorkbenchScreen() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Самостоятельное обучение", style = MaterialTheme.typography.headlineSmall)
         CloudTeacherSettingsSection()
+        if (nculCatalog.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Предметы для автоматического обучения", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "После выбора предметов облачный учитель самостоятельно проходит их темы. Ничего вводить или запускать вручную не нужно.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    nculCatalog.flatMap { it.second }.forEach { track ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = track.title in selectedSubjects,
+                                onCheckedChange = { checked ->
+                                    val next = when {
+                                        checked -> selectedSubjects + track.title
+                                        selectedSubjects.size > 1 -> selectedSubjects - track.title
+                                        else -> selectedSubjects
+                                    }
+                                    selectedSubjects = next
+                                    val selectedIds = nculCatalog.flatMap { it.second }
+                                        .filter { it.title in next }.map { it.id }.toSet()
+                                    val saved = NculPackageManager.saveSelectedTrackIds(
+                                        appContext, activeNetworkId, selectedIds
+                                    )
+                                    teacherStatus = if (saved) {
+                                        "Список предметов автоматического обучения сохранён."
+                                    } else {
+                                        "Не удалось сохранить выбор предметов."
+                                    }
+                                }
+                            )
+                            Text(track.title, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Text(
+                        "Выбрано предметов: ${selectedSubjects.size}. Обучение идёт в фоне, даже если ты откроешь другую вкладку.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Профиль глубины обучения", style = MaterialTheme.typography.titleMedium)
