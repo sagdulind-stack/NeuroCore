@@ -71,6 +71,7 @@ object AutonomousLearningCoordinator {
         val store = StudyStore(context)
         val governor = ResourceGovernor(context)
         manager.setTrainingProgress("Автономный учитель запущен. Ожидаю NCUL, подключение и готовность NeuroCore.")
+        var lastCloudCheckAt = 0L
 
         while (!manager.trainingStopRequested) {
             if (!NeuroCoreBridge.isLoaded() || !BrainService.currentBrainRunning) {
@@ -78,6 +79,29 @@ object AutonomousLearningCoordinator {
                 delay(IDLE_RETRY_MS)
                 continue
             }
+            val now = System.currentTimeMillis()
+            if (CloudTeacher.isConfigured(context) && now - lastCloudCheckAt >= 5 * 60_000L) {
+                lastCloudCheckAt = now
+                try {
+                    val connected = CloudTeacher.testActiveConnection(context)
+                    manager.setTrainingProgress("Облачный учитель подключён и отвечает: $connected. Начинаю автоматическое обучение NCUL.")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val localReady = if (manager.state.value.installed && !manager.state.value.ready) {
+                        runCatching { manager.loadTeacher() }.getOrDefault(false)
+                    } else manager.state.value.ready
+                    manager.setTrainingProgress(
+                        if (localReady) "Облачный учитель недоступен: ${error.message ?: "ошибка API"}. Переключаюсь на локальный Qwen."
+                        else "Облачный учитель не отвечает: ${error.message ?: "ошибка API"}. Локальный Qwen не готов; повторю подключение автоматически."
+                    )
+                    if (!localReady) {
+                        delay(IDLE_RETRY_MS)
+                        continue
+                    }
+                }
+            }
+
             if (!CloudTeacher.isConfigured(context) && !manager.state.value.ready) {
                 if (manager.state.value.installed) {
                     manager.setTrainingProgress("Облачный учитель не настроен. Загружаю установленный Qwen как автономный резерв.")
