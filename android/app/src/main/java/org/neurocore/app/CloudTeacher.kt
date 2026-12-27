@@ -227,6 +227,25 @@ object CloudTeacher {
         }
     }
 
+    suspend fun testActiveConnection(context: Context): String {
+        val candidates = listOfNotNull(load(context), fallback(context))
+            .distinctBy { it.id }
+            .filter { it.apiKey.isNotBlank() }
+        if (candidates.isEmpty()) throw IllegalStateException("Не найден провайдер с сохранённым API-ключом.")
+        val failures = mutableListOf<String>()
+        for (candidate in candidates) {
+            try {
+                val answer = testConnection(candidate)
+                return "${candidate.name}: ${answer.take(100)}"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failures += "${candidate.name}: ${error.message ?: "ошибка подключения"}"
+            }
+        }
+        throw IllegalStateException(failures.joinToString(" | ").take(1500))
+    }
+
     suspend fun testConnection(config: Config): String = withContext(Dispatchers.IO) {
         validate(config)
         try {
