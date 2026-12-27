@@ -113,7 +113,7 @@ fun BodyWorldScreen() {
                 }
             }
             var waitAttempts = 0
-            while (!BrainService.currentBrainRunning && waitAttempts < 40) {
+            while (!BrainService.currentBrainRunning && waitAttempts < 150) {
                 delay(100)
                 waitAttempts++
             }
